@@ -234,7 +234,7 @@ export function setAskEvalRun(task, n, { evalRun, noEval } = {}) {
  * empty question, a bad date, PR URL, option, recommendation or media path, or a taste question.
  */
 export function addAsk(task, {
-  text, by, mergePr, options, recommend, details, media, evalRun, sameAs, checkRefs, notSame, labels, link, tag, readBy, now = new Date().toISOString(),
+  text, by, mergePr, options, recommend, details, media, evalRun, sameAs, checkRefs, notSame, labels, link, tag, readBy, startCard, now = new Date().toISOString(),
 } = {}) {
   if (isKillCommandText(text) || isKillCommandText(details)) {
     throw new Error('a kill command is not a question for Tal: tell the session that owns the stuck process, then kill it yourself by pid (never pkill/killall) and note it on the ticket');
@@ -282,12 +282,14 @@ export function addAsk(task, {
   }
   const seenHeard = SEEN_HEARD_RE.test(text) || opts.some(o => SEEN_HEARD_RE.test(o.text))
     || (labels || []).some(l => MEDIA_LABELS.includes(String(l).toLowerCase()));
-  if (!exempt && seenHeard && !Object.keys(m).length) {
+  // A start card only asks when to start a session; there is nothing to judge, so the seen/heard and design-link rules do not apply.
+  const noJudge = startCard === true;
+  if (!exempt && !noJudge && seenHeard && !Object.keys(m).length) {
     throw new Error('a question about something seen or heard needs the thing to judge: --video, --audio, --image, --project or --board');
   }
   const designAsk = (labels || []).some(l => String(l).toLowerCase() === 'ui')
     || [text, details, ...opts.map(o => o.text)].some(t => DESIGN_WORDS_RE.test(String(t ?? '')));
-  if (!exempt && designAsk && !m.board && !ANY_URL_RE.test(det)) {
+  if (!exempt && !noJudge && designAsk && !m.board && !ANY_URL_RE.test(det)) {
     throw new Error('a question about a design needs the link to the board or artifact it is about: add --board <claude.ai artifact url> or --link <url> (or put the URL in --details), so the answer lands on the right card');
   }
   if (evalRun != null) { const e = evalRunError(evalRun); if (e) throw new Error(e); }
@@ -306,6 +308,7 @@ export function addAsk(task, {
   if (sameAs) ask.sameAs = String(sameAs).trim();
   if (refs.length) ask.checkRefs = refs;
   if (why) ask.notSame = why;
+  if (noJudge) ask.startCard = true;
   if (tag) ask.tag = String(tag).trim().toLowerCase();
   if (readBy != null && readBy !== '') {
     const rb = String(readBy).trim();

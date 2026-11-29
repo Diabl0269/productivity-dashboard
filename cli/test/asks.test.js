@@ -682,3 +682,24 @@ test('AGE244: ch tasks ask --eval-run files the link, and the guard refuses a pr
   const got = JSON.parse(run('asks', '--json').stdout);
   assert.deepEqual(JSON.stringify(got).includes(EV.url), true);
 });
+
+test('addAsk: --start-card exempts the media and design-link rules only', () => {
+  const t = { id: 'X1' };
+  const text = 'Start a session on X1 now?';
+  assert.throws(() => addAsk(t, { text: 'Does the glow look right? Start it now?', details: D, labels: ['ui'] }), /needs the thing to judge/);
+  const ask = addAsk(t, { text: 'Does the glow look right? Start it now?', details: D, labels: ['ui', 'audio'], startCard: true });
+  assert.equal(ask.startCard, true);
+  assert.equal(addAsk(t, { text, details: D }).startCard, undefined);
+  assert.throws(() => addAsk(t, { text, details: 'too short', startCard: true }), /at least 60 characters/);
+  assert.throws(() => addAsk(t, { text: 'x'.repeat(141), details: D, startCard: true }), /140/);
+});
+
+test('CLI: ask --start-card on a ui ticket needs no media; without it is refused', () => {
+  const dir = makeTmpDir();
+  writeTask(dir, 'T1', { labels: ['ui'] });
+  let r = runCli(['tasks', 'ask', 'T1', 'Start a session now?', '--details', D], dir);
+  assert.match(r.stderr, /needs the thing to judge/);
+  r = runCli(['tasks', 'ask', 'T1', 'Start a session now?', '--details', D, '--start-card'], dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readTask(dir, 'T1').asks[0].startCard, true);
+});
