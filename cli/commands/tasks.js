@@ -103,7 +103,7 @@ import { readinessLabel, parkedEpics, emptyLaterEpics, parkedAfterClosing, openE
 import { cleanupPins, handPin, handUnpin } from '../../shared/pin-rules.js';
 import { print, printErr, jsonOut, ok, die } from '../lib/output.js';
 import { dataRoot } from '../lib/io.js';
-import { toEvidenceRel, resolveEvidence, readReviewApps, pickReviewApp, registerReviewApp, readScriptRoots } from '../lib/evidence.js';
+import { toEvidenceRel, resolveEvidence, readReviewApps, pickReviewApp, registerReviewApp, readScriptRoots, readAlwaysOnPorts } from '../lib/evidence.js';
 import { harnessNameProblem } from '../lib/harness-names.js';
 import { turnkeyCheckProblem, missingScriptPaths, turnkeyOpenChecksProblems } from '../../shared/turnkey-check.js';
 import { boardCheckProblem, boardAnsweredProblem, boardSweepProblems, mentionsBoard } from '../../shared/board-check.js';
@@ -1244,7 +1244,7 @@ function cmdReview(argv) {
   const gatesOff = process.env.CH_NO_CHECK_PROJECT_GATE === '1';
   const projectProblem = gatesOff ? null : (checkProjectGateProblem(checkItems)
     || (process.env.CH_NO_TURNKEY_GATE === '1' ? null // the project-gate tests only; turnkey-check.test.js runs it
-      : turnkeyCheckProblem(checkItems, { labels: ticketAndEpic(doc, task).flatMap(t => t.labels || []), project: task.project })));
+      : turnkeyCheckProblem(checkItems, { labels: ticketAndEpic(doc, task).flatMap(t => t.labels || []), project: task.project, heldPr: !!values['held-pr'], trySteps: values['try-steps'], alwaysOnPorts: readAlwaysOnPorts(dataRoot()) })));
   if (tasteChecks.length) {
     const added = foldTasteChecks(tasteChecks, [...checkItems, ...(task.checks || []), ...(epicOf(doc, task)?.task.checks || [])]);
     checkItems.push(...added);
