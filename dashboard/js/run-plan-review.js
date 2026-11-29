@@ -13,6 +13,7 @@ import { checkBuildChip, noProjectNote } from './check-build-ui.js';
 import { projectGroupHeader, playVideoButton, audioPlayer, evidenceUrl, openBranchButton, checkStill } from './check-evidence.js';
 import { heldPrChip } from './held-pr-ui.js';
 import { branchSiteButton } from './branch-site-ui.js';
+import { checkTicketProject } from '../../shared/branch-site-project.js';
 import { idButton, textWithIds } from './ticket-id-button.js';
 import { appendCheckText } from './check-text.js';
 import { toggleReviewCheck, commitReviewChange } from './task-detail.js';
@@ -101,7 +102,8 @@ export function renderCheckGrid(ctx, task) {
     const branchButton = c.heldPr && !c.project ? openBranchButton(c.heldPr, c.text) : null;
     if (branchButton) { what.appendChild(document.createTextNode(' ')); what.appendChild(branchButton); }
     // WEB49: a project with a branchSites rule runs the branch's site instead of the app-build Open project.
-    const siteProject = task.project || ctx.doc.sections.flatMap(s => s.tasks).find(t => t.id === task.taskId)?.project;
+    // FRO2462: the project is the one of the ticket the check is about (a rolled-up "<ID>: ..." check names its child).
+    const siteProject = checkTicketProject(c, task, ctx.doc.sections.flatMap(s => s.tasks));
     const siteButton = c.heldPr ? branchSiteButton(c, siteProject) : null;
     if (siteButton) { what.appendChild(document.createTextNode(' ')); what.appendChild(siteButton); siteButton.configured.then(ok => { if (ok) branchButton?.remove(); }); }
     const branchChip = heldPrChip(c, branchButton ? [...projectButtons, branchButton] : projectButtons);
