@@ -1,7 +1,7 @@
 // home-api-credits.js — the Overview's "API credits" card (AGE290). When autorun.json has an `apiMode` section, it shows
 // the weekly cap on API spend and each account's budget as number fields (Save, or "Match the budgets" to set the cap
-// to what the accounts can cover), and every run autorun started on API credits: its tickets, account, start, live or
-// ended, cost so far and how to open it (`claude attach <id>`, or its name in the Claude desktop sidebar).
+// to what the accounts can cover), and every run autorun started on API credits: its tickets, account, start, working,
+// finished or ended, cost so far and how to open it (`claude attach <id>`, or its name in the Claude desktop sidebar).
 // The server owns the file (server/home/api-credits-route.js); rules and money rounding are shared/api-credits.js.
 // No apiMode: no card at all. The card is the Overview's card (makeCard), so it looks like its siblings.
 
@@ -145,7 +145,7 @@ function runRow(p, r, now) {
   const ids = el('span', 'hm-ac-ids');
   for (const t of r.tickets.slice(0, 4)) ids.appendChild(p.ctx?.idButton ? p.ctx.idButton(t, 'rp-link rp-chip-id') : el('span', 'hm-ac-id', t));
   if (r.tickets.length > 4) ids.appendChild(el('span', 'hm-ac-more', `+${r.tickets.length - 4}`));
-  const state = el('span', `hm-ac-state ${r.live ? 'is-live' : ''}`, r.live ? 'Live' : 'Ended');
+  const state = el('span', `hm-ac-state ${r.live ? 'is-live' : ''}`, r.state === 'working' ? 'Working' : r.state === 'finished' ? 'Finished' : 'Ended');
   const spend = el('span', 'hm-ac-spend', r.counted ? usd(r.spentUsd) : `~${usd(r.spentUsd)} reserved`);
   spend.title = r.counted ? 'Cost from the tracker\'s session metrics' : 'Not in the tracker\'s metrics yet; autorun counts this reserve until it is';
   top.append(ids, state, spend);
@@ -172,7 +172,7 @@ function runRow(p, r, now) {
 function paint(p, m) {
   p.model = m;
   tick(p.count, m.live);
-  setText(p.sub, `${m.live} live · ${usd(m.spentWeekUsd)} spent this week${m.weekLeftUsd === null ? '' : `, ${usd(m.weekLeftUsd)} left`}${m.enabled ? '' : ' · API mode off'}`);
+  setText(p.sub, `${m.live} working · ${usd(m.spentWeekUsd)} spent this week${m.weekLeftUsd === null ? '' : `, ${usd(m.weekLeftUsd)} left`}${m.enabled ? '' : ' · API mode off'}`);
   fill(p, m);
   paintMatch(p);
   paintRead(p, m);

@@ -449,8 +449,10 @@ A stale etag is 409, an unknown queue or item 404, a bad op or value 400.
 
 `GET /api/home/api-credits` returns the Overview "API credits" card (AGE290; rules in `shared/api-credits.js`): the
 weekly cap and account budgets from `$CH_HOME/autorun.json` `apiMode`, their sum, what autorun last read (the ledger's
-`weeklyCapUsd` and `at`), and one row per run autorun started on API credits: tickets, account, start, live or ended (the
-dispatcher's `epic-runs.json` record first, else a transcript written in the last 20 minutes), cost from
+`weeklyCapUsd` and `at`), and one row per run autorun started on API credits: tickets, account, start, and a state of working,
+finished or ended (the `status` the dispatcher writes on each ledger run every tick from `claude agents --json`: busy, idle,
+not listed; a ledger without it falls back to the `epic-runs.json` record, else a transcript written in the last 20 minutes);
+the card's count is the working runs, cost from
 `metrics/sessions.jsonl` (else the $5 reserve autorun counts) and `claude attach <id>`. It reads the autorun state folder
 (`AUTORUN_STATE_DIR`, default `~/.local/share/agentsynth-autorun`). `PUT` with `{ capUsd?, budgets?: { <account>: usd } }`
 changes only those values (non-negative, cents, every other key kept; the card sends only what changed, because a

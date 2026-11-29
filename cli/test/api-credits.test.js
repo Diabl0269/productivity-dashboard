@@ -81,6 +81,25 @@ test('runs: tickets, live from autorun records first, spend from metrics or the 
   assert.equal(c.liveFrom, 'transcript');
 });
 
+test('runs: the ledger status decides working, finished or ended; no status falls back (AGE292)', () => {
+  const now = Date.parse('2026-11-29T12:00:00Z');
+  const at = new Date(now - 60e3).toISOString();
+  const ledger = { runs: [
+    { id: 'w1', epic: 'AGE1', startedAt: now - 5, status: 'working', statusAt: at },
+    { id: 'f1', epic: 'AGE2', startedAt: now - 4, status: 'finished', statusAt: at },
+    { id: 'e1', epic: 'AGE3', startedAt: now - 3, status: 'ended', statusAt: at },
+    { id: 'o1', epic: 'AGE4', startedAt: now - 2, sessionId: 's-o' },
+  ] };
+  // records say all are still open and the transcript is fresh: the status wins; the old run (no status) keeps the old rule
+  const records = { AGE1: { id: 'w1' }, AGE2: { id: 'f1' }, AGE3: { id: 'e1' }, AGE4: { id: 'o1' } };
+  const rows = Object.fromEntries(creditRuns({ ledger, records, transcriptAt: new Map([['s-o', now - 60e3]]), now }).map(r => [r.id, r]));
+  assert.deepEqual([rows.w1.state, rows.w1.live], ['working', true]);
+  assert.deepEqual([rows.f1.state, rows.f1.live], ['finished', false]);
+  assert.deepEqual([rows.e1.state, rows.e1.live, rows.e1.endedAt], ['ended', false, now - 60e3]);
+  assert.deepEqual([rows.o1.state, rows.o1.live, rows.o1.liveFrom], ['working', true, 'autorun record']);
+  assert.equal(creditsModel({ autorunRaw: AUTORUN, ledger, records, now }).live, 2, 'the header counts working runs');
+});
+
 test('model: autorun read the cap; a dry account; the cap matches the budgets', () => {
   const ledger = { runs: [], at: '2026-11-29T10:11:59.246Z', weeklyCapUsd: 150, spentWeekUsd: 12.5, weekLeftUsd: 137.5,
     accounts: [{ name: 'efronnytal', budgetUsd: 99.89, spentUsd: 12.5, leftUsd: 87.39 }, { name: 'gaya', budgetUsd: 100, spentUsd: 0, leftUsd: 0, dry: true }] };
