@@ -1,6 +1,7 @@
 // home-overview-view.js — the Home Overview (PRO129), Home's default view: one calm screen that says what needs
 // you, what is running, what is next and what just shipped. A sentence on top, then quiet cards in a fixed order
-// (Needs you, Running now, On the agenda, Finished lately, Open notes, Health when something is wrong) and the
+// (Needs you, Running now, On the agenda, Finished lately, Open notes, Health when something is wrong, then the
+// config's queue cards and API credits when autorun.json has apiMode) and the
 // "Where the work is" bar list across the bottom. Every row is a link; every section narrows to the selected place.
 //
 // The numbers come from shared/home-overview.js (pure; each section names the shared function it uses). This file
@@ -23,6 +24,7 @@ import {
 import { activeMainTab } from './state.js';
 import { promoteAction } from './home-running-actions.js';
 import { mountQueues } from './home-queue-panel.js';
+import { mountApiCredits } from './home-api-credits.js';
 
 const NEXT_START_MS = 30e3;
 const instances = new WeakMap(); // view root -> instance
@@ -108,6 +110,7 @@ function build(root, ctx) {
   inst.where = card('where', 'Where the work is', { view: 'map' }, 'Open the Map');
   inst.where.card.classList.add('hm-ov-wide');
   inst.queues = mountQueues(grid, inst.where.card); // a card per `queues` entry of the home config (PRO152); none without
+  inst.credits = mountApiCredits(grid, inst.where.card); // autorun's API cap and runs (AGE290); hidden without apiMode
 
   inst.addNote = el('button', 'hm-ov-action', 'Add a note');
   inst.addNote.type = 'button';
@@ -210,6 +213,7 @@ function paintAll(inst) {
   paintHealth(inst, m.health.lines);
 
   inst.queues.sync(ctx.config()?.queues || [], ctx.project());
+  inst.credits.sync(ctx);
 
   // Where the work is
   const w = inst.where;
@@ -303,6 +307,7 @@ registerHomeView({
     if (!inst) return;
     inst.offs.splice(0).forEach(off => off());
     inst.queues?.dispose();
+    inst.credits?.dispose();
     instances.delete(root);
   },
 });

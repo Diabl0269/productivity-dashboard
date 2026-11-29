@@ -447,6 +447,16 @@ failure). `PUT /api/home/queue?project=<slug>` takes `{ id, etag, op, ... }`: `m
 `undo` is a token for the last write only (held in memory, valid while the file is exactly what that write left).
 A stale etag is 409, an unknown queue or item 404, a bad op or value 400.
 
+`GET /api/home/api-credits` returns the Overview "API credits" card (AGE290; rules in `shared/api-credits.js`): the
+weekly cap and account budgets from `$CH_HOME/autorun.json` `apiMode`, their sum, what autorun last read (the ledger's
+`weeklyCapUsd` and `at`), and one row per run autorun started on API credits: tickets, account, start, live or ended (the
+dispatcher's `epic-runs.json` record first, else a transcript written in the last 20 minutes), cost from
+`metrics/sessions.jsonl` (else the $5 reserve autorun counts) and `claude attach <id>`. It reads the autorun state folder
+(`AUTORUN_STATE_DIR`, default `~/.local/share/agentsynth-autorun`). `PUT` with `{ capUsd?, budgets?: { <account>: usd } }`
+changes only those values (non-negative, cents, every other key kept; the card sends only what changed, because a
+changed budget clears an account's out-of-credit mark). No `apiMode` in the file: no card. Autorun reads the file on
+every tick.
+
 `GET /api/home/usage?project=<slug>` returns this week's usage meter; it is cached 60 s, and an older
 answer is returned at once (`stale: true`) while a fresh one is read behind it, so only the first read
 after a server start waits on the transcripts.

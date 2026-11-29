@@ -1,0 +1,148 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { creditsConfig, validateCreditsEdit, applyCreditsEdit, creditRuns, creditsModel, cents } from '../../shared/api-credits.js';
+import routes, { readCredits } from '../../server/home/api-credits-route.js';
+import { homeRoutes } from '../../server/home-routes.js';
+
+const AUTORUN = {
+  maxRuns: 6,
+  laneCap: 2,
+  apiMode: {
+    enabled: true, requireApproval: true, apiWeeklyCapUsd: 150, maxConcurrent: 2,
+    accounts: [
+      { name: 'efronnytal', keychainService: 'agentsynth-autorun-api-efronnytal', budgetUsd: 99.89 },
+      { name: 'gaya', keychainService: 'agentsynth-autorun-api-gaya', budgetUsd: 100 },
+    ],
+  },
+};
+
+test('config: cap, budgets and their sum in cents (no float noise)', () => {
+  const c = creditsConfig(AUTORUN);
+  assert.equal(c.present, true);
+  assert.equal(c.capUsd, 150);
+  assert.equal(c.sumUsd, 199.89);
+  assert.equal(cents(99.89 + 100), 199.89);
+  assert.equal(creditsConfig({ maxRuns: 6 }).present, false);
+  assert.equal(creditsConfig(null).present, false);
+});
+
+test('edit: validates non-negative numbers and known accounts', () => {
+  const c = creditsConfig(AUTORUN);
+  assert.deepEqual(validateCreditsEdit({ capUsd: 199.891 }, c), { ok: true, patch: { capUsd: 199.89, budgets: {} } });
+  assert.equal(validateCreditsEdit({ capUsd: -1 }, c).ok, false);
+  assert.equal(validateCreditsEdit({ capUsd: '10' }, c).ok, false);
+  assert.equal(validateCreditsEdit({ capUsd: NaN }, c).ok, false);
+  assert.equal(validateCreditsEdit({ budgets: { nobody: 5 } }, c).ok, false);
+  assert.equal(validateCreditsEdit({}, c).ok, false);
+  assert.equal(validateCreditsEdit({ capUsd: 0 }, c).ok, true);
+  assert.equal(validateCreditsEdit({ capUsd: 5 }, creditsConfig({})).ok, false);
+});
+
+test('edit: only the cap and named budgets change; every other key is kept', () => {
+  const out = applyCreditsEdit(AUTORUN, { capUsd: 120, budgets: { gaya: 80 } });
+  assert.equal(out.apiMode.apiWeeklyCapUsd, 120);
+  assert.equal(out.apiMode.accounts[1].budgetUsd, 80);
+  assert.equal(out.apiMode.accounts[0].budgetUsd, 99.89);
+  assert.equal(out.apiMode.accounts[1].keychainService, 'agentsynth-autorun-api-gaya');
+  assert.equal(out.apiMode.requireApproval, true);
+  assert.equal(out.maxRuns, 6);
+  assert.equal(out.laneCap, 2);
+  assert.equal(AUTORUN.apiMode.apiWeeklyCapUsd, 150, 'the input is not changed');
+  const capOnly = applyCreditsEdit(AUTORUN, { capUsd: 10, budgets: {} });
+  assert.deepEqual(capOnly.apiMode.accounts, AUTORUN.apiMode.accounts, 'a cap edit never rewrites budgets');
+});
+
+test('runs: tickets, live from autorun records first, spend from metrics or the reserve', () => {
+  const now = Date.parse('2026-11-29T12:00:00Z');
+  const ledger = { runs: [
+    { id: 'aaaa1111', epic: 'AGE1', account: 'gaya', name: 'Autorun AGE1', startedAt: now - 3600e3, sessionId: 's-1' },
+    { id: 'bbbb2222', epic: 'FRO2', account: 'efronnytal', startedAt: now - 7200e3, sessionId: 's-2' },
+    { id: 'cccc3333', epic: 'FRO3', startedAt: now - 100e3, sessionId: 's-3' },
+  ] };
+  const records = { AGE1: { id: 'aaaa1111', sessionId: 's-1', children: ['AGE5'] }, FRO2: { id: 'bbbb2222', children: ['FRO7'], endedAt: now - 600e3 } };
+  const rows = creditRuns({ ledger, records, batches: { aaaa1111: ['AGE5', 'AGE6'] }, costs: new Map([['s-1', 3.456]]), transcriptAt: new Map([['s-3', now - 60e3]]), now });
+  assert.deepEqual(rows.map(r => r.id), ['cccc3333', 'aaaa1111', 'bbbb2222'], 'newest first');
+  const [c, a, b] = rows;
+  assert.deepEqual(a.tickets, ['AGE1', 'AGE5', 'AGE6']);
+  assert.equal(a.live, true);
+  assert.equal(a.spentUsd, 3.46);
+  assert.equal(a.counted, true);
+  assert.equal(a.attach, 'claude attach aaaa1111');
+  assert.equal(a.name, 'Autorun AGE1');
+  assert.equal(b.live, false);
+  assert.equal(b.endedAt, now - 600e3);
+  assert.deepEqual(b.tickets, ['FRO2', 'FRO7']);
+  assert.equal(b.counted, false);
+  assert.equal(b.spentUsd, 5);
+  assert.equal(c.live, true, 'no record: a transcript written in the last 20 minutes is live');
+  assert.equal(c.liveFrom, 'transcript');
+});
+
+test('model: autorun read the cap; a dry account; the cap matches the budgets', () => {
+  const ledger = { runs: [], at: '2026-11-29T10:11:59.246Z', weeklyCapUsd: 150, spentWeekUsd: 12.5, weekLeftUsd: 137.5,
+    accounts: [{ name: 'efronnytal', budgetUsd: 99.89, spentUsd: 12.5, leftUsd: 87.39 }, { name: 'gaya', budgetUsd: 100, spentUsd: 0, leftUsd: 0, dry: true }] };
+  const m = creditsModel({ autorunRaw: AUTORUN, ledger });
+  assert.equal(m.autorunRead.current, true);
+  assert.equal(m.capMatchesBudgets, false);
+  assert.equal(m.accounts[1].dry, true);
+  assert.equal(m.accounts[0].leftUsd, 87.39);
+  const changed = creditsModel({ autorunRaw: applyCreditsEdit(AUTORUN, { capUsd: 199.89, budgets: {} }), ledger });
+  assert.equal(changed.capMatchesBudgets, true);
+  assert.equal(changed.autorunRead.current, false, 'saved but not read by autorun yet');
+});
+
+function setup() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'api-credits-'));
+  const stateDir = path.join(dir, 'state');
+  const projectsDir = path.join(dir, 'projects');
+  fs.mkdirSync(stateDir);
+  fs.mkdirSync(path.join(projectsDir, 'p'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'metrics'));
+  fs.writeFileSync(path.join(dir, 'autorun.json'), JSON.stringify(AUTORUN));
+  fs.writeFileSync(path.join(stateDir, 'api-mode.json'), JSON.stringify({ runs: [{ id: 'aaaa1111', epic: 'AGE1', account: 'gaya', startedAt: Date.now() - 60e3, sessionId: 'sess-1' }] }));
+  fs.writeFileSync(path.join(dir, 'metrics', 'sessions.jsonl'), `${JSON.stringify({ sessionId: 'other', costUSD: 9 })}\n${JSON.stringify({ sessionId: 'sess-1', costUSD: 1.5 })}\n{cut`);
+  fs.writeFileSync(path.join(projectsDir, 'p', 'sess-1.jsonl'), '{}\n');
+  return { dir, stateDir, projectsDir };
+}
+
+const [getRoute, putRoute] = routes;
+const put = (body, deps, type = 'application/json') => putRoute.handle({ req: { headers: { 'content-type': type } }, deps: { ...deps, readBody: async () => JSON.stringify(body) } });
+
+test('route: listed in the Home route table', () => {
+  const paths = homeRoutes().filter(r => r.path === '/api/home/api-credits').map(r => r.method).sort();
+  assert.deepEqual(paths, ['GET', 'PUT']);
+});
+
+test('route: GET reads the config, ledger, metrics and transcripts', () => {
+  const { dir, stateDir, projectsDir } = setup();
+  const out = readCredits({ dataRoot: dir, stateDir, projectsDir });
+  assert.equal(out.capUsd, 150);
+  assert.equal(out.runs.length, 1);
+  assert.equal(out.runs[0].spentUsd, 1.5);
+  assert.equal(out.runs[0].live, true);
+  const viaRoute = getRoute.handle({ deps: { dataRoot: dir, apiCredits: { stateDir, projectsDir } } });
+  assert.equal(viaRoute.body.runs[0].id, 'aaaa1111');
+});
+
+test('route: PUT writes autorun.json keeping every other key; bad input changes nothing', async () => {
+  const { dir, stateDir, projectsDir } = setup();
+  const deps = { dataRoot: dir, apiCredits: { stateDir, projectsDir } };
+  const file = path.join(dir, 'autorun.json');
+  const out = await put({ capUsd: 199.89 }, deps);
+  assert.equal(out.body.capUsd, 199.89);
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(saved.apiMode.apiWeeklyCapUsd, 199.89);
+  assert.deepEqual(saved.apiMode.accounts, AUTORUN.apiMode.accounts);
+  assert.equal(saved.laneCap, 2);
+  const before = fs.readFileSync(file, 'utf8');
+  await assert.rejects(put({ capUsd: -5 }, deps), e => e.status === 400);
+  await assert.rejects(put({ budgets: { nobody: 1 } }, deps), e => e.status === 400);
+  await assert.rejects(put({ capUsd: 5 }, deps, 'text/plain'), e => e.status === 415);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  await put({ budgets: { gaya: 120 } }, deps);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).apiMode.accounts[1].budgetUsd, 120);
+  assert.equal(fs.readdirSync(dir).filter(f => f.endsWith('.tmp')).length, 0);
+});
