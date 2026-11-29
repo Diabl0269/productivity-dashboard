@@ -11,6 +11,7 @@
 
 export const DEFAULT_RESERVE_USD = 5;
 export const DEFAULT_WEEKLY_CAP_USD = 150; // api-mode.mjs API_DEFAULTS.apiWeeklyCapUsd
+export const RUN_STATES = ['working', 'finished', 'ended']; // the ledger's per-run `status` (AGE292)
 export const LIVE_MINUTES = 20; // a transcript written this recently counts as live (shared/running.js uses the same)
 
 /** Money rounded to cents (99.89 + 100 is 199.89000000000001 in floating point). */
@@ -84,9 +85,10 @@ export function applyCreditsEdit(raw, patch) {
 }
 
 /**
- * One row per run the ledger lists, newest first.
+ * One row per run the ledger lists, newest first. A run's `state` is the ledger's `status` when it has one (working, finished,
+ * ended; `live` is true only for working); an older entry without it falls back to the epic record, else the transcript's age.
  * @param {object} p
- * @param {object} p.ledger    api-mode.json: { runs: [{ id, epic, account?, name?, startedAt, sessionId? }], ... }
+ * @param {object} p.ledger    api-mode.json: { runs: [{ id, epic, account?, name?, startedAt, sessionId?, status?: working|finished|ended, statusAt? }], ... }
  * @param {object} p.records   epic-runs.json: { <epic>: { id, sessionId, children, endedAt? } } (the dispatcher's own run records)
  * @param {object} p.batches   runs.json: { <run id>: [child ticket ids] }
  * @param {Map<string, number>} p.costs  sessionId -> costUSD from the tracker's metrics
@@ -99,8 +101,14 @@ export function creditRuns({ ledger, records = {}, batches = {}, costs = new Map
     const sessionId = e.sessionId || rec?.sessionId || null;
     const children = Array.isArray(batches?.[e.id]) ? batches[e.id] : Array.isArray(rec?.children) ? rec.children : [];
     const tickets = [...new Set([e.epic, ...children].filter(t => typeof t === 'string' && t))];
-    let live; let endedAt = null; let liveFrom;
-    if (rec) {
+    let live; let endedAt = null; let liveFrom; let state;
+    if (RUN_STATES.includes(e.status)) {
+      // AGE292: the dispatcher writes what `claude agents --json` says each tick: busy = working, idle = finished, not listed = ended.
+      state = e.status;
+      live = state === 'working';
+      liveFrom = 'ledger status';
+      if (state === 'ended') endedAt = rec?.endedAt || (Number.isFinite(Date.parse(e.statusAt)) ? Date.parse(e.statusAt) : null);
+    } else if (rec) {
       live = !rec.endedAt;
       endedAt = rec.endedAt || null;
       liveFrom = 'autorun record';
@@ -110,6 +118,7 @@ export function creditRuns({ ledger, records = {}, batches = {}, costs = new Map
       if (!live && Number.isFinite(at)) endedAt = at;
       liveFrom = Number.isFinite(at) ? 'transcript' : 'none';
     }
+    if (!state) state = live ? 'working' : 'ended'; // an older ledger without status: the record / transcript rule
     const cost = sessionId ? costs.get(sessionId) : undefined;
     const counted = Number.isFinite(cost);
     return {
@@ -121,6 +130,7 @@ export function creditRuns({ ledger, records = {}, batches = {}, costs = new Map
       startedAt: Number.isFinite(e.startedAt) ? e.startedAt : null,
       sessionId,
       live,
+      state,
       endedAt,
       liveFrom,
       spentUsd: cents(counted ? cost : reserveUsd),
