@@ -101,7 +101,7 @@ async function loadRuns(a, { selectLatest = false } = {}) {
   try { state.runs = (await api('GET', `/${encodeURIComponent(a.label)}/runs`)).runs || []; }
   catch { state.runs = []; }
   if (selectLatest && state.runs[0]?.sessionID) state.selectedSession = state.runs[0].sessionID;
-  if (state.selected === a.label) render();
+  if (state.selected === a.label) render({ preserveEditorFocus: true });
 }
 
 async function showLog(a, which) {
@@ -185,8 +185,12 @@ function renderDetail(a) {
   return box;
 }
 
-function render() {
+function render({ preserveEditorFocus = false } = {}) {
   const root = state.root;
+  if (preserveEditorFocus && root.contains(document.activeElement)) {
+    const focused = document.activeElement;
+    if (focused?.closest?.('.au-editor, .au-history')) return;
+  }
   root.replaceChildren();
   const bar = el('div', 'au-toolbar');
   bar.appendChild(el('h2', 'au-heading', 'Automations'));
@@ -249,7 +253,7 @@ async function load({ poll = false } = {}) {
   if (poll && selected && effectiveState(selected) === 'running' && state.log) {
     try { state.log = { which: state.log.which, ...(await api('GET', `/${encodeURIComponent(selected.label)}/log?which=${state.log.which}`)) }; } catch { /* ignore */ }
   }
-  render();
+  render({ preserveEditorFocus: poll });
   if (selected && (!poll || finishedLabels.some(f => f.label === selected.label))) {
     await loadRuns(selected, { selectLatest: finishedLabels.some(f => f.label === selected.label) });
   }
