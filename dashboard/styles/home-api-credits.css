@@ -1,0 +1,45 @@
+/* Home tab — the Overview's "API credits" card (js/home-api-credits.js, AGE290). The card is the Overview card
+   (home-overview.css); inputs and buttons follow the queue panel's (home-queue.css). base.css tokens only. */
+
+.hm-ac-form { display: flex; flex-direction: column; gap: 4px; }
+.hm-ac-accounts { display: flex; flex-direction: column; gap: 4px; }
+.hm-ac-field { display: grid; grid-template-columns: 84px 92px minmax(0, 1fr); align-items: center; gap: 8px; }
+.hm-ac-key { font-size: 12px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-ac-input {
+  font: inherit; font-size: 12.5px; min-width: 0; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; font-variant-numeric: tabular-nums;
+}
+.hm-ac-input:focus-visible { box-shadow: none; outline: 2px solid var(--accent); outline-offset: 0; }
+.hm-ac-input[aria-invalid="true"] { border-color: var(--urgency-today); }
+.hm-ac-note { min-width: 0; font-size: 12px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-ac-note.is-dry { color: var(--urgency-today); white-space: normal; }
+.hm-ac-actions { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.hm-ac-btn {
+  flex: none; font: inherit; font-size: 12px; color: var(--text-secondary); cursor: pointer;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 1px 9px;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+.hm-ac-btn:hover:not(:disabled) { color: var(--text-primary); border-color: var(--text-secondary); }
+.hm-ac-btn:disabled { opacity: 0.5; cursor: default; }
+.hm-ac-status { font-size: 12px; color: var(--text-secondary); }
+.hm-ac-status.is-error { color: var(--urgency-today); }
+.hm-ac-read, .hm-ac-howto { margin: 0; font-size: 12px; line-height: 1.4; color: var(--text-tertiary); }
+
+.hm-ac-runs-head { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.hm-ac-runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.hm-ac-run { display: flex; flex-direction: column; gap: 2px; }
+.hm-ac-run-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.hm-ac-ids { display: inline-flex; flex-wrap: wrap; gap: 4px; min-width: 0; flex: 1 1 auto; }
+.hm-ac-more { font-size: 11.5px; color: var(--text-tertiary); }
+.hm-ac-state { flex: none; font-size: 11px; padding: 0 7px; border-radius: var(--radius-pill); border: 1px solid var(--border); color: var(--text-tertiary); }
+.hm-ac-state.is-live { color: var(--text-primary); border-color: var(--accent); }
+.hm-ac-spend { flex: none; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.hm-ac-run-meta { font-size: 12px; line-height: 1.4; color: var(--text-tertiary); overflow-wrap: anywhere; }
+.hm-ac-open { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.hm-ac-cmd {
+  min-width: 0; font-size: 11.5px; color: var(--text-secondary); background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: 4px; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; -webkit-user-select: all;
+}
+.hm-ac-card [hidden] { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) { .hm-ac-btn { transition: none !important; } }
