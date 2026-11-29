@@ -205,3 +205,23 @@ test('turnkey rules (pure): taste questions need no verify; ids, A/B and boards'
   assert.deepEqual(missingScriptPaths('run `scripts/gone.sh`', { exists }), [], 'relative paths are only checked when scriptRoots is set');
   assert.deepEqual(missingScriptPaths('`~/suite/scripts/launch-web-branch.sh`', { exists, home: '/home/u' }), []);
 });
+
+// FRO2437: a feature-branch localhost port, and an eval run link with no meaning, are refused.
+test('turnkey rules (pure): localhost ports and eval run links', () => {
+  const base = { video: 'a.mp4', agentVerified: { result: 'pass', note: 'ran it, the page loads' } };
+  const probs = (text, extra = {}, ctx = {}) => turnkeyCheckProblems([{ ...base, text, ...extra }], { labels: [], project: 'backend', ...ctx });
+  assert.deepEqual(probs('Open http://localhost:3100/ai-evals/ : is the page calm?'), [], 'always-on 3100 passes');
+  assert.deepEqual(probs('No server mentioned here: is the page calm?'), [], 'no localhost is unaffected');
+  assert.match(probs('Open http://localhost:3101/ : is the page calm?')[0], /dies with the branch's server/);
+  assert.match(probs('Open http://127.0.0.1:3101/ : is the page calm?')[0], /dies with the branch's server/);
+  assert.deepEqual(probs('Open http://localhost:3101/ : is the page calm?', { heldPr: { pr: 'x' } }, { trySteps: 'Start it:\n```\nnode server.js --port 3101\n```\nthen open it' }), [], 'held PR with a fenced command');
+  assert.equal(probs('Open http://localhost:3101/ : is the page calm?', { heldPr: { pr: 'x' } }, { trySteps: 'Start it with node server.js --port 3101 and open it' }).length, 1, 'held PR without a fence');
+  assert.equal(probs('Open http://localhost:3101/ : is the page calm?', {}, { trySteps: '```\nnode s.js\n```' }).length, 1, 'a fence without a held PR');
+  assert.deepEqual(probs('Open http://localhost:4000/ : is it calm?', {}, { alwaysOnPorts: [4000] }), [], 'configured always-on port');
+  const link = 'http://localhost:3100/ai-evals/#run=2026-11-28-x';
+  assert.match(probs(`See ${link} for the run.`)[0], /eval run link alone says nothing/);
+  assert.match(probs(`Run ${link} drew the curve in 18 of 18 chats.`)[0], /eval run link alone/, 'counts but no decision');
+  assert.match(probs(`Run ${link} looks fine. Tal ships it.`)[0], /eval run link alone/, 'decision but no counts');
+  assert.deepEqual(probs(`New prompt draws the curve in 18 of 18 chats, old in 9 and 12 of 18 (${link}). Tal decides whether to ship the new prompt.`), []);
+  assert.deepEqual(probs(`New prompt draws the curve in 18 of 18 chats (${link}): keep it?`), []);
+});

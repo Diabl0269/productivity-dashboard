@@ -27,6 +27,18 @@ export function isTalOnlyCheck(c) {
   return !!(c.taste || c.audio || QUESTION_RE.test(text) || TAL_ONLY_RE.test(text));
 }
 
+export const DEFAULT_ALWAYS_ON_PORTS = [3100];
+const LOCAL_PORT_RE = /\b(?:localhost|127\.0\.0\.1):(\d{2,5})\b/g;
+const EVAL_RUN_LINK_RE = /\b(?:localhost|127\.0\.0\.1):\d+\/ai-evals\/#run=/i;
+const COUNT_RE = /\b\d+\s+of\s+\d+\b/i;
+const DECISION_RE = /\b(?:decide|decision|choose|pick|keep|ship)\b/i;
+const FENCE_RE = /```[^\n]*\n?[\s\S]*?\S[\s\S]*?```/;
+
+/** FRO2437: does the text carry a sentence that says what Tal decides (a decision word, or a question)? */
+function hasDecisionSentence(text) {
+  return String(text).split(/(?<=[.!?])\s+|\n+/).some(s => DECISION_RE.test(s) || /\?\s*$/.test(s.trim()));
+}
+
 /** The ticket kinds the rules depend on, from its and its epic's labels and its project. */
 export function turnkeyContext({ labels = [], project = null } = {}) {
   const set = new Set((labels || []).map(l => String(l).toLowerCase()));
@@ -53,6 +65,17 @@ export function turnkeyCheckProblems(items, ctx = {}) {
       out.push(`${head}: no clip or still: attach --check-video ${n}=<mark clip>, --check-image ${n}=<still> or --check-audio ${n}=<wav>, or say why there is nothing to see with --check-no-video ${n}=<reason>`);
     } else if (c.noVideo && visual && NOTHING_TO_SEE_RE.test(c.noVideo)) {
       out.push(`${head}: "${c.noVideo}" is not a reason on a ui, website or AI ticket: film it or attach a still (--check-video / --check-image ${n}=<path>)`);
+    }
+    // FRO2437: a feature-branch port dies with the branch's server; an eval run link needs its meaning beside it.
+    const text = String(c.text || '');
+    const always = new Set((ctx.alwaysOnPorts || DEFAULT_ALWAYS_ON_PORTS).map(Number));
+    const ports = [...new Set([...text.matchAll(LOCAL_PORT_RE)].map(m => Number(m[1])))].filter(p => !always.has(p));
+    const held = !!(c.heldPr || ctx.heldPr);
+    if (ports.length && !(held && FENCE_RE.test(String(ctx.trySteps ?? (c.heldPr ? text : ''))))) {
+      out.push(`${head}: localhost:${ports.join(', localhost:')} dies with the branch's server, so Tal cannot open it later: merge first and point the check at main (an always-on dashboard port: ${[...always].join(', ')}), or hold the PR (--held-pr) and give the exact start command in a fenced block (\`\`\`...\`\`\`) in --try-steps`);
+    }
+    if (EVAL_RUN_LINK_RE.test(text) && !(COUNT_RE.test(text) && hasDecisionSentence(text))) {
+      out.push(`${head}: an eval run link alone says nothing: write in plain words what the run shows with counts (e.g. "new prompt draws the curve in 18 of 18 chats, old in 9 and 12 of 18") and what Tal decides, or it is not a check (put it in --tests)`);
     }
     if (!c.agentVerified && !isTalOnlyCheck(c)) {
       out.push(`${head}: you can try this one yourself: run it and pass --check-verify ${n}="<the scenario or run that proved it, what it showed>", or if only Tal can judge it, ask it as a taste question ("is ... calm in each theme?")`);

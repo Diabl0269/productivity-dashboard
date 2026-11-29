@@ -155,6 +155,17 @@ export function readScriptRoots(dataRoot) {
   } catch { return []; }
 }
 
+/** FRO2437: ports served all the time from main (config.json `alwaysOnPorts`, else env CH_ALWAYS_ON_PORTS comma list, else 3100). */
+export function readAlwaysOnPorts(dataRoot) {
+  const ok = a => [...new Set(a.map(Number).filter(n => Number.isInteger(n) && n > 0 && n < 65536))];
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(dataRoot, 'config.json'), 'utf8'));
+    if (Array.isArray(cfg.alwaysOnPorts) && ok(cfg.alwaysOnPorts).length) return ok(cfg.alwaysOnPorts);
+  } catch { /* no config */ }
+  const env = ok(String(process.env.CH_ALWAYS_ON_PORTS || '').split(','));
+  return env.length ? env : [3100];
+}
+
 /** Path spellings a build of `branch` may sit under: the branch, slashes as - or _, and its last segment. */
 function branchSlugs(branch) {
   const b = String(branch || '').trim().toLowerCase();
