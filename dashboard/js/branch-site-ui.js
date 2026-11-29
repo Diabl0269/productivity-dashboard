@@ -14,7 +14,13 @@ export function branchSiteRuleOnce(project, fetchFn = typeof fetch === 'function
     if (!fetchFn || !project || (typeof location !== 'undefined' && location.protocol === 'file:')) rules.set(project, Promise.resolve(none));
     else {
       rules.set(project, fetchFn(`/api/branch-site?project=${encodeURIComponent(project)}`)
-        .then(r => (r.ok ? r.json() : none)).then(j => (j?.configured ? j : none)).catch(() => none));
+        .then((r) => {
+          if (!r.ok) { console.warn(`branch-site: no Run site button for project ${project}: the server answered HTTP ${r.status}`); return none; }
+          return r.json();
+        }).then((j) => {
+          if (!j?.configured) console.warn(`branch-site: no Run site button for project ${project}: no usable config.json branchSites rule lists it (needs projects, a command with {branch}, a localhost url)`);
+          return j?.configured ? j : none;
+        }).catch((e) => { console.warn(`branch-site: no Run site button for project ${project}: ${e.message}`); return none; }));
     }
   }
   return rules.get(project);
@@ -40,7 +46,8 @@ export async function pollSiteReady({ url, fetchFn = fetch, sleep = (ms) => new 
  */
 export function branchSiteButton(check, project, deps = {}) {
   const branch = check?.heldPr?.branch;
-  if (!branch || !project) return null;
+  if (!branch) return null;
+  if (!project) { console.warn(`branch-site: no Run site button for branch ${branch}: the check's ticket has no project`); return null; }
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'rp-btn ce-btn';

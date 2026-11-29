@@ -117,3 +117,32 @@ test('handleStartBranchSite refuses (409) while another site holds the port, and
   assert.equal(out.json.busy, true);
   assert.ok(!fs.existsSync(path.join(d, 'run', 'branch-site-feat-y.command')));
 });
+
+// FRO2462: which ticket's project decides whether a check gets the site button.
+import { checkTicketProject } from '../../shared/branch-site-project.js';
+
+const tickets = [
+  { id: 'WEB1', project: 'website' },
+  { id: 'FRO1', project: 'frontend' },
+  { id: 'EPC1', project: 'website' },
+  { id: 'NOP1' },
+];
+
+test('a frontend ticket check never gets the site button, a website one does', () => {
+  const rules = [{ projects: ['website'], command: 'x {branch}', url: 'http://localhost:1/' }];
+  const gets = (check, card) => !!pickBranchSite(rules, checkTicketProject(check, card, tickets));
+  assert.equal(gets({ text: 'looks right' }, { taskId: 'FRO1', project: 'frontend' }), false);
+  assert.equal(gets({ text: 'looks right' }, { taskId: 'FRO1' }), false);
+  assert.equal(gets({ text: 'looks right' }, { taskId: 'WEB1', project: 'website' }), true);
+  assert.equal(gets({ text: 'looks right' }, { taskId: 'WEB1' }), true);
+});
+
+test('a rolled-up check follows its own ticket, not the epic card', () => {
+  const rules = [{ projects: ['website'], command: 'x {branch}', url: 'http://localhost:1/' }];
+  const epic = { taskId: 'EPC1', project: 'website' };
+  assert.equal(checkTicketProject({ text: 'FRO1: app looks right' }, epic, tickets), 'frontend');
+  assert.equal(pickBranchSite(rules, checkTicketProject({ text: 'FRO1: app looks right' }, epic, tickets)), null);
+  assert.equal(checkTicketProject({ text: 'WEB1: page looks right' }, { taskId: 'EPC1', project: 'frontend' }, tickets), 'website');
+  assert.equal(checkTicketProject({ text: 'ZZZ9: unknown id' }, epic, tickets), 'website');
+  assert.equal(checkTicketProject({ text: 'NOP1: no project' }, epic, tickets), '');
+});
