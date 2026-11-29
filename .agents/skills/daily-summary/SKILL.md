@@ -118,7 +118,11 @@ INSTRUCTIONS FOR THIS AUTOMATED RUN:
 
    **FYI tail** (everything below the Needs You block — skim or skip on busy days): the task-first structure — each active task gets its own card with ALL its context (status + Slack highlights + Jira updates + deadlines) consolidated into the task block — no separate Slack Highlights or Upcoming Deadlines sections. Untracked items (no task match) go to the Untracked section. Reference-only gap questions (researchable, not needing you) go in a Memory Gap Questions section in the tail. Do NOT duplicate a Needs-You item lower down; the Needs You block is the single action surface.
 
-   **CHAT OUTPUT EMOJI — ALWAYS use Unicode, NEVER Slack codes (`:emoji-name:`).**
+   **CHAT FORMATTING:** the chat renders Markdown, where single newlines collapse into one paragraph. Render every section header as a `###` heading, every item as its own `- ` bullet (nested `  - ` for sub-bullets), and put a blank line between sections and between task cards. Never emit consecutive plain lines. Use Markdown links `[text](url)` instead of bare URLs. Refer to tasks by their title first; the `[T<N>]` id is secondary.
+
+    **Memory updates:** update `memory/people/*` autonomously from facts visible in Slack/Jira (what a person is working on, tickets they own); ask via Needs You → Answer only when unsure. List every file changed in a short "Memory updated" line at the end of the report.
+
+    **CHAT OUTPUT EMOJI — ALWAYS use Unicode, NEVER Slack codes (`:emoji-name:`).**
    The template file uses Slack codes as placeholders; replace every one with its Unicode equivalent:
    | Template code | Unicode |
    |---|---|
