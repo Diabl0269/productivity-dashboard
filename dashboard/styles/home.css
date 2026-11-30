@@ -80,6 +80,8 @@ body:has(#homePanel.active) .status-bar { bottom: calc(var(--space-6) + 44px); }
 .hm-body[data-inspector="closed"] { grid-template-columns: minmax(0, 1fr) 42px; }
 .hm-centre { min-width: 0; min-height: 0; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
 .hm-notice:empty { display: none; }
+/* AGE307: the Lanes nav pulls itself up by the centre's 20px padding (margin -20px); a notice above it needs that 20px back or the nav covers the notice's bottom edge. */
+.hm-centre:has(.hl-nav) .hm-notice:not(:empty) { margin-bottom: 20px; }
 .hm-stage { display: grid; min-width: 0; }
 .hm-view { grid-area: 1 / 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .hm-view:focus { outline: none; }

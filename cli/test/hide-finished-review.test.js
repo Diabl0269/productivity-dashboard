@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { reviewQueue, hiddenAsFinished, isFinishedReview } from '../../shared/review.js';
+import { forYouFinishedCount } from '../../shared/open-checks.js';
 
 const chk = (checked) => ({ text: 'look', checked, addedAt: '2026-11-10T10:00:00.000Z' });
 const tk = (id, over = {}) => ({ id, title: `Ticket ${id}`, type: 'epic', ...over });
@@ -18,20 +19,34 @@ test('0 checks is not finished (moving it to Done is the action)', () => {
   assert.equal(byId(reviewQueue(doc([tk('A')])), 'A').finished, false);
 });
 
-test('an unsent note, an open ask or a needs-tal line keeps it in the list', () => {
+test('AGE306: finished means every check ticked, whatever else sits on the card', () => {
   const notes = [{ n: 1, text: 'file later', state: 'new', at: '2026-11-05T10:00:00Z' }];
   const rows = reviewQueue(doc([
     tk('N', { checks: [chk(true)], reviewNotes: notes }),
     tk('Q', { checks: [chk(true)], asks: [{ state: 'open', text: 'pick' }] }),
     tk('L', { checks: [chk(true)], result: { unverified: ['needs-tal: taste: sounds right'] } }),
+    tk('M', { checks: [chk(true), chk(true)], result: { shipped: ['x'], unverified: ['tried: hardware: no MIDI'], left: ['y'] } }),
+    tk('P', { checks: [chk(true), chk(false)], result: { unverified: ['needs-tal: taste: sounds right'] } }),
   ]));
-  for (const id of ['N', 'Q', 'L']) assert.equal(byId(rows, id).finished, false, id);
+  for (const id of ['N', 'Q', 'L', 'M']) assert.equal(byId(rows, id).finished, true, id);
+  assert.equal(byId(rows, 'P').finished, false, 'an open check keeps it');
   assert.equal(isFinishedReview(tk('X', { checks: [chk(true)] })), true);
+  assert.equal(isFinishedReview(tk('Z')), false, '0 checks is not finished');
 });
 
-test('hiddenAsFinished keeps a finished row that has its own decision card', () => {
-  const item = { id: 'a1', finished: true };
-  assert.equal(hiddenAsFinished(item, []), true);
-  assert.equal(hiddenAsFinished(item, [{ members: [{ id: 'A1' }] }]), false);
-  assert.equal(hiddenAsFinished({ id: 'B', finished: false }, []), false);
+test('hiddenAsFinished drops every finished row, also one that has a decision card (that card is its own entry)', () => {
+  assert.equal(hiddenAsFinished({ id: 'a1', finished: true }), true);
+  assert.equal(hiddenAsFinished({ id: 'B', finished: false }), false);
+  assert.equal(hiddenAsFinished(null), false);
+});
+
+test('forYouFinishedCount equals the rows hiddenAsFinished drops', () => {
+  const d = {
+    sections: [
+      { id: 'review', tasks: [tk('A', { checks: [chk(true)], reviewNotes: [{ n: 1, text: 'n', state: 'new', at: '2026-11-05T10:00:00Z' }] }), tk('B', { checks: [chk(true), chk(false)] }), tk('C')] },
+    ],
+  };
+  const hidden = reviewQueue(d).filter(r => hiddenAsFinished(r)).length;
+  assert.equal(hidden, 1);
+  assert.equal(forYouFinishedCount(d), hidden);
 });
