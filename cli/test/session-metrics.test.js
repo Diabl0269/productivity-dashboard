@@ -235,3 +235,11 @@ test('a gap between two notifications is a helper wait; a gap ended by a human p
   const answered = summarizeSession([human(0), stop(5), notif(10), asst(40), stop(42)]);
   assert.deepEqual([answered.helperWaits, answered.missedWakes], [0, 1]);
 });
+
+test('api: a session started by `/ship-task <epic> auto api <ids>` is flagged, a plan run is not', () => {
+  const cmd = (args) => `<command-message>ship-task</command-message>\n<command-name>/ship-task</command-name>\n<command-args>${args}</command-args>`;
+  assert.equal(summarizeSession([human(0, cmd('FRO1 auto api FRO2')), asst(5)]).api, true);
+  assert.equal(summarizeSession([human(0, '/ship-task FRO1 auto api FRO2'), asst(5)]).api, true);
+  assert.equal(summarizeSession([human(0, cmd('FRO1 auto FRO2')), asst(5)]).api, undefined);
+  assert.equal(summarizeSession([human(0, 'fix the rapid api'), asst(5)]).api, undefined);
+});

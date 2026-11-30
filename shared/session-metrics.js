@@ -51,6 +51,9 @@ const BATCH_PROMPT_RE = /\/ship-task\s+(?:<[^>]*>\s*)?([A-Za-z]{2,5}\d+)\s+auto(
  * Ticket ids an auto-dispatcher session was started for: the title `autorun EPIC ID ID` or the first prompt
  * `/ship-task EPIC auto ID ID`. Returns [] for a session that is not a batch run (a single id is no batch).
  */
+// Plain `/ship-task E auto api ids` or the transcript's `<command-name>/ship-task</command-name><command-args>E auto api ids` form.
+const API_PROMPT_RE = /\/ship-task\b[^]{0,80}?\bauto\s+api\b/;
+
 export function batchFrom({ title, firstPrompt } = {}) {
   let ids = [];
   const t = title ? RUN_TITLE_RE.exec(String(title)) : null;
@@ -677,6 +680,8 @@ export function summarizeSession(rawLines, { stallMinutes = 20, midRunMinutes = 
     title: title ?? null,
     ticket,
     ...(batchFrom({ title, firstPrompt }).length ? { batch: batchFrom({ title, firstPrompt }) } : {}),
+    // Billed to an api key, not the plan (autorun's `/ship-task <epic> auto api <ids>`): kept out of the plan usage meter.
+    ...(API_PROMPT_RE.test(String(firstPrompt || '').slice(0, 4000)) ? { api: true } : {}),
     start: new Date(firstMs).toISOString(),
     end: new Date(lastMs).toISOString(),
     wallMin: r1((lastMs - firstMs) / 60000),
