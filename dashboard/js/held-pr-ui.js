@@ -6,7 +6,7 @@
 // FRO2246: while unmerged, when the branch has no build (/api/review-app?branch=) the buttons say so and are
 // disabled ("No build of branch X"): Open project never opens main's build in its place.
 
-import { prNumber } from '../../shared/held-pr.js';
+import { prNumber, sweepMergedHeldPrs } from '../../shared/held-pr.js';
 import { markBranchBuildMissing } from './check-evidence.js';
 
 const lookups = new Map(); // PR url -> Promise<{ state, branch }>
@@ -39,6 +39,20 @@ function prInfoOnce(url) {
   }
   return lookups.get(url);
 }
+/**
+ * WEB54: on Plan load, drop the held label (and with it the Run site / branch buttons) from every check whose
+ * PR merged, through the normal save. One PR lookup per page load; silent when the server or gh cannot answer.
+ * `commit(task)` saves; `redraw()` runs once when anything changed.
+ */
+export async function clearMergedHeldChecks(state, commit, redraw) {
+  const tasks = Object.values(state?.tasks || {}).flat();
+  const withHeld = tasks.filter(t => t?.heldPr?.pr || (t?.checks || []).some(c => c?.heldPr?.pr));
+  if (!withHeld.length) return 0;
+  const n = await sweepMergedHeldPrs(withHeld, async (url) => (await prInfoOnce(url)).state, (task) => commit(task));
+  if (n) redraw?.();
+  return n;
+}
+
 /** The chip text for a heldPr. */
 export function heldPrText(held) {
   const n = prNumber(held.pr);

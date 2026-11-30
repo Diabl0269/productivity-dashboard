@@ -5,8 +5,9 @@
  * that review is about a build of the PR's branch, not main. Each such check carries
  *   heldPr: { pr: <GitHub PR URL>, branch: <branch name, may be empty> }
  * and the Plan page shows "on branch X (PR #n), not merged" beside it until the PR merges.
- * `clearMergedHeldPrs` drops the label once the PR is MERGED (`ch tasks asks --refresh`, and the
- * Plan page when its PR lookup says so).
+ * `clearMergedHeldPrs` drops the label once the PR is MERGED (`ch tasks asks --refresh`);
+ * `sweepMergedHeldPrs` is the same clearing for the Plan page, which runs it on every load (WEB54) so a
+ * merged check stops offering a branch launcher without anyone running `--refresh`.
  *
  * Pure (no fs, no DOM); used by the CLI, the schema and the dashboard.
  */
@@ -55,4 +56,26 @@ export function clearMergedHeldPrs(task, prState) {
     delete task.heldPr;
   }
   return [...cleared.values()];
+}
+
+/**
+ * WEB54: the Plan-load twin of `ch tasks asks --refresh`. `lookup(url)` resolves to the PR's state string
+ * ('MERGED', 'OPEN', '' when unknown); each distinct PR is asked once. Every task in `tasks` whose held
+ * checks point at a merged PR loses the label (mutated in place), then `onCleared(task, cleared)` runs so
+ * the caller can save. Resolves to the number of tasks changed. A failed lookup leaves the label.
+ */
+export async function sweepMergedHeldPrs(tasks, lookup, onCleared) {
+  const urls = new Set();
+  for (const t of tasks || []) {
+    for (const c of t?.checks || []) if (c?.heldPr?.pr) urls.add(c.heldPr.pr);
+    if (t?.heldPr?.pr) urls.add(t.heldPr.pr);
+  }
+  const states = new Map();
+  await Promise.all([...urls].map(async (u) => { try { states.set(u, String((await lookup(u)) || '').toUpperCase()); } catch { states.set(u, ''); } }));
+  let changed = 0;
+  for (const t of tasks || []) {
+    const cleared = clearMergedHeldPrs(t, (u) => ({ state: states.get(u) || '' }));
+    if (cleared.length) { changed += 1; onCleared?.(t, cleared); }
+  }
+  return changed;
 }
