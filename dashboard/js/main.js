@@ -111,11 +111,16 @@ initUrlFiltersEarly();
 let tasksLoaded = false;
 let memoryLoaded = false;
 
+// A saved file handle whose file is gone (tasks.json became tasks.d/) or whose permission lapsed after an OS
+// update can leave queryPermission/getFile pending for ever, which blocked the HTTP load below (2026-11-30).
+// Give each handle step 3 s, then fall through to HTTP.
+const withTimeout = (p, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + ' timed out')), 3000))]);
+
 // Try FileSystem API first
 try {
-  const taskHandle = await getHandle('taskFile');
-  if (taskHandle && await verifyPermission(taskHandle, true)) {
-    await loadTaskFromHandle(taskHandle);
+  const taskHandle = await withTimeout(getHandle('taskFile'), 'taskFile handle');
+  if (taskHandle && await withTimeout(verifyPermission(taskHandle, true), 'taskFile permission')) {
+    await withTimeout(loadTaskFromHandle(taskHandle), 'taskFile read');
     const taskState = window.taskState;
     if (taskState && taskState.tasks) {
       refreshOverviewTaskWidgets({ tasks: taskState.tasks });
@@ -125,25 +130,36 @@ try {
 } catch (e) { console.log('Auto-restore tasks skipped:', e.message); }
 
 try {
-  const memHandle = await getHandle('memoryDir');
-  if (memHandle && await verifyPermission(memHandle)) {
-    await loadMemoryFromHandle(memHandle);
+  const memHandle = await withTimeout(getHandle('memoryDir'), 'memoryDir handle');
+  if (memHandle && await withTimeout(verifyPermission(memHandle), 'memoryDir permission')) {
+    await withTimeout(loadMemoryFromHandle(memHandle), 'memoryDir read');
     memoryLoaded = true;
   }
 } catch (e) { console.log('Auto-restore memory skipped:', e.message); }
 
 // Fall back to HTTP fetch for anything that didn't load
-if (!tasksLoaded) {
+// The server may still be booting (after a restart or a macOS update); one failed try must not leave the
+// page empty for good, so keep retrying in the background until the tasks arrive.
+async function tryLoadTasksViaHttp() {
   try {
     const result = await loadTasksViaHttp();
-    if (result) {
-      loadTaskFromHttp(result.parsed);
-      refreshOverviewTaskWidgets(result.parsed);
-      startTasksHttpWatching();
-      tasksLoaded = true;
-      console.log('Tasks loaded via HTTP');
-    }
-  } catch (e) { console.log('HTTP task load failed:', e.message); }
+    if (!result) return false;
+    loadTaskFromHttp(result.parsed);
+    refreshOverviewTaskWidgets(result.parsed);
+    startTasksHttpWatching();
+    tasksLoaded = true;
+    console.log('Tasks loaded via HTTP');
+    return true;
+  } catch (e) { console.log('HTTP task load failed:', e.message); return false; }
+}
+if (!tasksLoaded && !(await tryLoadTasksViaHttp())) {
+  let delayMs = 2000;
+  const retry = async () => {
+    if (tasksLoaded || await tryLoadTasksViaHttp()) return;
+    delayMs = Math.min(delayMs * 2, 30000);
+    setTimeout(retry, delayMs);
+  };
+  setTimeout(retry, delayMs);
 }
 
 if (!memoryLoaded) {
