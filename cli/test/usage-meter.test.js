@@ -274,3 +274,13 @@ test('a limit hit that work continued past (spend over 30 minutes after it) is n
   const near = [...before, rec('z', '2026-11-13T10:00:00Z', { [hourOf('2026-11-13T10:00:00Z')]: 5 })];
   assert.ok(computeUsageMeter({ sessions: near, nowMs: NOW, weekUSD: 1000, limitHit: HIT }).limitHit);
 });
+
+test('sessions billed to an api key are not plan usage', () => {
+  const now = T('2026-11-30T20:00:00Z');
+  const sess = (id, extra = {}) => ({ sessionId: id, start: '2026-11-30T15:00:00Z', end: '2026-11-30T19:00:00Z', costUSD: 100, intervals: undefined, ...extra });
+  const base = { nowMs: now, weekUSD: 1000 };
+  const plain = computeUsageMeter({ ...base, sessions: [sess('a')] });
+  const withApi = computeUsageMeter({ ...base, sessions: [sess('a'), sess('b', { api: true })] });
+  assert.equal(withApi.costThisWeekUSD, plain.costThisWeekUSD);
+  assert.ok(plain.costThisWeekUSD > 0);
+});

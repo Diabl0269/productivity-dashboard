@@ -110,6 +110,7 @@ export function computeUsageMeter({
   let lastSpendMs = 0;
   let costSinceSet = 0;
   for (const s of sessions) {
+    if (s.api) continue; // billed to an api key: it never used the plan's quota
     const endMs = Date.parse(s.end);
     if (Number.isFinite(endMs) && endMs + HOUR < startMs && !live.has(s.sessionId)) continue;
     const { out, total } = pieces(s, startMs, nowMs, toEdge);
