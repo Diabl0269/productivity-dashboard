@@ -74,7 +74,7 @@ export function relTime(isoText, now = Date.now()) {
   return diff > 0 ? `in ${span}` : `${span} ago`;
 }
 
-const STATUS_KEYS = ['type', 'path', 'field', 'okField', 'label', 'repo', 'workflow', 'url', 'okPattern', 'failPattern', 'match', 'maxAgeMin'];
+export const STATUS_KEYS = ['type', 'path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'url', 'okPattern', 'failPattern', 'match', 'maxAgeMin'];
 /** What each status type needs, beyond `type`. */
 const NEEDS = {
   'json-file': ['path'],
@@ -128,7 +128,7 @@ function normStatus(raw, where, errors, types) {
   }
   unknownKeys(raw, STATUS_KEYS, where, errors);
   const out = { type: raw.type };
-  for (const key of ['path', 'field', 'okField', 'label', 'repo', 'workflow', 'url']) {
+  for (const key of ['path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'url']) {
     const v = strOrNull(raw, key, where, errors);
     if (v !== null) out[key] = v;
   }

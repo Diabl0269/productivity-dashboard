@@ -11,6 +11,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { normalizeHomeConfig } from '../../shared/home-config.js';
+import { STATUS_KEYS } from '../../shared/home-config-runs.js';
 import { handleHomeRoute, homeRoutes } from '../../server/home-routes.js';
 import { cachedStatus, clearStatusCache } from '../../server/home/status-cache.js';
 
@@ -27,6 +28,23 @@ test('the example config validates with no problems and has rows of every kind',
   assert.ok(config.automations.every(a => Array.isArray(a.status) && a.group));
   assert.ok(config.services.some(s => s.console && s.usedBy.length));
   assert.ok(config.lifecycle === null || Array.isArray(config.lifecycle.stages));
+});
+
+// AGE307 (kind config-key-drift): a key the status reader supports but the validator's whitelist lacks makes a valid
+// config warn and drops the feature (reasonField, AGE207). Derived from the reader so a new key cannot drift.
+test('every status key the reader uses is accepted by the validator, and a bogus key still warns', () => {
+  const reader = fs.readFileSync(path.join(REPO_ROOT, 'cli/lib/automation-status.js'), 'utf8');
+  const used = [...new Set([...reader.matchAll(/\bsrc\.(\w+)/g)].map(m => m[1]))];
+  assert.ok(used.includes('reasonField') && used.includes('path'), 'the scan found the reader keys');
+  const missing = used.filter(k => !STATUS_KEYS.includes(k));
+  assert.deepEqual(missing, [], `automation-status.js reads keys the validator would drop: ${missing}`);
+  const { config, errors } = normalizeHomeConfig({ version: 1, groups: GROUPS, automations: [
+    { id: 'tick', name: 'Tick', status: { type: 'json-file', path: 'state/tick.json', okField: 'ok', reasonField: 'gate' } },
+    { id: 'bad', name: 'Bad', status: { type: 'json-file', path: 'state/tick.json', bogusKey: 1 } },
+  ] });
+  assert.equal(config.automations[0].status[0].reasonField, 'gate', 'reasonField survives validation');
+  assert.ok(!errors.some(e => e.includes('"tick"')), errors.join('\n'));
+  assert.ok(errors.some(e => e.includes('"bad"') && e.includes('unknown key "bogusKey"')), errors.join('\n'));
 });
 
 test('automations: kinds, groups, status sources (one or a list), problems in plain words', () => {

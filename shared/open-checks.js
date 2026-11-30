@@ -3,7 +3,7 @@
  * line) for Tal, with the same row shape as the Plan page's review queue. Pure (no fs, no DOM).
  */
 
-import { flat, checkProgress, followUpsOf } from './review.js';
+import { flat, checkProgress, followUpsOf, reviewQueue, hiddenAsFinished } from './review.js';
 import { unsentNotes } from './review-notes.js';
 import { needsTalLinesByEpic } from './needs-tal-lines.js';
 
@@ -64,4 +64,14 @@ export function openCheckTickets(doc, { hideAllTicked = true, now = new Date().t
 /** { tickets, open } for the page heading: ticket count and checks still to tick. */
 export function checksPageCounts(rows) {
   return { tickets: rows.length, open: rows.reduce((n, r) => n + Math.max(0, r.checks.total - r.checks.done), 0) };
+}
+
+/**
+ * AGE306: how many finished tickets the For you list hides: every finished review ticket (the list's own
+ * predicate, hiddenAsFinished) plus finished tickets outside the review section (done in the last 7 days).
+ */
+export function forYouFinishedCount(doc) {
+  const rows = openCheckTickets(doc, { hideAllTicked: false }).filter(r => r.finished);
+  const review = new Map(reviewQueue(doc).map(r => [r.id, r]));
+  return rows.filter(r => !review.has(r.id)).length + [...review.values()].filter(r => hiddenAsFinished(r)).length;
 }

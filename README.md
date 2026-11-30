@@ -151,7 +151,7 @@ See `memory.example/` for the expected format.
 - Colors flow onto cards, parent chips, and the detail/create modals
 
 ### Checks Tab
-- Lists every ticket that still has a check (or a needs-tal line) only you can tick, as the same check rows the Plan page shows, oldest first, with the checks open. **Hide finished** (on by default, remembered in the browser) hides tickets whose checks are all ticked; turn it off to see them, and the ones that closed in the last 7 days. Arrow Up/Down, Home and End move between tickets. Data: `shared/open-checks.js`.
+- Lists every ticket that still has a check (or a needs-tal line) only you can tick, as the same check rows the Plan page shows, oldest first, with the checks open. **Hide finished** (on by default, remembered in the browser) hides tickets whose checks are all ticked; turn it off to see them, and the ones that closed in the last 7 days. The Plan page's For you list and Home > Lanes use the same switch (one setting) and the same rule: a ticket with at least one check and every check ticked is hidden, whatever else sits on it (an unsent note stays in the Notes bar, an open ask keeps its own decision card), and the count beside the switch is what left. Arrow Up/Down, Home and End move between tickets. Data: `shared/open-checks.js`.
 
 ### Plan Tab
 - Shows which pinned epics (`ch tasks plan --pin <id>`; epics with a lane pin themselves and unpin once their last ticket closes) can be launched now, as horizontal lanes that run side by side (set an epic's lane with `ch tasks update <id> --lane <slug>`); cards in a lane run left to right
