@@ -189,3 +189,32 @@ test('inheritHeldCheckEvidence: a website or backend ticket gets noProject, not 
   assert.deepEqual(inheritHeldCheckEvidence({ text: 'h' }, sib, { project: 'backend' }), { text: 'h', noProject: 'backend, no synth project' });
   assert.equal(inheritHeldCheckEvidence({ text: 'h' }, sib, { project: 'agentsynth' }).project, 'p/one.agsproj');
 });
+
+// WEB54: the Plan page runs the same clearing on load, so a merged check drops its held label (and its
+// Run site button) without `ch tasks asks --refresh`.
+test('sweepMergedHeldPrs: a merged PR clears its checks once, an open or unknown one keeps the label', async () => {
+  const { sweepMergedHeldPrs } = await import('../../shared/held-pr.js');
+  const OPEN = 'https://github.com/example/demo/pull/43';
+  const BROKEN = 'https://github.com/example/demo/pull/44';
+  const tasks = [
+    { id: 'A', checks: [{ text: 'x', heldPr: { pr: PR, branch: 'feat/a' } }, { text: 'y', heldPr: { pr: OPEN, branch: 'feat/b' } }] },
+    { id: 'B', checks: [{ text: 'z', heldPr: { pr: PR, branch: 'feat/a' } }, { text: 'w', heldPr: { pr: BROKEN, branch: '' } }] },
+    { id: 'C', checks: [{ text: 'plain' }] },
+  ];
+  const asked = [];
+  const saved = [];
+  const n = await sweepMergedHeldPrs(tasks, async (u) => {
+    asked.push(u);
+    if (u === BROKEN) throw new Error('gh failed');
+    return u === PR ? 'merged' : 'OPEN';
+  }, (t, cleared) => saved.push([t.id, cleared.map(c => c.pr)]));
+  assert.equal(n, 2);
+  assert.deepEqual(asked.sort(), [BROKEN, OPEN, PR].sort(), 'one lookup per distinct PR');
+  assert.deepEqual(saved, [['A', [PR]], ['B', [PR]]]);
+  assert.equal(tasks[0].checks[0].heldPr, undefined);
+  assert.deepEqual(tasks[0].checks[1].heldPr, { pr: OPEN, branch: 'feat/b' });
+  assert.equal(tasks[1].checks[0].heldPr, undefined);
+  assert.ok(tasks[1].checks[1].heldPr, 'a failed lookup keeps the label');
+  assert.equal(await sweepMergedHeldPrs(tasks, async () => 'MERGED'), 2, 'a later load clears the PRs that merged since');
+  assert.ok(tasks.every(t => t.checks.every(c => !c.heldPr)));
+});

@@ -13,6 +13,7 @@ import { idButton } from './ticket-id-button.js';
 import { commitReviewChange } from './task-detail.js';
 import { stateToDoc as toDoc, renderReadyState } from './epic-ready-ui.js';
 import { renderAutoQueue } from './auto-queue-ui.js';
+import { clearMergedHeldChecks } from './held-pr-ui.js';
 import { asksFromState, checkMergedPrs, updateAsksBadge, setAskFiler } from './asks-strip.js';
 import { interpretationsFromState } from './interpretation-card.js';
 import { markChanged } from './tasks-io.js';
@@ -59,6 +60,7 @@ export function preparePlan(ctx, root, state) {
   const asks = asksFromState(state);
   updateAsksBadge(asks.length);
   checkMergedPrs(state, asks, ctx.redraw);
+  clearMergedHeldChecks(state, commitReviewChange, ctx.redraw).catch(() => {}); // WEB54
   ctx.readinessById = new Map((plan.readiness || []).map(r => [r.id, r]));
   return { plan, asks, interps: interpretationsFromState(state) };
 }
