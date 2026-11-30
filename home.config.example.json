@@ -98,7 +98,7 @@
     {
       "id": "oven-watch", "name": "Oven watch", "what": "Every 10 minutes, checks the oven temperature log and pages the baker if it drops.",
       "trigger": "every 10 min", "kind": "cron",
-      "status": { "type": "json-file", "path": "~/.bakery/oven-watch.json", "field": "at", "okField": "ok", "maxAgeMin": 25 }
+      "status": { "type": "json-file", "path": "~/.bakery/oven-watch.json", "field": "at", "okField": "ok", "reasonField": "gate", "maxAgeMin": 25 }
     },
     {
       "id": "stock-reminder", "name": "Stock reminder", "what": "Opens a ticket when flour or butter runs below two days of stock.",

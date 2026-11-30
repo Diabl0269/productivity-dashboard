@@ -26,25 +26,21 @@ export function allChecksTicked(task) {
 }
 
 /**
- * AGE240: a review ticket Tal has nothing left to do on: at least one check, all ticked, no unsent note, no open
- * ask, no unresolved needs-tal line. The one 'finished' predicate for the For you list (the Checks tab's own
- * rule, shared/open-checks.js, is looser: it ignores notes).
+ * AGE306: a review ticket is finished when it has at least one check and every check is ticked, whatever else sits
+ * on the card. An unsent note stays reachable in the Notes bar and an open ask is its own card in the list
+ * (`asks`), so hiding the ticket's card loses neither. The one 'finished' predicate for the For you list (Plan
+ * page and Home > Lanes); the Checks tab's own rule is shared/open-checks.js.
  */
 export function isFinishedReview(task) {
-  return (task?.checks || []).length > 0 && allChecksTicked(task)
-    && !hasUnsentNotes(task)
-    && !(task.asks || []).some(a => a && a.state === 'open')
-    && !(task.result?.unverified || []).some(isNeedsTalLine);
+  return (task?.checks || []).length > 0 && allChecksTicked(task);
 }
 
 /**
- * Does the 'Hide finished' switch drop this review row? `finished` rows with no decision card of their own
- * (`asks` are the grouped ask cards, as in isCompactReview). Rows with 0 checks stay: moving them to Done is the action.
+ * Does the 'Hide finished' switch drop this review row? Every `finished` row. Rows with 0 checks stay: moving
+ * them to Done is the action.
  */
-export function hiddenAsFinished(item, asks = []) {
-  if (!item?.finished) return false;
-  const id = String(item.id || '').toUpperCase();
-  return !asks.some(card => (card.members || []).some(m => String(m.id || '').toUpperCase() === id));
+export function hiddenAsFinished(item) {
+  return !!item?.finished;
 }
 
 /** { done, total } for a ticket's checks. */

@@ -161,10 +161,9 @@ export function renderCheckGrid(ctx, task) {
  */
 export function renderReview(ctx, review, openChecks, asks, interps = []) {
   const block = el('section', 'rp-review rp-for-you');
-  // AGE240: 'Hide finished' also drops finished review rows (same predicate as the count beside the switch).
-  const allAsks = asks;
+  // AGE240/AGE306: 'Hide finished' also drops finished review rows (same predicate as the count beside the switch).
   const hide = ctx.doc ? hideFinished() : false;
-  if (hide) review = review.filter(item => !hiddenAsFinished(item, asks));
+  if (hide) review = review.filter(item => !hiddenAsFinished(item));
   const total = review.length + asks.length + interps.length;
   // AGE220: filter chips by tag; cards with no tag and interpretations hide while a tag is chosen.
   const tagOfReviewItem = item => reviewTag(ctx, item);
@@ -181,7 +180,7 @@ export function renderReview(ctx, review, openChecks, asks, interps = []) {
   if (ctx.doc) {
     const on = hideFinished();
     const sw = buildSwitch(on, () => { setHideFinished(!on); ctx.redraw(); }, 'forYouHideFinished', 'Same setting as the Checks tab');
-    head.appendChild(switchGroup(sw, finishedCount(ctx.doc, allAsks), on));
+    head.appendChild(switchGroup(sw, finishedCount(ctx.doc, true), on));
   }
   block.appendChild(head);
   const fileBar = renderFileBar(ctx);
