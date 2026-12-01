@@ -79,11 +79,25 @@ export function heldPrChip(check, buttons = []) {
 }
 
 /**
- * PRO101: the same chip for an ask with a `mergePr` (its branch comes from the PR lookup).
- * `buttons` are the ask's Open project buttons.
+ * WEB56: the held data of an ask with a `mergePr`: the branch and registered build app of any of its
+ * checks whose heldPr is the same PR (the PR lookup fills the branch later when no check carries it).
+ * `checks` = the check objects the ask settles (its checkRefs resolved).
  */
-export function askHeldPrChip(ask, buttons = []) {
-  return ask?.mergePr ? heldChip({ pr: ask.mergePr, branch: '' }, buttons) : null;
+export function askHeld(ask, checks = []) {
+  if (!ask?.mergePr) return null;
+  const key = (u) => String(u ?? '').trim().replace(/\/+$/, '').toLowerCase();
+  const own = (checks || []).map(c => c?.heldPr).filter(h => h?.pr && key(h.pr) === key(ask.mergePr));
+  const branch = own.find(h => h.branch)?.branch || '';
+  const buildApp = own.find(h => h.buildApp)?.buildApp;
+  return { pr: ask.mergePr, branch, ...(buildApp ? { buildApp } : {}) };
+}
+
+/**
+ * PRO101: the same chip for an ask with a `mergePr` (its branch comes from its checks or the PR lookup).
+ * `buttons` are the ask's Open project buttons; `checks` the checks it settles (WEB56).
+ */
+export function askHeldPrChip(ask, buttons = [], checks = []) {
+  return ask?.mergePr ? heldChip(askHeld(ask, checks), buttons) : null;
 }
 
 function heldChip(held, buttons) {

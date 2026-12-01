@@ -81,9 +81,12 @@ function button(text, label, className = 'rp-btn ce-btn') {
 }
 
 /** "Open project" button for one project; `label` names what it opens for screen readers. */
-export function openProjectButton(project, label) {
+export function openProjectButton(project, label, held) {
+  // WEB56: `held` is required ({ pr, branch, buildApp } of an unmerged PR, or null) so a caller cannot forget it.
+  if (held === undefined) throw new Error('openProjectButton needs a held argument (an unmerged PR\'s held data, or null)');
   const btn = button('Open project', label || `Open project ${projectName(project)}`);
   btn.title = `Open ${project} in the newest build`;
+  btn.held = held;
   // PRO101: held-pr-ui sets `btn.held` ({ pr, branch }) while the PR is unmerged and clears it on MERGED.
   btn.addEventListener('click', () => openProject(project, { held: btn.held }));
   return btn;
@@ -187,6 +190,6 @@ export function projectGroupHeader(project, className = 'ce-group-head') {
   name.textContent = `Project: ${projectName(project)}`;
   name.title = project;
   row.appendChild(name);
-  row.appendChild(openProjectButton(project, `Open project ${projectName(project)}`));
+  row.appendChild(openProjectButton(project, `Open project ${projectName(project)}`, null)); // the checks' heldPrChip fills btn.held
   return row;
 }
