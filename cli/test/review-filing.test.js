@@ -165,6 +165,44 @@ test('a ticket with checks still open stays in review after filing', () => {
   assert.equal(find(doc, 'T3').s, 'review');
 });
 
+/** A source ticket in `section` with one note; `fromAsk` marks the note as the filed answer of the ticket's own ask. */
+function blockDoc(section, kind, fromAsk) {
+  const doc = makeDoc();
+  const src = task('T20', {
+    parentId: 'T1', blockedBy: [],
+    reviewNotes: [note(1, kind, 'redo the tab layout first')],
+    asks: fromAsk ? [{ n: 1, filedAs: 'T20#1' }] : [],
+  });
+  doc.sections.find(s => s.id === section).tasks.push(src);
+  const res = applyFiling(doc, planFiling(doc, { ticket: 'T20' }), { newId: newId(doc), now: AT });
+  return { doc, src, res, filed: res.filed.find(f => f.handle === 'T20#1') };
+}
+
+test('an open ticket whose own answered ask was filed waits on the follow-up (review-follow-up-loop)', () => {
+  for (const section of ['todo', 'in-progress']) {
+    const { src, filed } = blockDoc(section, 'fix', true);
+    assert.ok(filed, 'note was filed');
+    assert.deepEqual(src.blockedBy, [filed.id]);
+  }
+  // a design answer waits on the Co-task pick, not the build
+  const d = blockDoc('todo', 'design', true);
+  assert.equal(d.src.blockedBy.length, 1);
+  assert.notEqual(d.src.blockedBy[0], d.filed.id);
+  assert.match(d.doc.sections.flatMap(s => s.tasks).find(t => t.id === d.src.blockedBy[0]).title, /^Co-task: pick /);
+});
+
+test('a note that did not come from an ask leaves the open ticket unblocked', () => {
+  const { src } = blockDoc('todo', 'fix', false);
+  assert.deepEqual(src.blockedBy, []);
+});
+
+test('an ask answer on a ticket in review or done does not block it', () => {
+  for (const section of ['review', 'done']) {
+    const { src } = blockDoc(section, 'fix', true);
+    assert.deepEqual(src.blockedBy, []);
+  }
+});
+
 function runCli(args, home) {
   const r = spawnSync(process.execPath, [CH_SCRIPT, ...args], { env: { ...process.env, CH_HOME: home }, encoding: 'utf8' });
   return { out: r.stdout || '', err: r.stderr || '', status: r.status ?? 2 };
