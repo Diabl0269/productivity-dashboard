@@ -103,6 +103,7 @@ import { readinessLabel, parkedEpics, emptyLaterEpics, parkedAfterClosing, openE
 import { cleanupPins, handPin, handUnpin } from '../../shared/pin-rules.js';
 import { print, printErr, jsonOut, ok, die } from '../lib/output.js';
 import { dataRoot } from '../lib/io.js';
+import { reportLinkProblem } from '../lib/report-link.js';
 import { toEvidenceRel, resolveEvidence, readReviewApps, pickReviewApp, registerReviewApp, readScriptRoots, readAlwaysOnPorts } from '../lib/evidence.js';
 import { harnessNameProblem } from '../lib/harness-names.js';
 import { turnkeyCheckProblem, missingScriptPaths, turnkeyOpenChecksProblems } from '../../shared/turnkey-check.js';
@@ -1122,6 +1123,7 @@ function cmdReview(argv) {
     'allow-check-owner': { type: 'boolean' },
     'allow-parked': { type: 'string' },
     'allow-design-no-checks': { type: 'string' },
+    'allow-no-report': { type: 'string' },
     'held-pr':     { type: 'string' },
     'try-steps':   { type: 'string' },
     'add-link':    { type: 'string', multiple: true },
@@ -1317,6 +1319,10 @@ function cmdReview(argv) {
   const pr = openPrGate({ id, heldPr: values['held-pr'], trySteps: values['try-steps'], links: [...(task.links || []), ...newLinks], project: task.project, checks: [...checkItems, ...(task.checks || [])] });
   if (pr.error) die(pr.error);
   pr.warnings.forEach(w => printErr(`review: warning: ${w}`));
+  // AGE304: a ticket whose title promises a report must hand over something to open.
+  if (values['allow-no-report'] !== undefined && !values['allow-no-report'].trim()) die('--allow-no-report needs a reason: --allow-no-report "<why there is no page to open>"');
+  const reportProblem = reportLinkProblem({ id, title: task.title, links: task.links, newLinks, evidence: [...evidenceRels, ...(task.reviewEvidence || [])], allow: (values['allow-no-report'] || '').trim() });
+  if (reportProblem) die(`review: ${reportProblem}`);
   if (values['try-steps'] !== undefined && !pr.held) die('--try-steps goes with --held-pr (a PR held open on purpose)');
   if (values['build-app'] !== undefined && !pr.held) die('--build-app goes with --held-pr (the build of the unmerged branch)');
   // FRO2246 (WEB5): a script the steps or checks name must exist where they say (an old checkout lacks it).
@@ -3220,7 +3226,7 @@ Subcommands:
          ui/audio tickets (label on the ticket or its epic): each --unverified line starts with taste: / hardware: /
          outside: / consent:, and the review needs --evidence (or a check with a file attached) or a tagged
          --unverified line; --force "<why>" overrides and records the reason on the ticket
-         [--result-json '<json>'] [--file-left] [--design-link URL] [--allow-check-owner] [--allow-parked "<why>"] [--allow-design-no-checks "<why>"] [--json]
+         [--result-json '<json>'] [--file-left] [--design-link URL] [--allow-check-owner] [--allow-parked "<why>"] [--allow-design-no-checks "<why>"] [--allow-no-report "<why>"] [--json]
          --check-project / --check-video / --check-audio attach a saved .agsproj / short .mp4 / .wav (or .mp3 .m4a .ogg .flac) to the Nth --check of this call; --check-no-video N=<reason> (3-200 chars) says why a check has no video (not with a video on the same check) (Open project / Play video / audio player
          on the Plan page); the path is absolute or relative to $CH_HOME/evidence, must lie inside it and exist; --result-json checks may be
          {"text","project","video","audio","noVideo","noProject"} objects
