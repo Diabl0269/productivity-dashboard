@@ -190,3 +190,38 @@ test('ask chip: shows "not merged" with the PR branch for an open mergePr ask, s
   assert.equal(btn.title, 'orig');
   delete globalThis.fetch; delete globalThis.document;
 });
+
+test('WEB56: an ask takes branch and buildApp from its checks on the same PR, so its Open project names the branch build', async () => {
+  fakeDom();
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ state: 'OPEN', branch: '' }) });
+  const { askHeld, askHeldPrChip } = await import('../../dashboard/js/held-pr-ui.js');
+  const checks = [
+    { text: 'a', heldPr: { pr: 'https://github.com/example/demo/pull/99', branch: 'other' } },
+    { text: 'b', heldPr: { pr: `${PR}/`, branch: 'fro2392-live-hum-monitor', buildApp: '/w/fro2392/build/App.app' } },
+  ];
+  assert.equal(askHeld({ text: 'q' }, checks), null);
+  assert.deepEqual(askHeld({ mergePr: PR }, checks), { pr: PR, branch: 'fro2392-live-hum-monitor', buildApp: '/w/fro2392/build/App.app' });
+  assert.deepEqual(askHeld({ mergePr: PR }, []), { pr: PR, branch: '' });
+  const btn = { title: 'orig' };
+  askHeldPrChip({ mergePr: PR }, [btn], checks);
+  assert.equal(btn.held.branch, 'fro2392-live-hum-monitor');
+  assert.equal(btn.held.buildApp, '/w/fro2392/build/App.app');
+  delete globalThis.fetch; delete globalThis.document;
+});
+
+test('WEB56 guard: openProjectButton cannot be built without held data, and every caller passes it', async () => {
+  const fs = await import('node:fs');
+  const dir = new URL('../../dashboard/js/', import.meta.url);
+  const calls = [];
+  for (const f of fs.readdirSync(dir).filter(n => n.endsWith('.js'))) {
+    const src = fs.readFileSync(new URL(f, dir), 'utf8');
+    for (const m of src.matchAll(/(?<!function )openProjectButton\(([^;\n]*)/g)) calls.push(`${f}: ${m[1]}`);
+  }
+  assert.ok(calls.length >= 3, 'the scan found the callers');
+  for (const c of calls) assert.ok(/,\s*(undefined|`[^`]*`|[^,]+)\s*,\s*[^,)]+\)/.test(c), `a call passes held as its 3rd argument: ${c}`);
+  globalThis.document = { createElement: () => ({ setAttribute() {}, addEventListener() {} }) };
+  const { openProjectButton } = await import('../../dashboard/js/check-evidence.js');
+  assert.throws(() => openProjectButton('p.agsproj'), /held/);
+  assert.equal(openProjectButton('p.agsproj', undefined, null).held, null);
+  delete globalThis.document;
+});

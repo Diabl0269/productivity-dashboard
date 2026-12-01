@@ -15,7 +15,7 @@ import { stateToDoc } from './epic-ready-ui.js';
 import { openTaskDetail, commitReviewChange } from './task-detail.js';
 import { moveTask } from './tasks-board.js';
 import { todayStr } from './tasks-parser.js';
-import { askHeldPrChip } from './held-pr-ui.js';
+import { askHeldPrChip, askHeld, heldPrChip } from './held-pr-ui.js';
 import { tagChip } from './ask-tag-ui.js';
 import { openProjectButton, playVideoButton, audioPlayer, evidenceUrl, showEvidenceToast } from './check-evidence.js';
 
@@ -181,18 +181,19 @@ function textBox(state, card, mode, redraw, surface) {
 }
 
 /** The card's video / sound / screenshot / project, with the review card's evidence controls. */
-function mediaBlock(card) {
+function mediaBlock(card, state) {
   const m = card.media || {};
   if (!card.media && !card.mergePr && !card.evalRun) return null;
   const wrap = el('div', 'rp-ask-media');
   const label = `${card.ids[0]} decision`;
   const row = el('div', 'rp-actions');
   wrap.appendChild(row);
-  const projectBtn = m.project ? openProjectButton(m.project) : null;
+  const checks = (card.checkRefs || []).map(ref => (findTicket(state, ref.id)?.task.checks || []).find(c => c.text === ref.text)).filter(Boolean);
+  const projectBtn = m.project ? openProjectButton(m.project, undefined, askHeld(card, checks)) : null;
   if (projectBtn) row.appendChild(projectBtn);
   if (m.video) row.appendChild(playVideoButton({ video: m.video }, 1, wrap, label));
   // PRO101: an ask about an unmerged PR says so, and its project opens in that branch's build.
-  const chip = askHeldPrChip(card, projectBtn ? [projectBtn] : []);
+  const chip = askHeldPrChip(card, projectBtn ? [projectBtn] : [], checks);
   if (chip) row.appendChild(chip);
   if (!row.childNodes.length) row.remove();
   if (m.image) {
@@ -239,7 +240,7 @@ function settlesBlock(state, card) {
     item.appendChild(el('span', 'rp-check-muted', 'Also settles: '));
     item.appendChild(el('span', null, ref.text));
     if (check?.handedTo) { item.appendChild(document.createTextNode(' → ')); item.appendChild(idButton(check.handedTo, 'rp-link rp-review-id')); }
-    if (check?.project && !shown.has(check.project)) { shown.add(check.project); item.appendChild(document.createTextNode(' ')); item.appendChild(openProjectButton(check.project)); }
+    if (check?.project && !shown.has(check.project)) { shown.add(check.project); item.appendChild(document.createTextNode(' ')); const btn = openProjectButton(check.project, undefined, null); item.appendChild(btn); const chip = heldPrChip(check, [btn]); if (chip) { item.appendChild(document.createTextNode(' ')); item.appendChild(chip); } } // WEB56: a held check's button opens its branch build
     if (check?.video) { item.appendChild(document.createTextNode(' ')); item.appendChild(playVideoButton(check, 1, item, `${ref.id} check`)); }
     wrap.appendChild(item);
   }
@@ -304,7 +305,7 @@ export function renderAskCard(state, card, redraw, surface = 'plan') {
   if (card.details) li.appendChild(el('div', 'rp-ask-details rp-ask-details-inline')).appendChild(textWithIds(card.details.trim()));
   const settles = settlesBlock(state, card);
   if (settles) li.appendChild(settles);
-  const media = mediaBlock(card);
+  const media = mediaBlock(card, state);
   if (media) li.appendChild(media);
   if (card.mergePr) {
     const a = el('a', 'rp-canvas-link', 'Open PR ↗');
