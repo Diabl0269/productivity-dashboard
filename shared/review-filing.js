@@ -320,6 +320,14 @@ export function applyFiling(doc, plan, { newId, now = new Date().toISOString() }
         const check = (src.checks || []).find(c => c.text === note.check);
         if (check) { check.checked = true; check.handedTo = filedId; }
       }
+      // The answer asked for work before this ticket's build; without the link the ticket reads Ready
+      // and auto runs restart it with nothing to build.
+      if (note.kind !== 'idea' && (src.asks || []).some(a => a && a.filedAs === item.handle)
+        && ['todo', 'in-progress'].includes(rows(doc).find(r => r.task === src)?.section)) {
+        const waitOn = note.kind === 'design' ? created[0] : filedId;
+        if (!Array.isArray(src.blockedBy)) src.blockedBy = [];
+        if (!src.blockedBy.includes(waitOn)) src.blockedBy.push(waitOn);
+      }
       src.updated = now.slice(0, 10);
       touched.add(src.id);
       out.filed.push({ handle: item.handle, id: filedId });
