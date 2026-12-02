@@ -8,7 +8,7 @@
 // through commitReviewChange: decision + waitingOn cleared, Park moves it to backlog, an answer on a
 // done ticket becomes a review note that the Plan page files as a follow-up (setAskFiler).
 
-import { openAsks, groupAsks, resolveAsk, reopenAsk, reopenHint, resolvedTaskAsks, closeMergedAsks, tickLinkedChecks, liveOwnerOf, nextStep, closesAfterAnswer, ANSWER_CLOSE_LINE, evalRunLink } from '../../shared/asks.js';
+import { openAsks, groupAsks, resolveAsk, reopenAsk, reopenHint, resolvedTaskAsks, closeMergedAsks, tickLinkedChecks, tickPickChecks, liveOwnerOf, nextStep, closesAfterAnswer, ANSWER_CLOSE_LINE, evalRunLink } from '../../shared/asks.js';
 import { epicsToUnpin, reviewReadyToClose } from '../../shared/review.js';
 import { idButton, textWithIds } from './ticket-id-button.js';
 import { stateToDoc } from './epic-ready-ui.js';
@@ -96,7 +96,9 @@ function applyAnswer(state, card, action, reply, redraw) {
       if (r.note && !filedTo) filedTo = `${m.id}#${r.note.n}`;
       // PRO90: an answer / done ticks the checks the question links (dismiss and park do not).
       if (action === 'answer' || action === 'done') {
-        for (const t of tickLinkedChecks(id => findTicket(state, id)?.task, r, { now: new Date().toISOString() })) {
+        const now = new Date().toISOString();
+        const all = Object.values(state.tasks).flatMap(list => (list || []).map(task => ({ id: task.taskId, task })));
+        for (const t of [...tickLinkedChecks(id => findTicket(state, id)?.task, r, { now }), ...tickPickChecks(all, r, { now })]) {
           const owner = findTicket(state, t.id)?.task;
           if (owner && !touched.includes(owner)) touched.push(owner);
           if (owner && !tickedOwners.includes(owner)) tickedOwners.push(owner);

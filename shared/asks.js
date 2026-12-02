@@ -553,7 +553,7 @@ export function resolveAsk(task, key, {
     if (said) own.answer = said;
   }
   if (waitsOnTal(task)) delete task.waitingOn;
-  const out = { question, state, said, decision: null, note: null, park: false, file: false, n: ask.key, checkRefs: linked };
+  const out = { question, state, said, decision: null, note: null, park: false, file: false, n: ask.key, checkRefs: linked, boards: boardsOf(ask) };
   if (action === 'dismiss') return out;
   const day = now.slice(0, 10);
   if (action === 'park') {
@@ -658,6 +658,38 @@ export function tickLinkedChecks(findTask, resolved, { now = new Date().toISOStr
   return ticked;
 }
 
+// A check that only asks for the pick ("Comment your pick", "Pick A or B"), never a build check that links the board.
+const PICK_ASK_RE = /\bcomment\b[^.?]{0,40}\b(?:pick|A, B or C|A or B)\b|^(?:[A-Za-z]{1,8}\d+:\s*)?(?:Answer )?Pick\b/i;
+const BOARD_IN_TEXT_RE = /https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9-]+/g;
+
+/** The design board URLs an ask is about: its question (for W, the waitingOn text) and its board media. */
+function boardsOf(ask) {
+  return [...new Set([...(String(ask.text).match(BOARD_IN_TEXT_RE) || []), ...(ask.media?.board ? [ask.media.board] : [])])];
+}
+
+/**
+ * AGE329 (one judgement, one card): a pick answered on its card is not asked again by the review check that
+ * says "comment your pick" on the same board. `rows` = every ticket as [{ id, task }]; `resolved` is
+ * resolveAsk's result ({ n, said, boards }). Mutates; returns [{ id, text }] for the checks it ticked.
+ */
+export function tickPickChecks(rows, resolved, { now = new Date().toISOString() } = {}) {
+  const ticked = [];
+  const boards = resolved?.boards || [];
+  if (!boards.length) return ticked;
+  for (const { id, task } of rows) {
+    for (const check of task?.checks || []) {
+      if (!check || check.checked || check.handedTo || !PICK_ASK_RE.test(check.text)) continue;
+      const named = [...(String(check.text).match(BOARD_IN_TEXT_RE) || []), check.link?.url];
+      if (!boards.some(b => named.includes(b))) continue;
+      check.checked = true;
+      check.checkedAt = now;
+      check.checkedNote = `answered on question ${resolved.n}: ${resolved.said || 'done'}`;
+      ticked.push({ id, text: check.text });
+    }
+  }
+  return ticked;
+}
+
 /** The reason a ticket with an open ask must not move to done (AGE98), or '' when it may. Names the way out. */
 export function openAskBlock(task) {
   const open = taskAsks(task);
@@ -736,6 +768,7 @@ export function answerAsk(doc, id, key, { action, reply = '', newId, now = new D
     row.task.updated = now.slice(0, 10);
     if (action === 'answer' || action === 'done') {
       for (const t of tickLinkedChecks(id => flat(doc).find(x => x.task.id === id)?.task, r, { now })) out.ticked.push(t);
+      out.ticked.push(...tickPickChecks(flat(doc).map(x => ({ id: x.task.id, task: x.task })), r, { now }));
     }
     if (!out.question) { out.question = r.question; out.state = r.state; }
     out.resolved.push({ id: m.id, key: m.key, decision: r.decision, note: r.note });
