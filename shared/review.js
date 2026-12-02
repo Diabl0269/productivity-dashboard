@@ -297,9 +297,26 @@ export function checkOwnerProblem(text, evidence = {}) {
   return null;
 }
 
+// AGE332 (Tal: "not sure what bump you're talking about"): a check with a clip is read by someone listening, not by a DSP engineer.
+const LISTEN_FOR_RE = /\blisten for\b|\bshould sound the same\b/i;
+const LISTEN_JARGON_RE = /\b(?:resonant bump|knee|harmonics?)\b/i;
+
+/** Why a check with an audio clip is unclear to the ear, or null. */
+export function listenCheckProblem(check) {
+  if (!check?.audio) return null;
+  const text = String(check.text ?? '');
+  const jargon = LISTEN_JARGON_RE.exec(text);
+  if (jargon) return `says "${jargon[0]}": use everyday words for what the ear hears (where in the clip, brighter, thinner, louder)`;
+  if (!LISTEN_FOR_RE.test(text)) return 'a sound check says what to listen for: add "Listen for <where in the clip and what each side does>", or "the two should sound the same"';
+  return null;
+}
+
 /** Does this check text (without the "<id>: " prefix) ask Tal to pick a design option? */
 export function isPickCheckText(text) {
-  return /^\s*(Pick\b|Answer Pick\b|Open the [^.]{0,80}\bboard\b|Board shows\b)/i.test(String(text ?? ''));
+  const t = String(text ?? '');
+  // AGE329: or ends by asking for the pick ("... Comment your pick", "Comment A, B or C on the board").
+  return /^\s*(Pick\b|Answer Pick\b|Open the [^.]{0,80}\bboard\b|Board shows\b)/i.test(t)
+    || /\bcomment\b[^.?]{0,40}\b(?:pick|A, B or C|A or B)\b/i.test(t);
 }
 
 /**

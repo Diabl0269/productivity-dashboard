@@ -134,7 +134,7 @@ const TABLE = [
   { note: 'item 6: a still is evidence too', id: 'FRO1',
     args: ['--check', 'Is the Reverb card calm in the Mixer panel?', '--check-project', `1=${P}`, '--check-image', '1=T/still.png'] },
   { note: 'item 3: an A/B with both sides attached may compare', id: 'FRO1',
-    args: ['--check', 'In the Mixer panel, compare with the old reverb: is the new tail smoother?', '--check-project', `1=${P}`,
+    args: ['--check', 'In the Mixer panel, compare with the old reverb: listen for the tail: is the new one smoother?', '--check-project', `1=${P}`,
       '--check-video', `1=${V}`, '--check-audio', '1=T/song.wav'] },
 ];
 

@@ -135,7 +135,7 @@ import { storeImageFile, attachmentAbsPath } from '../../shared/note-images.js';
 import { totalsLine, computeRunPlan, isLiveCheckedEpic, laneDisplayName, openEpicsWithoutLane, openEpicsWithoutModel } from '../../shared/run-plan.js';
 import { resolveCreateProject } from '../../shared/project-required.js';
 import { migrateTaskToProjectInDoc } from '../../shared/task-rename.js';
-import {
+import { listenCheckProblem,
   REVIEW_SECTION, normalizeResult, normalizeCheckInput, noVideoReasonError, noProjectReasonError, checkProjectGateProblem, addChecks, resultLines, followUpsOf, reviewComplete, allChecksTicked, epicOf, rollUpIntoEpic, epicsToUnpin,
   rollUpAfterClose, unpinFromPlan, epicNeedsTal, settleMechanicalChecks, resolveUnverified, clearUnverified, checkOwnerProblem, REVIEW_DONE_FAST_MS, reviewClosedTooFast,
   toCheckLink, DESIGN_BOARD_RE,
@@ -961,6 +961,13 @@ function assertChecksAreTals(items, allow) {
   die(`these checks are yours, not Tal's (${bad.length}):\n${bad.map(x => `  - "${x.t}" (${x.why})`).join('\n')}\nDo what each reason says (verify it yourself and put the result in --tests, attach evidence, or use --no-checks), then pass only checks Tal must judge. (--allow-check-owner overrides.)`);
 }
 
+/** AGE332: a new check with a clip says in plain words what to listen for. */
+function assertSoundChecksArePlain(items, allow) {
+  if (allow) return;
+  const bad = items.map(c => ({ t: c.text, why: listenCheckProblem(c) })).filter(x => x.why);
+  if (bad.length) die(`sound checks Tal cannot follow (${bad.length}):\n${bad.map(x => `  - "${x.t}" (${x.why})`).join('\n')}\n(--allow-check-owner overrides.)`);
+}
+
 /** The path part of a check's project/video, as the relative path stored on the check; dies naming a bad one. */
 function evidenceRelOrDie(value, kind, flag) {
   const home = dataRoot();
@@ -1238,6 +1245,7 @@ function cmdReview(argv) {
     if (boardProblem) die(boardProblem);
   }
   assertChecksAreTals(checkItems, values['allow-check-owner']);
+  assertSoundChecksArePlain(checkItems, values['allow-check-owner']);
   // WEB40: website/backend checks have no synth project; fill the reason instead of failing the gate.
   if (NO_SYNTH_PROJECT[task.project]) for (const c of checkItems) if (!c.project && !c.noProject) c.noProject = NO_SYNTH_PROJECT[task.project];
   // PRO100: every --check carries a project to open or says why it has none (taste lines and held-PR checks added later are exempt).
@@ -1248,6 +1256,7 @@ function cmdReview(argv) {
     || (process.env.CH_NO_TURNKEY_GATE === '1' ? null // the project-gate tests only; turnkey-check.test.js runs it
       : turnkeyCheckProblem(checkItems, { labels: ticketAndEpic(doc, task).flatMap(t => t.labels || []), project: task.project, heldPr: !!values['held-pr'], trySteps: values['try-steps'], alwaysOnPorts: readAlwaysOnPorts(dataRoot()) })));
   if (tasteChecks.length) {
+    assertSoundChecksArePlain(tasteChecks, values['allow-check-owner']);
     const added = foldTasteChecks(tasteChecks, [...checkItems, ...(task.checks || []), ...(epicOf(doc, task)?.task.checks || [])]);
     checkItems.push(...added);
     checkTexts.push(...added.map(c => c.text));

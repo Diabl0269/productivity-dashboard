@@ -131,7 +131,7 @@ const taskOf = (home, id) => {
 
 test('ch tasks review refuses a path check and accepts it with --check-audio', () => {
   const home = makeHome();
-  const text = 'Listen to T1/tone.wav: the tone is steady';
+  const text = 'Listen to T1/tone.wav and listen for a steady tone';
   let r = run(['tasks', 'review', 'T1', '--shipped', 'x', '--check', text], home);
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /--check-audio/);
@@ -145,20 +145,20 @@ test('ch tasks review refuses a path check and accepts it with --check-audio', (
 test('--check-audio accepts an absolute path inside evidence, refuses a missing file and a bad N', () => {
   const home = makeHome();
   const abs = path.join(home, 'evidence', 'T1', 'tone.wav');
-  let r = run(['tasks', 'review', 'T1', '--shipped', 'x', '--check', 'Listen: steady tone', '--check-audio', `1=${abs}`], home);
+  let r = run(['tasks', 'review', 'T1', '--shipped', 'x', '--check', 'Listen for a steady tone', '--check-audio', `1=${abs}`], home);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(taskOf(home, 'T1').checks[0].audio, 'T1/tone.wav');
   const home2 = makeHome();
-  r = run(['tasks', 'review', 'T1', '--shipped', 'x', '--check', 'Listen: steady tone', '--check-audio', '1=T1/none.wav'], home2);
+  r = run(['tasks', 'review', 'T1', '--shipped', 'x', '--check', 'Listen for a steady tone', '--check-audio', '1=T1/none.wav'], home2);
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /audio not found/);
-  r = run(['tasks', 'review', 'T1', '--shipped', 'x', '--check', 'Listen: steady tone', '--check-audio', '2=T1/tone.wav'], home2);
+  r = run(['tasks', 'review', 'T1', '--shipped', 'x', '--check', 'Listen for a steady tone', '--check-audio', '2=T1/tone.wav'], home2);
   assert.notEqual(r.status, 0);
 });
 
 test('--result-json check objects take audio', () => {
   const home = makeHome();
-  const r = run(['tasks', 'review', 'T1', '--result-json', JSON.stringify({ shipped: ['x'], checks: [{ text: 'Listen: steady tone', audio: 'T1/tone.wav' }] })], home);
+  const r = run(['tasks', 'review', 'T1', '--result-json', JSON.stringify({ shipped: ['x'], checks: [{ text: 'Listen for a steady tone', audio: 'T1/tone.wav' }] })], home);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(taskOf(home, 'T1').checks[0].audio, 'T1/tone.wav');
 });
