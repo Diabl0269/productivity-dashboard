@@ -44,7 +44,7 @@ import {
 } from './review.js';
 import { addReviewNote } from './review-notes.js';
 import { tagError, tagOfAsk } from './ask-tags.js';
-import { epicsToUnpin, unpinFromPlan, closeIfReviewComplete } from './review.js';
+import { epicsToUnpin, unpinFromPlan, closeIfReviewComplete, isPickCheckText } from './review.js';
 import { planFiling, applyFiling } from './review-filing.js';
 
 export const ASK_STATES = ['open', 'answered', 'done', 'dismissed', 'parked'];
@@ -658,8 +658,6 @@ export function tickLinkedChecks(findTask, resolved, { now = new Date().toISOStr
   return ticked;
 }
 
-// A check that only asks for the pick ("Comment your pick", "Pick A or B"), never a build check that links the board.
-const PICK_ASK_RE = /\bcomment\b[^.?]{0,40}\b(?:pick|A, B or C|A or B)\b|^(?:[A-Za-z]{1,8}\d+:\s*)?(?:Answer )?Pick\b/i;
 const BOARD_IN_TEXT_RE = /https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9-]+/g;
 
 /** The design board URLs an ask is about: its question (for W, the waitingOn text) and its board media. */
@@ -678,7 +676,7 @@ export function tickPickChecks(rows, resolved, { now = new Date().toISOString() 
   if (!boards.length) return ticked;
   for (const { id, task } of rows) {
     for (const check of task?.checks || []) {
-      if (!check || check.checked || check.handedTo || !PICK_ASK_RE.test(check.text)) continue;
+      if (!check || check.checked || check.handedTo || !isPickCheckText(check.text.replace(/^[A-Za-z]{1,8}\d+:\s*/, ''))) continue;
       const named = [...(String(check.text).match(BOARD_IN_TEXT_RE) || []), check.link?.url];
       if (!boards.some(b => named.includes(b))) continue;
       check.checked = true;

@@ -313,7 +313,10 @@ export function listenCheckProblem(check) {
 
 /** Does this check text (without the "<id>: " prefix) ask Tal to pick a design option? */
 export function isPickCheckText(text) {
-  return /^\s*(Pick\b|Answer Pick\b|Open the [^.]{0,80}\bboard\b|Board shows\b)/i.test(String(text ?? ''));
+  const t = String(text ?? '');
+  // AGE329: or ends by asking for the pick ("... Comment your pick", "Comment A, B or C on the board").
+  return /^\s*(Pick\b|Answer Pick\b|Open the [^.]{0,80}\bboard\b|Board shows\b)/i.test(t)
+    || /\bcomment\b[^.?]{0,40}\b(?:pick|A, B or C|A or B)\b/i.test(t);
 }
 
 /**
