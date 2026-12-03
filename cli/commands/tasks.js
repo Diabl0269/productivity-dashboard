@@ -3326,7 +3326,7 @@ Subcommands:
          --file-left files each left/unverified line as a follow-up ticket (same epic, review-of)
          a design ticket (label design) needs a design-board link: --design-link URL or an existing artifact link
          [--ask "<question for Tal>"]... [--ask-by YYYY-MM-DD]   each --ask becomes a decision on the ticket (Plan page: For you)
-         an --unverified "needs-tal: taste: <what to judge> | video=<path> project=<path> audio=<path>" line becomes a check
+         an --unverified "needs-tal: taste: <what to judge> | video=<path> project=<path>" line becomes a check
          (folded into an existing check on the same project); one with no media is refused (a taste question is never an ask)
   ask <id> "<question, max 140 chars>" [--option "A: ..."]... [--recommend A] [--details "..."]
       [--video|--audio|--image|--project <path>] [--board <claude.ai artifact url>] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL] [--json]

@@ -140,7 +140,7 @@ test('BAC118: a sound check with an "any patch works" / "no saved project" / "ne
     const r = run([...base, '--check', text, '--check-no-project', `1=${why}`], home);
     assert.notEqual(r.status, 0, why);
     assert.match(r.stderr, /sound check\(s\) say there is no project/);
-    assert.match(r.stderr, /--check-audio N=<path>/);
+    assert.match(r.stderr, /--check-audio N=<label>=<path>/);
   }
   assert.equal((taskOf(home, 'T1').checks || []).length, 0, 'nothing written');
 });

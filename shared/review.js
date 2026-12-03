@@ -552,7 +552,7 @@ export function soundCheckNoProjectProblem(items) {
   return `${bad.length} sound check(s) say there is no project ("any patch works", "no saved project", "needs a deploy") and carry no audio:\n`
     + bad.map(b => `  - check ${b.n}: "${b.text}" (reason: ${b.why})`).join('\n')
     + '\nRun the check yourself: build the state, attach the saved project (--check-project N=<path>) and the render Tal must hear '
-    + '(--check-audio N=<path>). A check waiting on an undeployed API is not a check yet: run it against the local API or hold it. '
+    + '(--check-audio N=<label>=<path>). A check waiting on an undeployed API is not a check yet: run it against the local API or hold it. '
     + '(--force "<why>" overrides and is recorded on the ticket.)';
 }
 
@@ -569,7 +569,7 @@ export function soundCheckNeedsProjectProblem(items) {
   return `${bad.length} sound check(s) carry no project, and an ear check ships its project so Tal can open it and press play:\n`
     + bad.map(b => `  - check ${b.n}: "${b.text}"`).join('\n')
     + '\nBuild or find the project that plays it, prove it yourself (render it and read the numbers), attach it with '
-    + '--check-project N=<path> and the render with --check-audio N=<path>. (--force "<why>" overrides and is recorded on the ticket.)';
+    + '--check-project N=<path> and the render with --check-audio N=<label>=<path>. (--force "<why>" overrides and is recorded on the ticket.)';
 }
 
 const TWO_SIDED_RE = /\b(two|both)\b|\bours?\b.{0,30}\bthen\b.{0,30}\breference\b/i;
@@ -588,7 +588,7 @@ export function twoSidedCheckProblem(items) {
   if (!bad.length) return null;
   return `${bad.length} check(s) say "two", "both" or "ours then the reference" but carry fewer than two attachments, so there is nothing to compare:\n`
     + bad.map(b => `  - check ${b.n}: "${b.text}"`).join('\n')
-    + '\nAttach both sides (project + --check-audio N=<path>, or --check-video), or split it into two adjacent checks, one per side, '
+    + '\nAttach both sides (project + --check-audio N=<label>=<path>, or --check-video), or split it into two adjacent checks, one per side, '
     + 'each naming the other as its pair and carrying its own attachment. (--force "<why>" overrides and is recorded on the ticket.)';
 }
 

@@ -300,3 +300,12 @@ test('named clips (pure): the split rule and option letters', () => {
   assert.match(soundCheckNamesClipsProblem([{ text: 'yours and real', clips: two }]), /never names the clip "ours"/);
   assert.equal(soundCheckNamesClipsProblem([{ text: 'no sound here' }]), null);
 });
+
+test('BAC204: two labelled clips are two attachments, so "ours then the real reference" lands', () => {
+  const home = makeHome();
+  fs.writeFileSync(path.join(home, 'evidence', 'T', 'real.wav'), 'x');
+  const r = run(['tasks', 'review', 'BAC1', '--shipped', 'x',
+    '--check', 'On the Owl track, listen for the hoot: ours then the reference, real owl. Is ours close?',
+    '--check-audio', '1=ours=T/song.wav', '--check-audio', '1=real owl=T/real.wav', '--check-project', `1=${P}`], home);
+  assert.equal(r.status, 0, r.stderr);
+});
