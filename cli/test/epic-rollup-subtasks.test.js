@@ -201,11 +201,11 @@ test('PRO114: update --parent moving the last ticket out of a later epic closes 
 
 test('PRO114: --clear-parent closes the emptied later epic; a brand-new empty later epic and a non-later epic stay', () => {
   const dir = makeTmpDir();
-  const later = addEpic(dir, 'Future ideas');
+  const later = addEpic(dir, 'Ideas (future)');
   const plain = addEpic(dir, 'Plain epic');
   const t = addChild(dir, 'Idea', later);
   const u = addChild(dir, 'Other', plain);
-  const fresh = addEpic(dir, 'Another later bucket');
+  const fresh = addEpic(dir, 'Another: later');
   assert.equal(runCli(['tasks', 'update', t, '--clear-parent'], dir).status, 0);
   assert.equal(find(dir, later).section, 'done');
   assert.equal(runCli(['tasks', 'update', u, '--clear-parent'], dir).status, 0);

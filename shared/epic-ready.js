@@ -17,7 +17,8 @@ const FINISHED = new Set(['done', 'review', 'archive']);
 /** Labels that hold a ticket back from automatic runs: they need a human go-ahead. */
 export const HELD_LABELS = ['deploy', 'money', 'public-post', 'needs-approval'];
 export const AUTO_LABEL = 'auto';
-export const LATER_TITLE = /\b(later|future)\b/i;
+/** A real bucket title: "(later)" / "(future)" anywhere, "<name> later:" (last word before the first colon), or "<name>: later ...". Not "later" mid-phrase (AGE352). */
+export const LATER_TITLE = /\((later|future)\)|^[^:]*\b(later|future)\s*:|^[^:]*:\s*(later|future)\b/i;
 const COMPUTER_USE_TEXT = /computer use|open\/save panel|menu bar|voiceover|another app/i;
 // An autorun session that skips a ticket records only a decision saying it waits for a run Tal starts.
 const SKIPPED_FOR_TAL_RUN = /waits? for a run Tal starts|left for a run Tal starts/i;
@@ -258,7 +259,8 @@ function isSoftBlocker(ix, blockerId, visiting) {
   if (!memo) { memo = new Map(); softCache.set(ix, memo); }
   if (!memo.has(blockerId)) {
     const kids = readinessIn(ix, b, visiting).children;
-    memo.set(blockerId, kids.length > 0 && kids.every(c => !c.runnable && c.section !== 'in-progress'));
+    // AGE352: a runnable ticket that needs computer use also waits on Tal (autorun never runs it; it files a "Needs you at the Mac" card).
+    memo.set(blockerId, kids.length > 0 && kids.every(c => (c.runnable && c.needsComputerUse) || (!c.runnable && c.section !== 'in-progress')));
   }
   return memo.get(blockerId);
 }
