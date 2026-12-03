@@ -28,6 +28,34 @@ function toggled(list, value) { return list.includes(value) ? list.filter(x => x
 
 let restored = null; // what saveState kept, for the next render (PRO141)
 
+let wanted = null; // PRO147: the ticket a link named
+let shown = null; // the mounted instance
+
+/** Put the cursor on the linked ticket; filters or folds that hide it are cleared. */
+function landWanted() {
+  const inst = shown;
+  if (!wanted || !inst?.root.isConnected || !inst.model?.items.length) return;
+  const id = wanted;
+  wanted = null;
+  const find = () => inst.model.items.find(i => i.kind === 'row' && i.row.id === id);
+  if (!find()) {
+    inst.folds.clear();
+    inst.apply({ text: '', states: [], types: [], lane: '', model: '', label: '', ...(inst.vs.showDone ? {} : { toggleDone: true }) });
+  }
+  const item = find();
+  if (!item) { inst.ctx.openTicket(id); return; }
+  inst.wantTop = 0;
+  inst.table.el.focus({ preventScroll: true });
+  inst.table.setCursor(item.key);
+}
+
+document.addEventListener('hm:open', (e) => {
+  const { view, focus } = e.detail || {};
+  if (view !== 'tickets' || !focus?.startsWith('ticket:')) return;
+  wanted = focus.slice(7);
+  requestAnimationFrame(landWanted);
+});
+
 function render(root, ctx) {
   const kept = restored;
   restored = null;
@@ -36,6 +64,7 @@ function render(root, ctx) {
     ctx, root, vs: loadViewState(ctx.project()), folds: new Set(kept?.folds || []), model: null, timer: 0, unsubs: [], on: null,
   };
   root._ht = inst;
+  shown = inst;
   root.classList.add('ht-view');
   root.setAttribute('data-hm-claims-slash', ''); // the command palette leaves "/" to this view's filter box
 
@@ -107,6 +136,7 @@ function render(root, ctx) {
     table.setItems(model.items, { anim, reset });
     if (inst.wantTop && model.items.length) { table.scrollTo(inst.wantTop); inst.wantTop = 0; }
     paintEmpty(model, placeName);
+    if (wanted) requestAnimationFrame(landWanted);
   }
 
   function paintEmpty(model, placeName) {
@@ -153,6 +183,7 @@ function update(root, ctx) {
   if (!inst) { root.textContent = ''; render(root, ctx); return; }
   inst.ctx = ctx;
   writeUrlIfNeeded(inst.vs); // coming back to the tab: the address lost the filters
+  shown = inst;
   inst.refresh();
 }
 

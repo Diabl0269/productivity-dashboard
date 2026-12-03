@@ -257,6 +257,7 @@ const COMPACT_HINT = "Tick when you've seen it; notes and answers are filed by t
 function renderCompactReviewRow(ctx, item, task) {
   const openCompactNote = ctx.ui.openCompactNote;
   const li = el('li', 'rp-review-item rp-review-compact');
+  li.dataset.review = item.id;
   const row = el('div', 'rp-row');
   const box = el('button', 'rp-compact-tick');
   box.type = 'button';
@@ -313,6 +314,7 @@ export function renderReviewList(ctx, items, asks = [], interps = []) {
     if (task && isCompactReview(item, asks)) { list.appendChild(renderCompactReviewRow(ctx, item, task)); continue; }
     const open = openReview.has(item.id);
     const li = el('li', 'rp-review-item' + (open ? ' rp-open' : ''));
+    li.dataset.review = item.id;
     const row = el('div', 'rp-row');
     row.appendChild(idButton(item.id));
     const tag = reviewTag(ctx, item);

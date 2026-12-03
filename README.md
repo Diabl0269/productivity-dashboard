@@ -181,7 +181,9 @@ keeps the project and automation (`/dashboard/home/how-it-runs/edit/<id>?hprojec
 `home.config.json`; start from `home.config.example.json` (a made-up bakery). A project can also list a markdown file as a `queues` card on the Overview (drag or `Alt+Up/Down` to reorder, edit a line, drop with undo). Home
 comes back as you left it (view, project, place, ticket filters, folds and scroll) across tabs, reloads
 and reopening; a link with `?where=` wins. The inspector's Notes tab filters by source (written by me, from
-checks, on tickets). Full guide:
+checks, on tickets). On the Overview, a link goes to the thing it names: a "Needs you" row opens that
+question or review (Shift+Enter or "Ticket ↗" opens the ticket), "and N more" lands on the first item it
+hid, and Esc comes back. Full guide:
 [docs/home-page.md](docs/home-page.md).
 
 ![Home tab, Map view of the example bakery](docs/screenshots/home.png)

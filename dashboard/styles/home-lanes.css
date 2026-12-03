@@ -51,3 +51,8 @@
 @media (prefers-reduced-motion: reduce) {
   .hl, .hl * { animation: none !important; }
 }
+
+/* PRO147: the item a link landed on. */
+.hm-landed { animation: hm-landed 1.6s ease-out; border-radius: 8px; }
+@keyframes hm-landed { 0%, 35% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 2px transparent; } }
+@media (prefers-reduced-motion: reduce) { .hm-landed { animation: none; box-shadow: 0 0 0 2px var(--accent); } }

@@ -68,6 +68,8 @@ export function createViewMemory(centre, current, isShowing) {
     const top = centre.scrollTop;
     timer = setTimeout(() => { if (current() === entry) setViewMemory(entry.project, entry.id, { scroll: top }); }, 150);
   }, { passive: true });
+  // A link to one item (PRO147) beats the remembered scroll.
+  document.addEventListener('hm:open', (e) => { if (e.detail?.focus) stop(); });
   const leaving = () => save();
   window.addEventListener('pagehide', leaving);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leaving(); });

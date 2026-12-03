@@ -10,6 +10,7 @@
 import { registerHomeView, registerStripItem, setView } from './home-state.js';
 import { scopePlan, scopeForYou, scopeLine, scopeTest, scopeNotes, epicsFromSearch } from '../../shared/plan-scope.js';
 import { needsYou } from '../../shared/home-needs-you.js';
+import { landOn } from './home-jump.js';
 import { selectedEpicIds, projectScopeOf, scopeIds, selectedPlaceName } from './home-where.js';
 import { fillEpicEstimates } from './ticket-cost-ui.js';
 import { renderNextStartLine } from './next-start-line.js';
@@ -57,6 +58,7 @@ function forYouNeeds(doc, shows) {
 
 let mounted = null; // { root, ctx, page, cleanup: [] } of the mounted Lanes view
 let pendingSection = null; // a section to scroll to after the next draw (from the strip)
+let pendingItem = null; // PRO147: "ask:<handle>" | "interp:<handle>" | "ticket:<id>" to land on
 let restoredFolds = null; // what saveState kept, for the next render (PRO141)
 let lastNextStart = { key: '', text: '' }; // per project and place, so a switch never shows another's line
 
@@ -77,6 +79,44 @@ function scrollToSection(root, id, { focus = true } = {}) {
   if (focus) sec.focus({ preventScroll: true });
   markNav(root, id);
 }
+
+// A card heading names a section.
+const HEADS = { 'for-you': 'foryou', ready: 'ready', 'auto-queue': 'auto', running: 'lanes' };
+
+function findItem(root, kind, value) {
+  const v = CSS.escape(value);
+  if (kind === 'ask') return root.querySelector(`li[data-ask="${v}"]`);
+  if (kind === 'interp') return root.querySelector(`li[data-interpretation="${v}"]`);
+  const button = [...root.querySelectorAll(`[data-ticket="${v}"]`)].find(n => n.offsetParent !== null);
+  return root.querySelector(`li[data-review="${v}"]`) || button?.closest('li, article') || button;
+}
+
+/** Land on the pending item once the view has drawn; an item this page does not show opens as a ticket. */
+function landPending() {
+  if (!pendingItem || !mounted?.root.querySelector('[data-hl-sec]')) return;
+  const [kind, value] = pendingItem.split(/:(.*)/s);
+  pendingItem = null;
+  const { root, ctx, page } = mounted;
+  const review = kind === 'ticket' && root.querySelector(`li[data-review="${CSS.escape(value)}"]`);
+  if (review && !review.classList.contains('rp-open') && review.querySelector('.rp-chip-toggle')) {
+    page.ui.openReview.add(value); // its checks, ready to tick
+    ctx.redraw();
+  }
+  const node = findItem(root, kind, value);
+  if (node) landOn(node);
+  else ctx.openTicket(value.split('#')[0]);
+}
+
+document.addEventListener('hm:open', (e) => {
+  const { view, focus } = e.detail || {};
+  if (view !== 'lanes' || !focus) return;
+  if (HEADS[focus]) pendingSection = HEADS[focus];
+  else pendingItem = focus;
+  requestAnimationFrame(() => {
+    if (pendingSection && mounted?.root.querySelector('[data-hl-sec]')) { scrollToSection(mounted.root, pendingSection); pendingSection = null; }
+    landPending();
+  });
+});
 
 function markNav(root, id) {
   root.querySelectorAll('.hl-nav-btn').forEach(b => b.setAttribute('aria-current', b.dataset.sec === id ? 'true' : 'false'));
@@ -198,6 +238,7 @@ function draw(root, ctx, page, { animate = false } = {}) {
     pendingSection = null;
     requestAnimationFrame(() => scrollToSection(wrap, id));
   }
+  if (pendingItem) requestAnimationFrame(landPending); // tasks that loaded after the link was followed
 }
 
 /** Track which section is at the top of the centre zone and mark it in the nav. */

@@ -22,6 +22,7 @@ import {
   refocusAfterTicket, el, tick, reveal, makeCard, rowSpecs, fillRows, setMore, setLead, syncDays, syncPlaces,
 } from './home-overview-cards.js';
 import { activeMainTab } from './state.js';
+import { rememberReturn } from './home-jump.js';
 import { promoteAction } from './home-running-actions.js';
 import { mountQueues } from './home-queue-panel.js';
 import { mountApiCredits } from './home-api-credits.js';
@@ -68,13 +69,14 @@ function readinessOf(doc) {
 
 // ===== following a link =====
 
-function follow(ctx, target) {
+function follow(ctx, target, from) {
   if (!target) return;
   if (target.ticket) { refocusAfterTicket(); ctx.openTicket(target.ticket); return; }
   if (target.inspector) { document.querySelector(`.hm-insp-tab[data-id="${target.inspector}"]`)?.click(); return; }
   if (target.where) ctx.setSelection(target.where);
   if (target.view) setView(target.view);
   document.dispatchEvent(new CustomEvent('hm:open', { detail: { view: target.view, focus: target.focus || null } }));
+  if (from?.dataset.hmKey && target.view) rememberReturn(target.view, from.dataset.hmKey);
 }
 
 function addNote() {
@@ -85,7 +87,7 @@ function addNote() {
 
 function build(root, ctx) {
   const inst = { root, ctx, offs: [] };
-  const go = t => follow(ctx, t);
+  const go = (t, from) => follow(ctx, t, from);
   const wrap = el('div', 'hm-ov');
   const top = el('div', 'hm-ov-top');
   inst.summary = el('p', 'hm-ov-summary');
@@ -164,6 +166,7 @@ function paintAll(inst) {
   setSub(n, m.needsYou.count ? `${m.needsYou.decisions} to decide, ${m.needsYou.reviews} to review` : '');
   empty(n, m.needsYou.count === 0, place ? `Nothing in ${place} is waiting on you.` : 'Nothing is waiting on you.');
   fillRows(n, rowSpecs(m.needsYou.items, now), ctx);
+  n.card._more = m.needsYou.moreTarget;
   setMore(n, m.needsYou.more);
 
   // Running now
@@ -175,6 +178,7 @@ function paintAll(inst) {
   setSub(r, [...head, ...Object.entries(m.running.counts).map(([s, k]) => `${k} ${words[s] || s}`)].join(', '));
   empty(r, m.running.items.length === 0, !m.running.known ? 'Checking what is running...' : place ? `Nothing is running in ${place}.` : 'Nothing is running right now.');
   fillRows(r, rowSpecs(m.running.items, now).map((s, i) => withAction(s, m.running.items[i])), ctx);
+  r.card._more = m.running.moreTarget;
   setMore(r, m.running.more);
 
   // On the agenda
@@ -188,6 +192,7 @@ function paintAll(inst) {
   setLead(a.lead, ag.next && !ag.next.id ? `${ag.next.title}${ag.next.line ? `: ${ag.next.line}` : ''}.` : '');
   empty(a, !settled || (!nextRow.length && !ag.items.length), !settled ? 'Checking what starts next...' : place ? `Nothing in ${place} is Ready to start.` : 'Nothing is Ready to start.');
   fillRows(a, settled ? rowSpecs([...nextRow, ...ag.items], now, { age: () => '' }) : [], ctx);
+  a.card._more = ag.moreTarget;
   setMore(a, settled ? ag.more : 0);
 
   // Finished lately
@@ -198,6 +203,7 @@ function paintAll(inst) {
   setSub(f, m.finished.rowsAre === 'epics' ? `${fe === 1 ? 'epic' : 'epics'} and ${ft} ${ft === 1 ? 'ticket' : 'tickets'}, 7 days` : `${m.finished.count === 1 ? 'ticket' : 'tickets'} in 7 days`);
   empty(f, m.finished.count === 0, place ? `Nothing in ${place} closed in the last 7 days.` : 'Nothing closed in the last 7 days.');
   syncDays(f, m.finished.days, ctx, now);
+  f.card._more = m.finished.moreTarget;
   setMore(f, m.finished.more, m.finished.rowsAre === 'epics' ? 'more epics' : 'more');
 
   // Open notes
@@ -277,7 +283,9 @@ function keys(inst, e) {
   if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) || e.altKey || e.metaKey || e.ctrlKey) return;
   const card = document.activeElement?.closest?.('.hm-ov-card');
   if (!card || !inst.root.contains(card)) return;
-  const stops = stopsOf(card);
+  // Up/Down go row to row; Left/Right also reach a row's "Open ticket".
+  const vertical = e.key === 'ArrowDown' || e.key === 'ArrowUp';
+  const stops = stopsOf(card).filter(b => !vertical || b === document.activeElement || !b.classList.contains('hm-ov-open'));
   const i = stops.indexOf(document.activeElement);
   if (i < 0) return;
   const fwd = e.key === 'ArrowDown' || e.key === 'ArrowRight';

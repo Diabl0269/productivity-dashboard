@@ -13,6 +13,10 @@ Arrows move inside the view switch and the inspector tabs.
 
 - **Overview (1)**: one sentence ("In Mixer: 1 thing needs you. 3 running, 2 ready.") and cards: Needs you,
   Running now, On the agenda, Finished lately, Open notes, Where the work is, Health. Every row opens its ticket.
+  A link goes to the thing it names: a "Needs you" row opens that question, reading or review in Lanes (Shift+Enter or
+  its "Ticket ↗" opens the ticket window), and "and N more" lands on the first item the card hid (Needs you and On
+  the agenda in Lanes; Running now and Finished lately as the cursor in Tickets, clearing filters that hide it). Esc
+  goes back to the Overview, on the link you followed. An item the page does not show opens as a ticket.
 - **Map (2)**: the project drawn as boxes, from groups down to an area's parts, with live counts and dots.
 - **Lanes (3)**: the Plan page's For you, Ready, Auto queue and lanes, narrowed to the selected place. Ticking a
   check, the Auto switch and Alt+arrow moves in the Auto queue save exactly as on the Plan tab (same code).

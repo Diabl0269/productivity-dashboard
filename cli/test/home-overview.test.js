@@ -74,7 +74,8 @@ test('Needs you: reviews, questions and readings, oldest first, each a link', ()
   assert.deepEqual(n.items.map(i => [i.kind, i.id]), [['question', 'T2'], ['review', 'T4']]);
   assert.equal(n.items[1].line, '1 of 2 checks to do');
   assert.equal(n.items[0].line, 'Round or square knob?');
-  assert.deepEqual(n.items[0].target, { view: 'lanes', ticket: 'T2' });
+  assert.deepEqual(n.items[0].target, { view: 'lanes', focus: 'ask:T2#1' });
+  assert.deepEqual(n.items[1].target, { view: 'lanes', focus: 'ticket:T4' });
 });
 
 test('Running now: the running answer, with counts per state', () => {
@@ -238,4 +239,17 @@ test('Running now (AGE200): sessions first, idle epics say why and carry their b
   const quiet = r.items.find(i => i.id === 'E2');
   assert.equal(quiet.line, 'Idle: waits on E1 to finish');
   assert.deepEqual(quiet.epicState.promoteIds, ['T2']);
+});
+
+// PRO147, bug kind link-lands-on-head: a link that stands for an item names it.
+test('every Needs you row and every "and N more" names one item', () => {
+  const full = model(bakery(), { rows: 100 });
+  const small = model(bakery(), { rows: 1 });
+  for (const i of full.needsYou.items) assert.match(i.target.focus, /^(ask|interp|ticket):./);
+  assert.deepEqual(small.needsYou.moreTarget, full.needsYou.items[1].target);
+  for (const card of ['needsYou', 'running', 'agenda', 'finished']) {
+    assert.equal(!!small[card].moreTarget, small[card].more > 0, card);
+    if (small[card].more) assert.match(small[card].moreTarget.focus, /^(ask|interp|ticket):./, card);
+  }
+  assert.equal(full.finished.moreTarget, null);
 });
