@@ -1,7 +1,8 @@
 /* Home tab — four zones: top bar | centre view + right inspector | lower strip (js/home-view.js).
    Same surfaces, chips, radii and type scale as the Plan page (run-plan.css); base.css tokens only. */
 
-#homePanel { overflow: hidden; min-height: 0; }
+/* clip, not hidden: a focus or scrollIntoView must not shift the page towards the closed off-screen panel */
+#homePanel { overflow: clip; min-height: 0; }
 /* PRO127: on Home the shared status toast sits above the bottom strip instead of over it. */
 body:has(#homePanel.active) .status-bar { bottom: calc(var(--space-6) + 44px); }
 .hm-root {
