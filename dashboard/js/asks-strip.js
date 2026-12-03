@@ -17,6 +17,9 @@ import { moveTask } from './tasks-board.js';
 import { todayStr } from './tasks-parser.js';
 import { askHeldPrChip, askHeld, heldPrChip } from './held-pr-ui.js';
 import { tagChip } from './ask-tag-ui.js';
+import { startNowPrompt, startNowAnswer } from '../../shared/ask-start-now.js';
+import { claudeCodeSessionUrl } from '../../shared/claude-deeplink.js';
+import { readDefaultFolder } from './claude-launch.js';
 import { openProjectButton, playVideoButton, audioPlayer, evidenceUrl, showEvidenceToast } from './check-evidence.js';
 
 // The text box that is open per surface: { handle, mode: 'answer' | 'park' }; drafts survive re-renders.
@@ -150,6 +153,21 @@ function applyAnswer(state, card, action, reply, redraw) {
   const what = action === 'park' ? 'Parked: moved to backlog' : action === 'dismiss' ? 'Dismissed' : file.length ? 'Answered: filed as a follow-up' : 'Answered: decision saved';
   showEvidenceToast(`${what} (${card.ids.join(', ')})`);
   redraw?.();
+}
+
+/**
+ * AGE353: Start it now on a "Needs you at the Mac" card opens Claude Desktop with /ship-task <epic> <ticket> in the session
+ * folder (same folder as the lane card's Start) and saves the answer marked as opened, so autorun does not open a second one.
+ * Any other option answers as before.
+ */
+export function answerOption(state, card, key, redraw, { open = (url) => window.location.assign(url), folder } = {}) {
+  const prompt = startNowPrompt(state?.tasks, card, key);
+  if (!prompt) { applyAnswer(state, card, 'answer', key, redraw); return; }
+  const dir = folder ?? (window.dashboardConfig?.claudeSessionFolder || readDefaultFolder());
+  const url = claudeCodeSessionUrl(prompt, dir);
+  if (url) open(url);
+  else showEvidenceToast('Could not build the Claude link');
+  applyAnswer(state, card, 'answer', url ? startNowAnswer(card) : key, redraw);
 }
 
 /** Inline text box (a free answer, or why it is parked): Enter saves, Shift+Enter adds a line, Escape closes. */
@@ -339,7 +357,7 @@ export function renderAskCard(state, card, redraw, surface = 'plan') {
     for (const o of card.options || []) {
       const rec = card.recommend === o.key;
       const b = button(`${o.key}: ${o.text}${rec ? ' (recommended)' : ''}`, `rp-btn${rec ? ' rp-btn-primary' : ''} rp-ask-option`,
-        () => applyAnswer(state, card, 'answer', o.key, redraw), `Pick ${o.key}: saved on the ticket as the decision`);
+        () => answerOption(state, card, o.key, redraw), `Pick ${o.key}: saved on the ticket as the decision`);
       b.dataset.option = o.key;
       actions.appendChild(b);
     }
