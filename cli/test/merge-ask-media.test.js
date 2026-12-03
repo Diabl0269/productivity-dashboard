@@ -33,6 +33,10 @@ test('--no-media records the reason and carries it to the card', () => {
   assert.throws(() => addAsk({ id: 'X1' }, { text: 'Which one?', details: DETAILS, noMedia: 'why' }), /--merge-pr only/);
 });
 
+test('a merge question without --merge-pr is refused', () => {
+  assert.throws(() => addAsk({ id: 'X1' }, { text: 'Merge PR #12?', details: DETAILS }), /--merge-pr/);
+});
+
 test('a waiting-on line asking Tal to merge a PR is refused', () => {
   assert.match(bareMergeWaitError('Tal: AI panel title bar (PR #1652): merge it?'), /--merge-pr/);
   assert.equal(bareMergeWaitError('Tal: run python3 scripts/claude-hooks/install.py'), '');
@@ -63,6 +67,10 @@ test('CLI: add --type epic adds auto, lint warns without it, a merge waiting-on 
   assert.equal(added.status, 0, added.stderr);
   const { id } = JSON.parse(added.stdout);
   assert.ok(JSON.parse(ch('tasks', 'get', id, '--json').stdout).labels.includes('auto'));
+  // The ticket's own check: an epic waiting on another one shows auto at once and is held by readiness.
+  const second = JSON.parse(ch('tasks', 'add', 'Synth next', '--type', 'epic', '--lane', 'synth', '--label', 'model:sonnet', '--no-project', '--blocked-by', id, '--json').stdout).id;
+  const ready = JSON.parse(ch('tasks', 'ready', '--json').stdout).epics.find(e => e.id === second);
+  assert.deepEqual([ready.auto, ready.ready], [true, false]);
   ch('tasks', 'update', id, '--remove-label', 'auto');
   assert.match(ch('tasks', 'lint').stderr, new RegExp(`epic ${id} has neither auto nor no-auto`));
   const refused = ch('tasks', 'update', id, '--waiting-on', 'Tal: merge PR #12?');

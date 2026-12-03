@@ -77,7 +77,7 @@ export function openPrGate({ id, links, heldPr, trySteps, state = ghPrState, che
     }
     if (steps && saysNothingToTry(steps)) {
       // AGE219: nothing to see or hear is a merge decision, not a check: no "Try on branch" check, no Open project button.
-      out.error = `${id}: --try-steps says there is nothing to see or hear on branch ${s.branch || '<branch>'}, so there is no check to file: the merge decision belongs on a merge ask (or file a merge ask with ch tasks ask --merge-pr). File it with ch tasks ask ${id} "<merge question naming the PR and the live effect>" --option "A: Merge" --option "B: Keep held" --details "<60+ chars>" --merge-pr ${url} --video <clip> --project <path> (drop --held-pr/--try-steps here; pass --no-checks "<reason>" when the review has no other checks).`;
+      out.error = `${id}: --try-steps says there is nothing to see or hear on branch ${s.branch || '<branch>'}, so there is no check to file: the merge decision belongs on a merge ask (or file a merge ask with ch tasks ask --merge-pr). File it with ch tasks ask ${id} "<merge question naming the PR and the live effect>" --option "A: Merge" --option "B: Keep held" --details "<60+ chars>" --merge-pr ${url} --video <clip> --project <path> (or --no-media "<why>") (drop --held-pr/--try-steps here; pass --no-checks "<reason>" when the review has no other checks).`;
       return out;
     }
     if (steps.length < MIN_STEPS || /say merge or not/i.test(steps)) {
@@ -90,7 +90,7 @@ export function openPrGate({ id, links, heldPr, trySteps, state = ghPrState, che
     }
     const taste = tasteCheckIn(checks);
     if (taste) {
-      out.error = `${id}: the ticket already has a check for the taste part ("${taste.slice(0, 80)}"), so the held-PR check would repeat it. A merge decision belongs on a card: ch tasks ask ${id} "<merge question naming the PR and the live effect>" --option "A: Merge" --option "B: Keep held" --details "<60+ chars>" --merge-pr ${url} --video <clip> --project <path> --same-judgement`;
+      out.error = `${id}: the ticket already has a check for the taste part ("${taste.slice(0, 80)}"), so the held-PR check would repeat it. A merge decision belongs on a card: ch tasks ask ${id} "<merge question naming the PR and the live effect>" --option "A: Merge" --option "B: Keep held" --details "<60+ chars>" --merge-pr ${url} --video <clip> --project <path> (or --no-media "<why>") --same-judgement`;
       return out;
     }
     out.checks.push(`Try on branch ${s.branch || url}: ${steps}`);

@@ -88,10 +88,19 @@ const NO_MEDIA_MAX = 200;
 /** A new question's --details must be at least this long: which screen or card, what to try, why it matters. */
 export const ASK_DETAILS_MIN = 60;
 
+const MERGE_WORD_RE = /\bmerg(e|es|ing)\b/i;
+const PR_REF_RE = /(\bPR\s*#?\d+|#\d+|\/pull\/\d+)/i;
+
+/** AGE346: does this text ask for a PR merge? */
+export function namesPrMerge(text) {
+  const t = String(text ?? '');
+  return MERGE_WORD_RE.test(t) && PR_REF_RE.test(t);
+}
+
 /** AGE346: error for a hand-set waitingOn that asks Tal to merge a PR (a text-only card), else ''. */
 export function bareMergeWaitError(text) {
   const t = String(text ?? '');
-  if (!/\bTal\b/i.test(t) || !/\bmerg(e|es|ing)\b/i.test(t) || !/(\bPR\s*#?\d+|#\d+|\/pull\/\d+)/i.test(t)) return '';
+  if (!TAL_RE.test(t) || !namesPrMerge(t)) return '';
   return 'a merge question for Tal is not a waiting-on line (he cannot tell what he approves from text): ask it with ch tasks ask <id> "<question>" --merge-pr <url> --details "<...>" and --video/--audio/--image plus --project (or --no-media "<why>")';
 }
 // A question about something seen or heard needs the thing to judge (PRO91).
@@ -311,6 +320,9 @@ export function addAsk(task, {
   if (evalRun != null) { const e = evalRunError(evalRun); if (e) throw new Error(e); }
   const evalProblem = evalRunProblem({ text, details: det, options: opts, mergePr, evalRun });
   if (evalProblem) throw new Error(evalProblem);
+  if (!mergePr && startCard !== true && namesPrMerge(text)) {
+    throw new Error('a question that asks to merge a PR is a merge ask: add --merge-pr <url> (with --video/--audio/--image and --project, or --no-media "<why>")');
+  }
   if (!Array.isArray(task.asks)) task.asks = [];
   const n = task.asks.reduce((mx, a) => Math.max(mx, Number(a?.n) || 0), 0) + 1;
   const ask = { n, at: now, text: text.trim(), state: 'open' };
