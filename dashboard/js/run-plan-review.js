@@ -124,6 +124,7 @@ export function renderCheckGrid(ctx, task) {
       if (extra) { what.appendChild(document.createTextNode(' ')); what.appendChild(extra); }
     }
     if (c.audio) what.appendChild(audioPlayer(c, i + 1));
+    if (c.noRef) what.appendChild(el('div', 'rp-check-muted', `No reference: ${c.noRef}`));
     if (c.image) what.appendChild(checkStill(c, i + 1));
     if (c.checkedNote) {
       what.appendChild(document.createTextNode(' '));

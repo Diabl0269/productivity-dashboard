@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 import { turnkeyCheckProblems, isTalOnlyCheck, missingScriptPaths } from '../../shared/turnkey-check.js';
-import { checkOwnerProblem, DESIGN_BOARD_RE } from '../../shared/review.js';
+import { checkOwnerProblem, DESIGN_BOARD_RE, soundCheckNamesClipsProblem, splitLabelledAudio } from '../../shared/review.js';
+import { loadTasksJson, serializeTasksJson } from '../../dashboard/js/tasks-json.js';
 import { pickReviewApp } from '../lib/evidence.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -51,7 +52,7 @@ function makeHome() {
   fs.writeFileSync(path.join(home, 'tasks.json'), JSON.stringify(doc));
   const ev = path.join(home, 'evidence', 'T');
   fs.mkdirSync(path.join(ev, 'song.agsproj'), { recursive: true });
-  for (const f of ['clip.mp4', 'clip2.mp4', 'still.png', 'song.wav']) fs.writeFileSync(path.join(ev, f), 'x');
+  for (const f of ['clip.mp4', 'clip2.mp4', 'still.png', 'song.wav', 'real.wav']) fs.writeFileSync(path.join(ev, f), 'x');
   return home;
 }
 
@@ -94,7 +95,7 @@ const TABLE = [
     args: ['--check', 'Is the dubstep song punchy enough in the Mixer panel?', '--check-no-project', '1=made in chat, not saved', '--check-video', `1=${V}`],
     refused: /AI ticket's check carries what the AI made/ },
   { note: 'BAC35#5 an eval run handed to Tal', id: 'BAC1',
-    args: ['--check', 'Run the eval and listen to the techno song', '--check-audio', '1=T/song.wav'], refused: /run it yourself/ },
+    args: ['--check', 'Run the eval and listen to the techno song', '--check-audio', '1=techno=T/song.wav'], refused: /run it yourself/ },
   { note: 'BAC114#1 an API check with nothing the AI made', id: 'BAC1',
     args: ['--check', 'Ask the AI for a techno groove on the dev API', '--check-no-video', '1=API answer, a song file'],
     refused: /create the project with the AI yourself/ },
@@ -135,7 +136,7 @@ const TABLE = [
     args: ['--check', 'Is the Reverb card calm in the Mixer panel?', '--check-project', `1=${P}`, '--check-image', '1=T/still.png'] },
   { note: 'item 3: an A/B with both sides attached may compare', id: 'FRO1',
     args: ['--check', 'In the Mixer panel, compare with the old reverb: listen for the tail: is the new one smoother?', '--check-project', `1=${P}`,
-      '--check-video', `1=${V}`, '--check-audio', '1=T/song.wav'] },
+      '--check-video', `1=${V}`, '--check-audio', '1=new one=T/song.wav', '--check-audio', '1=old reverb=T/real.wav'] },
 ];
 
 for (const row of TABLE) {
@@ -224,4 +225,87 @@ test('turnkey rules (pure): localhost ports and eval run links', () => {
   assert.match(probs(`Run ${link} looks fine. Tal ships it.`)[0], /eval run link alone/, 'decision but no counts');
   assert.deepEqual(probs(`New prompt draws the curve in 18 of 18 chats, old in 9 and 12 of 18 (${link}). Tal decides whether to ship the new prompt.`), []);
   assert.deepEqual(probs(`New prompt draws the curve in 18 of 18 chats (${link}): keep it?`), []);
+});
+
+// BAC204: a listening check names every clip it plays and has the real thing to compare with.
+const OWL = 'Listen for the hoot: is ours as round as the real tawny owl?';
+const OURS = ['--check-audio', '1=ours=T/song.wav'];
+const REAL = ['--check-audio', '1=real tawny owl=T/real.wav'];
+const owlCheck = (text, ...extra) => ['--check', text, '--check-project', `1=${P}`, ...extra];
+const CLIP_TABLE = [
+  { note: 'one unlabelled clip', args: owlCheck(OWL, '--check-audio', '1=T/song.wav'), refused: /has no label[\s\S]*--check-audio N=ours=<wav>/ },
+  { note: 'options C, D, E with one clip', args: owlCheck('Listen for the tail of ours: which of C, D, E is closest?', ...OURS, '--check-no-ref', '1=made up options'),
+    refused: /lists options C, D, E but only 1 labelled clip/ },
+  { note: 'labels missing from the text', args: owlCheck('Listen for the hoot: is it round?', ...OURS, ...REAL), refused: /never names the clip "ours"[\s\S]*"real tawny owl"/ },
+  { note: 'one labelled clip, no reference, no reason', args: owlCheck('Listen for the hoot: is ours round?', ...OURS), refused: /fewer than two labelled clips/ },
+  { note: 'ours and the real one, labelled and named', args: owlCheck(OWL, ...OURS, ...REAL), clips: ['ours', 'real tawny owl'] },
+  { note: 'one labelled clip with a no-reference reason', args: owlCheck('Listen for the hoot: is ours round?', ...OURS, '--check-no-ref', '1=an invented creature'), clips: ['ours'] },
+];
+for (const row of CLIP_TABLE) {
+  test(`named clips: ${row.note}`, () => {
+    const home = makeHome();
+    const r = run(['tasks', 'review', 'FRO1', '--shipped', 's', ...row.args], home);
+    if (row.refused) {
+      assert.notEqual(r.status, 0);
+      assert.match(r.stderr, row.refused);
+      assert.equal(checksOf(home, 'FRO1').length, 0, 'nothing written');
+      return;
+    }
+    assert.equal(r.status, 0, r.stderr);
+    const [c] = checksOf(home, 'FRO1');
+    assert.deepEqual(c.clips.map(x => x.label), row.clips);
+    assert.equal(c.audio, 'T/song.wav', 'audio stays the first clip');
+  });
+}
+
+test('named clips: they reach the epic card, survive a dashboard save, and update replaces them', () => {
+  const home = makeHome();
+  const file = path.join(home, 'tasks.json');
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const todo = doc.sections.find(s => s.id === 'in-progress').tasks;
+  todo.push(ticket('FRO9', 'frontend', [], { type: 'epic', subtasks: [] }), ticket('FRO10', 'frontend', [], { parentId: 'FRO9' }), ticket('FRO11', 'frontend', [], { parentId: 'FRO9' }));
+  fs.writeFileSync(file, JSON.stringify(doc));
+  let r = run(['tasks', 'review', 'FRO10', '--shipped', 's', ...owlCheck(OWL, ...OURS, ...REAL)], home);
+  assert.equal(r.status, 0, r.stderr);
+  const want = [{ label: 'ours', audio: 'T/song.wav' }, { label: 'real tawny owl', audio: 'T/real.wav' }];
+  const epicCheck = () => checksOf(home, 'FRO9').find(c => c.text === `FRO10: ${OWL}`);
+  assert.deepEqual(epicCheck()?.clips, want);
+
+  const mem = loadTasksJson(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, serializeTasksJson(mem.sections, mem.tasks));
+  assert.deepEqual(epicCheck().clips, want);
+
+  r = run(['tasks', 'update', 'FRO9', '--check-audio', '1=real=T/real.wav', '--check-audio', '1=ours=T/song.wav', '--check-no-ref', '1=kept for the record'], home);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(epicCheck().clips.map(c => c.label), ['real', 'ours']);
+  assert.equal(epicCheck().audio, 'T/real.wav');
+  assert.equal(epicCheck().noRef, 'kept for the record');
+  const again = loadTasksJson(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, serializeTasksJson(again.sections, again.tasks));
+  assert.equal(epicCheck().noRef, 'kept for the record');
+  r = run(['tasks', 'update', 'FRO9', '--check-audio', '1=T/song.wav'], home);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(epicCheck().clips, undefined, 'a bare path drops the stale clips');
+});
+
+test('named clips (pure): the split rule and option letters', () => {
+  assert.deepEqual(splitLabelledAudio('real tawny owl=T/real.wav'), { label: 'real tawny owl', audio: 'T/real.wav' });
+  assert.deepEqual(splitLabelledAudio('T/a=b.wav'), { audio: 'T/a=b.wav' });
+  const two = [{ label: 'ours', audio: 'a.wav' }, { label: 'real', audio: 'b.wav' }];
+  const p = text => soundCheckNamesClipsProblem([{ text, clips: two, audio: 'a.wav' }]);
+  assert.equal(p('A owl: is ours or the real one rounder in FRO12?'), null);
+  assert.match(p('ours vs real: A/B/C?'), /lists options A, B, C/);
+  assert.match(p('ours vs real: pick A, B, or C'), /lists options A, B, C/);
+  assert.equal(p('ours vs real: A or B?'), null);
+  assert.match(soundCheckNamesClipsProblem([{ text: 'yours and real', clips: two }]), /never names the clip "ours"/);
+  assert.equal(soundCheckNamesClipsProblem([{ text: 'no sound here' }]), null);
+});
+
+test('BAC204: two labelled clips are two attachments, so "ours then the real reference" lands', () => {
+  const home = makeHome();
+  fs.writeFileSync(path.join(home, 'evidence', 'T', 'real.wav'), 'x');
+  const r = run(['tasks', 'review', 'BAC1', '--shipped', 'x',
+    '--check', 'On the Owl track, listen for the hoot: ours then the reference, real owl. Is ours close?',
+    '--check-audio', '1=ours=T/song.wav', '--check-audio', '1=real owl=T/real.wav', '--check-project', `1=${P}`], home);
+  assert.equal(r.status, 0, r.stderr);
 });

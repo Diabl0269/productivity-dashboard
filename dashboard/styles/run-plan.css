@@ -182,6 +182,11 @@ button.rp-chip-toggle:focus-visible { outline: 2px solid var(--accent); outline-
 .rp-build code { font-family: ui-monospace, monospace; user-select: all; }
 .ce-audio { display: block; width: 100%; max-width: 420px; height: 36px; margin-top: 6px; }
 .td-review-checks .ce-audio { margin: 4px 0 6px 26px; }
+.ce-clips { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.ce-clip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ce-clip-name { min-width: 11ch; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.ce-clip .ce-audio, .td-review-checks .ce-clip .ce-audio { flex: 1 1 220px; width: auto; margin: 0; }
+.td-review-checks .ce-clips { margin: 4px 0 6px 26px; }
 
 @media (max-width: 699px) {
   .rp-check-row { grid-template-columns: 32px minmax(0, 1fr); }

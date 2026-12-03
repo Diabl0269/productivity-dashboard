@@ -59,10 +59,10 @@ export function turnkeyCheckProblems(items, ctx = {}) {
     const n = i + 1;
     const head = `check ${n} ("${String(c.text || '').slice(0, 80)}")`;
     if (ai && !c.project && !c.audio) {
-      out.push(`${head}: an AI ticket's check carries what the AI made: make it yourself and attach --check-project ${n}=<path> (or --check-audio ${n}=<wav>)`);
+      out.push(`${head}: an AI ticket's check carries what the AI made: make it yourself and attach --check-project ${n}=<path> (or --check-audio ${n}=<label>=<wav>)`);
     }
     if (!c.video && !c.image && !c.audio && !c.noVideo) {
-      out.push(`${head}: no clip or still: attach --check-video ${n}=<mark clip>, --check-image ${n}=<still> or --check-audio ${n}=<wav>, or say why there is nothing to see with --check-no-video ${n}=<reason>`);
+      out.push(`${head}: no clip or still: attach --check-video ${n}=<mark clip>, --check-image ${n}=<still> or --check-audio ${n}=<label>=<wav>, or say why there is nothing to see with --check-no-video ${n}=<reason>`);
     } else if (c.noVideo && visual && NOTHING_TO_SEE_RE.test(c.noVideo)) {
       out.push(`${head}: "${c.noVideo}" is not a reason on a ui, website or AI ticket: film it or attach a still (--check-video / --check-image ${n}=<path>)`);
     }

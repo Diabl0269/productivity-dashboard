@@ -122,5 +122,7 @@ export function inheritHeldCheckEvidence(item, siblings, opts = {}) {
   if (video) item.video = video.video;
   else if (noVideo) item.noVideo = noVideo.noVideo;
   if (audio) item.audio = audio.audio;
+  if (audio?.clips) item.clips = audio.clips.map(c => ({ ...c }));
+  if (audio?.noRef) item.noRef = audio.noRef;
   return item;
 }
