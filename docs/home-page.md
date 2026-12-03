@@ -367,6 +367,14 @@ Picking a place on the map narrows the table ("Showing Mixer: 23 of 412 tickets.
 
 **Keys:** `/` focus the filter box; up/down, PageUp/PageDown, Home/End move the row cursor; Enter opens the ticket; left/right fold a group; `e` selects the row's place on the map; `p` opens its PR; `o` opens its epic; Esc leaves the filter box.
 
+## What the page remembers
+
+Leaving the tab, reloading or reopening brings back the last view, project, selected place (one per
+project), the Tickets filters, each view's scroll, the open Tickets groups and the open Lanes cards.
+The Map's zoom follows the selected place, so it comes back with it. It is kept in this browser
+(`localStorage`, `shared/home-memory.js`). An address that names a place (`?where=`) is used as it is,
+and Back and Forward always follow the address.
+
 ## Adding to the page
 
 Each feature is its own module under `dashboard/js/` that registers itself, plus one import line in
@@ -381,6 +389,8 @@ registerHomeView({
   render(root, ctx) { /* build the view into root */ },
   update(root, ctx) { /* optional: refresh in place when tasks change; default re-runs render */ },
   dispose(root) { /* optional: undo timers or listeners */ },
+  saveState(root) { /* optional: JSON to remember between visits (folds) */ },
+  restoreState(s) { /* optional: gets it back just before render */ },
 });
 ```
 

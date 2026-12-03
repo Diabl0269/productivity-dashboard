@@ -226,6 +226,7 @@ export function createTable(ctx, on) {
   return {
     el: scroll,
     setItems,
+    scrollTo: (top) => { scroll.scrollTop = top; layout('none'); },
     paintSort,
     setCursor,
     cursor: () => items[indexOfKey(cursorKey)] || null,

@@ -26,9 +26,14 @@ const filtersOn = vs => !!(vs.text || vs.states.length || vs.types.length || vs.
 
 function toggled(list, value) { return list.includes(value) ? list.filter(x => x !== value) : [...list, value]; }
 
+let restored = null; // what saveState kept, for the next render (PRO141)
+
 function render(root, ctx) {
+  const kept = restored;
+  restored = null;
   const inst = {
-    ctx, root, vs: loadViewState(ctx.project()), folds: new Set(), model: null, timer: 0, unsubs: [], on: null,
+    wantTop: kept?.top || 0, // the table's scroll, applied once its rows are there
+    ctx, root, vs: loadViewState(ctx.project()), folds: new Set(kept?.folds || []), model: null, timer: 0, unsubs: [], on: null,
   };
   root._ht = inst;
   root.classList.add('ht-view');
@@ -100,6 +105,7 @@ function render(root, ctx) {
     bar.paint(inst.vs, model, { placeName, filtersOn: filtersOn(inst.vs) });
     table.paintSort(inst.vs.sort, inst.vs.dir);
     table.setItems(model.items, { anim, reset });
+    if (inst.wantTop && model.items.length) { table.scrollTo(inst.wantTop); inst.wantTop = 0; }
     paintEmpty(model, placeName);
   }
 
@@ -161,4 +167,9 @@ function dispose(root) {
   root._ht = null;
 }
 
-registerHomeView({ id: 'tickets', label: 'Tickets', key: 4, render, update, dispose });
+function saveState(root) {
+  const inst = root._ht;
+  return inst ? { folds: [...inst.folds], top: inst.wantTop || inst.table.el.scrollTop } : null;
+}
+
+registerHomeView({ id: 'tickets', label: 'Tickets', key: 4, render, update, dispose, saveState, restoreState: (s) => { restored = s; } });

@@ -2,16 +2,19 @@
 //
 // Extension points (a feature module imports these, registers at import time, and gets one import
 // line in home-registry.js; nothing else in the shell changes):
-//   registerHomeView({ id, label, key, render(root, ctx), update?(root, ctx), dispose?(root) })
+//   registerHomeView({ id, label, key, render(root, ctx), update?(root, ctx), dispose?(root),
+//                      saveState?(root) -> json, restoreState?(json) })   restoreState runs just before render
 //   registerInspectorTab({ id, label, render(root, ctx) })
 //   registerTopBarItem({ id, slot, render(root, ctx) })   slot: 'search' | 'palette' | 'note' | 'usage'
 //   registerStripItem({ id, render(root, ctx) })
 // A registration with `placeholder: true` gives way to a real one with the same id, whatever the
 // import order, so a later ticket never has to delete the placeholder's line.
 // The selection ("where") is { project, group, area, part }: kept across views, in the URL as
-// ?where=<box id>&hproject=<slug>, cleared by Esc. See docs/home-page.md.
+// ?where=<box id>&hproject=<slug>, cleared by Esc. The view, project, places and each view's scroll and
+// folds are also remembered in this browser (shared/home-memory.js, PRO141). See docs/home-page.md.
 
 import { findWhere } from '../../shared/home-config.js';
+import { PROJECT_KEY, readMemory, writeMemory, restoredRoute, viewKey } from '../../shared/home-memory.js';
 
 export const TOP_BAR_SLOTS = ['search', 'palette', 'note', 'usage'];
 export const DEFAULT_HOME_VIEW = 'overview';
@@ -141,6 +144,7 @@ export function setView(id) {
   id = resolveHomeViewId(id);
   if (!views.has(id) || id === getHomeView()) return;
   state.view = id;
+  remember();
   notify({ type: 'view' });
   sync();
 }
@@ -160,14 +164,16 @@ export function setSelection(where) {
   if (sameWhere(found, state.where)) return;
   state.where = Object.freeze(found);
   state.pendingWhere = null;
+  remember();
   notify({ type: 'selection' });
   sync();
 }
 
 export function clearSelection() {
   state.pendingWhere = null;
-  if (!hasSelection()) return;
+  if (!hasSelection()) { remember(); return; }
   state.where = EMPTY_WHERE;
+  remember();
   notify({ type: 'selection' });
   sync();
 }
@@ -177,15 +183,16 @@ function sameWhere(a, b) {
 }
 
 /** Switch project: the selection belongs to the old map, so it is cleared. */
-const placeByProject = new Map(); // project -> the box id selected there (this visit), PRO127
+const placeByProject = new Map(); // project -> the box id selected there, PRO127; remembered (PRO141)
 
 export function setProject(slug) {
   if (!slug || slug === state.project) return;
-  if (state.project) placeByProject.set(state.project, selectedBoxId());
+  if (state.project) placeByProject.set(state.project, selectedBoxId() || state.pendingWhere);
   state.project = slug;
   state.where = EMPTY_WHERE;
   state.pendingWhere = placeByProject.get(slug) || null; // resolved by setHomeData once the config is in
   state.home = null;
+  remember();
   notify({ type: 'project' });
   sync();
 }
@@ -209,9 +216,73 @@ export function setHomeData(data) {
   } else if (hasSelection() && !findWhere(data?.config, selectedBoxId())) {
     state.where = EMPTY_WHERE;
   }
+  const quiet = unknown && unknown === restoredPlace; // a remembered place the map has since lost: say nothing
+  restoredPlace = null;
+  remember();
   notify({ type: 'config' });
   if (unknown) sync();
-  return unknown;
+  return quiet ? null : unknown;
+}
+
+// ===== memory (PRO141): shared/home-memory.js holds the rules; this is the only writer =====
+
+let memory = null; // loaded on first use
+let restoredPlace = null; // a place taken from memory, not from the address
+const storage = () => globalThis.localStorage; // reading it can throw: the helpers and try blocks below catch it
+
+function memo() {
+  if (!memory) {
+    try { memory = readMemory(storage()); } catch { memory = readMemory(null); }
+    for (const [slug, box] of Object.entries(memory.places)) placeByProject.set(slug, box);
+  }
+  return memory;
+}
+
+function saveMemory() {
+  try { writeMemory(storage(), memo()); } catch { /* storage off */ }
+}
+
+/** Mirror the live view, project and place into storage. Called by every change, Esc included. */
+function remember() {
+  const m = memo();
+  m.view = resolveHomeViewId(state.view);
+  if (state.project) {
+    placeByProject.set(state.project, selectedBoxId() || state.pendingWhere || null);
+    try { storage().setItem(PROJECT_KEY, state.project); } catch { /* storage off */ }
+  }
+  m.places = Object.fromEntries([...placeByProject].filter(([, box]) => box));
+  saveMemory();
+}
+
+/** The project last shown in this browser. */
+export function rememberedProject() {
+  try { return storage().getItem(PROJECT_KEY) || null; } catch { return null; }
+}
+
+/**
+ * Once, before the first route is applied: fill what the address leaves out from memory, so the first
+ * render is already right. Off the Home tab the state is seeded for when the tab is first opened.
+ * @returns {object} the route to apply and to show in the address
+ */
+export function restoreHomeRoute(route) {
+  const onHome = route.tab === 'home';
+  const asked = onHome ? route : { tab: 'home' };
+  const filled = restoredRoute(asked, memo(), rememberedProject());
+  restoredPlace = filled.where !== asked.where ? filled.where : null;
+  if (onHome) return filled;
+  applyHomeRoute(filled);
+  return route;
+}
+
+/** One view's remembered scroll and extras for a project: { scroll?, extra? }. */
+export function getViewMemory(project, view) {
+  return memo().views[viewKey(project, view)] || {};
+}
+
+export function setViewMemory(project, view, patch) {
+  const key = viewKey(project, view);
+  memo().views[key] = { ...memory.views[key], ...patch };
+  saveMemory();
 }
 
 // ===== routing (routing.js reads and applies these through main.js) =====
@@ -274,6 +345,7 @@ export function applyHomeRoute(route) {
   if (viewChanged) notify({ type: 'view' });
   if (automationChanged) notify({ type: 'automation' });
   if (selectedBoxId() !== before) notify({ type: 'selection' });
+  remember();
 }
 
 // ===== commands (PRO125; the registry itself is home-commands.js) =====
