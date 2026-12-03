@@ -149,6 +149,13 @@ export function normalizeChecks(raw) {
     if (typeof c.project === 'string' && c.project) e.project = c.project;
     if (typeof c.video === 'string' && c.video) e.video = c.video;
     if (typeof c.audio === 'string' && c.audio) e.audio = c.audio;
+    // BAC204: named clips (the first is `audio`) and why there is none to compare with.
+    if (Array.isArray(c.clips)) {
+      const clips = c.clips.filter(x => x && typeof x.label === 'string' && x.label && typeof x.audio === 'string' && x.audio)
+        .map(x => ({ label: x.label, audio: x.audio }));
+      if (clips.length) { e.clips = clips; e.audio = clips[0].audio; }
+    }
+    if (typeof c.noRef === 'string' && c.noRef) e.noRef = c.noRef;
     if (typeof c.noVideo === 'string' && c.noVideo && !e.video) e.noVideo = c.noVideo;
     if (typeof c.noProject === 'string' && c.noProject && !e.project) e.noProject = c.noProject;
     // FRO2246: a still, a design board link and the taste flag survive the dashboard's save too.

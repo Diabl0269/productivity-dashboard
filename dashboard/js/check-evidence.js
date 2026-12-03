@@ -138,8 +138,26 @@ export function playVideoButton(check, number, host, label = `check ${number}`) 
   return btn;
 }
 
-/** An inline <audio controls> player for a check's audio (always shown, no button; the same place Play video sits). */
+/**
+ * An inline <audio controls> player for a check's audio (always shown, no button; the same place Play video sits).
+ * BAC204: a check with named clips gets one player per clip, each under its visible name.
+ */
 export function audioPlayer(check, number, label = `check ${number}`) {
+  if (check.clips?.length) {
+    const list = document.createElement('div');
+    list.className = 'ce-clips';
+    for (const clip of check.clips) {
+      const row = document.createElement('div');
+      row.className = 'ce-clip';
+      const name = document.createElement('span');
+      name.className = 'ce-clip-name';
+      name.textContent = clip.label;
+      row.appendChild(name);
+      row.appendChild(audioPlayer({ audio: clip.audio }, number, `${label}: ${clip.label}`));
+      list.appendChild(row);
+    }
+    return list;
+  }
   const audio = document.createElement('audio');
   audio.className = 'ce-audio';
   audio.controls = true;

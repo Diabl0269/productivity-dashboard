@@ -67,6 +67,10 @@ export function foldTasteChecks(tasteChecks, targets) {
     const hit = byProject || targets.find(t => t && t !== c && !t.checked && !t.handedTo && sameJudgement(t.text, c.text));
     if (!hit) { const { taste: _t, ...plain } = c; rest.push(plain); continue; }
     if (byProject && !String(hit.text).toLowerCase().includes(c.text.toLowerCase())) hit.text = `${hit.text}. Also judge: ${c.text}`;
+    if (c.audio && !hit.audio) { // BAC204: the clip names and the no-reference reason travel with the audio
+      if (c.clips) hit.clips = c.clips.map(x => ({ ...x }));
+      if (c.noRef) hit.noRef = c.noRef;
+    }
     for (const kind of ['video', 'audio']) if (c[kind] && !hit[kind]) { hit[kind] = c[kind]; if (kind === 'video') delete hit.noVideo; }
   }
   return rest;

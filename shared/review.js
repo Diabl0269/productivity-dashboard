@@ -170,8 +170,10 @@ const CHECK_OWNER_RULES = [
 // along the strip", "the node snaps to the grid") must pass. `needs`: true = refused unless
 // something is attached; 'project' = refused unless a project is attached; false = always.
 const ID = String.raw`(?:[A-Za-z]{2,6}\d+:\s*)?`;
-const attachmentCount = c => ['project', 'video', 'audio', 'image'].filter(k => c && c[k]).length;
-const mediaCount = c => ['video', 'audio', 'image'].filter(k => c && c[k]).length;
+// BAC204: each named clip past the first is an attachment of its own (`audio` already counts the first).
+const extraClips = c => Math.max((c?.clips?.length || 0) - 1, 0);
+const attachmentCount = c => ['project', 'video', 'audio', 'image'].filter(k => c && c[k]).length + extraClips(c);
+const mediaCount = c => ['video', 'audio', 'image'].filter(k => c && c[k]).length + extraClips(c);
 /** FRO2246: a check that names a design board (not the app's own canvas or a sound design). */
 export const DESIGN_BOARD_RE = /\b(?:story|design|mood|review)\s*boards?\b|\bdesign (?:canvas|round|picks?|options?)\b|\bboard (?:round|option|pick)s?\b/i;
 const FILE_EXTS = String.raw`(?:wav|mp3|flac|ogg|m4a|mp4|mov|png|jpe?g|agsproj)`;
@@ -407,6 +409,71 @@ export function tidyEvidencePath(value) {
   return String(value).trim().replace(/\\/g, '/').split('/').filter(seg => seg && seg !== '.').join('/');
 }
 
+// BAC204: a listening check shows each clip under a name, with the real thing to compare it to. `check.audio` stays the
+// first clip's path (every older reader works); `check.clips` is [{ label, audio }].
+
+/** `<label>=<path>` or `<path>` (the part after `N=`): a label has no "/" and what follows ends in an audio extension. */
+export function splitLabelledAudio(value) {
+  const v = String(value).trim();
+  const at = v.indexOf('=');
+  if (at > 0) {
+    const label = v.slice(0, at).trim();
+    const audio = v.slice(at + 1).trim();
+    if (label && !label.includes('/') && AUDIO_EXTS.some(e => audio.toLowerCase().endsWith(e))) return { label, audio };
+  }
+  return { audio: v };
+}
+
+/** Why a stored or given `clips` list is malformed, or ''. */
+export function clipsError(v, label = 'clips') {
+  if (!Array.isArray(v) || !v.length) return `${label} must be a non-empty list of { label, audio }`;
+  for (const [i, c] of v.entries()) {
+    if (!c || typeof c !== 'object' || typeof c.label !== 'string' || !c.label.trim() || c.label.trim().length > 60) {
+      return `${label}[${i}].label must be 1-60 characters (the clip's name, e.g. "ours")`;
+    }
+    const e = audioPathError(c.audio, `${label}[${i}].audio`);
+    if (e) return e;
+  }
+  return '';
+}
+
+/** A check's `noRef` reason: why there is no second clip to compare with (3-200 chars after trim); '' when fine. */
+export const noRefReasonError = (v, label = 'noRef') => {
+  if (typeof v !== 'string') return `${label} must be a string (the reason there is nothing to compare with)`;
+  const n = v.trim().length;
+  return n < 3 || n > 200 ? `${label} must be 3-200 characters (why there is nothing to compare with), got ${n}` : '';
+};
+
+const OPTION_LIST_RE = /\b[A-H](?:(?:\s*,\s*(?:(?:or|and)\s+)?|\s*\/\s*|\s+(?:or|and)\s+)[A-H]\b)+/g;
+const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const namedIn = (text, label) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(label)}(?![\\p{L}\\p{N}])`, 'iu').test(text);
+
+/**
+ * BAC204: every clip of a new listening check has a name the text uses, and there is something to compare it with.
+ * Only for checks being filed (never stored ones). `items` are normalized checks; returns the refusal text, or null.
+ */
+export function soundCheckNamesClipsProblem(items) {
+  const bad = [];
+  (items || []).forEach((c, i) => {
+    if (!c || (!c.audio && !c.clips?.length)) return;
+    const text = String(c.text || '');
+    const clips = c.clips?.length ? c.clips : [{ audio: c.audio }];
+    const labels = clips.map(x => String(x.label || '').trim()).filter(Boolean);
+    const why = [];
+    for (const x of clips) if (!String(x.label || '').trim()) why.push(`clip ${x.audio} has no label`);
+    for (const l of labels) if (!namedIn(text, l)) why.push(`the text never names the clip "${l}"`);
+    const letters = [...new Set((text.match(OPTION_LIST_RE) || []).flatMap(m => m.match(/\b[A-H]\b/g)))];
+    if (letters.length > labels.length) why.push(`the text lists options ${letters.join(', ')} but only ${labels.length} labelled clip(s) are attached`);
+    if (labels.length < 2 && !c.noRef) why.push('fewer than two labelled clips and no reason there is nothing to compare with');
+    if (why.length) bad.push(`  - check ${i + 1}: "${text}"\n${why.map(w => `      ${w}`).join('\n')}`);
+  });
+  if (!bad.length) return null;
+  return `${bad.length} listening check(s) do not say which clip is which:\n${bad.join('\n')}\n`
+    + 'Attach each clip under a name and use that name in the text: --check-audio N=ours=<wav> --check-audio N="real tawny owl"=<wav> '
+    + '(analytics/sound-match target_sounds.py writes the pair as -1-ours.wav / -2-reference.wav). For a sound with nothing to compare, '
+    + 'add --check-no-ref N=<reason>. A "needs-tal: taste:" line cannot name clips: pass it as --check instead. (--allow-check-owner overrides.)';
+}
+
 /**
  * A check as given on the CLI or in --result-json: a string or { text, project?, video?, audio?, noVideo? }.
  * Returns { text, project?, video?, audio?, noVideo? } with tidied paths; throws on a bad shape or path.
@@ -422,6 +489,17 @@ export function normalizeCheckInput(item) {
     const err = check(obj[key], `check ${key}`);
     if (err) throw new Error(err);
     out[key] = tidyEvidencePath(obj[key]);
+  }
+  if (obj.clips !== undefined && obj.clips !== null) {
+    const err = clipsError(obj.clips, 'check clips');
+    if (err) throw new Error(err);
+    out.clips = obj.clips.map(c => ({ label: c.label.trim(), audio: tidyEvidencePath(c.audio) }));
+    out.audio = out.clips[0].audio;
+  }
+  if (obj.noRef !== undefined && obj.noRef !== null && obj.noRef !== '') {
+    const err = noRefReasonError(obj.noRef, 'check noRef');
+    if (err) throw new Error(err);
+    out.noRef = obj.noRef.trim();
   }
   if (obj.link !== undefined && obj.link !== null && obj.link !== '') out.link = toCheckLink(obj.link);
   if (obj.taste === true) out.taste = true;
@@ -547,6 +625,15 @@ export function checkEvidenceErrors(check, ref) {
     const e = audioPathError(check.audio, `${ref}.audio`);
     if (e) errors.push(e);
   }
+  if (check?.clips !== undefined) {
+    const e = clipsError(check.clips, `${ref}.clips`);
+    if (e) errors.push(e);
+    else if (check.audio !== check.clips[0].audio) errors.push(`${ref}.audio must be the first clip's path`);
+  }
+  if (check?.noRef !== undefined) {
+    const e = noRefReasonError(check.noRef, `${ref}.noRef`);
+    if (e) errors.push(e);
+  }
   if (check?.image !== undefined) {
     const e = checkImagePathError(check.image, `${ref}.image`);
     if (e) errors.push(e);
@@ -594,7 +681,7 @@ export function groupChecksByProject(checks) {
 }
 
 /**
- * Add checks (strings or { text, project?, video?, audio?, noVideo?, agentVerified?, heldPr? }), skipping texts already on the ticket.
+ * Add checks (strings or { text, project?, video?, audio?, clips?, noRef?, noVideo?, agentVerified?, heldPr? }), skipping texts already on the ticket.
  * A text already present keeps its tick but gains a project/video it lacked. Returns how many were added.
  */
 export function addChecks(task, texts, { now = new Date().toISOString() } = {}) {
@@ -607,6 +694,9 @@ export function addChecks(task, texts, { now = new Date().toISOString() } = {}) 
     if (!text) continue;
     const have = byText.get(text);
     if (have) {
+      // BAC204: names arrive with their paths, so a re-filed check takes the labelled clips over its bare audio.
+      if (input.clips && !have.clips) { have.clips = input.clips.map(c => ({ ...c })); have.audio = input.clips[0].audio; }
+      if (input.noRef && !have.noRef) have.noRef = input.noRef;
       for (const key of ['project', 'video', 'audio', 'image', 'link']) if (input[key] && !have[key]) have[key] = input[key];
       if (input.taste && !have.taste) have.taste = true;
       if (input.noVideo && !have.noVideo && !have.video) have.noVideo = input.noVideo;
@@ -619,6 +709,8 @@ export function addChecks(task, texts, { now = new Date().toISOString() } = {}) 
     }
     const check = { text, checked: false, addedAt: now };
     for (const key of ['project', 'video', 'audio', 'image', 'link']) if (input[key]) check[key] = input[key];
+    if (input.clips) { check.clips = input.clips.map(c => ({ ...c })); check.audio = input.clips[0].audio; }
+    if (input.noRef) check.noRef = input.noRef;
     if (input.taste) check.taste = true;
     if (input.noVideo && !check.video) check.noVideo = input.noVideo;
     if (input.noProject && !check.project) check.noProject = input.noProject;

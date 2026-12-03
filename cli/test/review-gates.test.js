@@ -135,7 +135,7 @@ test('ch tasks review refuses a path check and accepts it with --check-audio', (
   let r = run(['tasks', 'review', 'T1', '--shipped', 'x', '--check', text], home);
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /--check-audio/);
-  r = run(['tasks', 'review', 'T1', '--shipped', 'x', '--check', text, '--check-audio', '1=T1/tone.wav'], home);
+  r = run(['tasks', 'review', 'T1', '--shipped', 'x', '--check', text, '--check-audio', '1=tone=T1/tone.wav', '--check-no-ref', '1=a plain test tone'], home);
   assert.equal(r.status, 0, r.stderr);
   const t = taskOf(home, 'T1');
   assert.equal(t.checks[0].audio, 'T1/tone.wav');
@@ -145,7 +145,7 @@ test('ch tasks review refuses a path check and accepts it with --check-audio', (
 test('--check-audio accepts an absolute path inside evidence, refuses a missing file and a bad N', () => {
   const home = makeHome();
   const abs = path.join(home, 'evidence', 'T1', 'tone.wav');
-  let r = run(['tasks', 'review', 'T1', '--shipped', 'x', '--check', 'Listen for a steady tone', '--check-audio', `1=${abs}`], home);
+  let r = run(['tasks', 'review', 'T1', '--shipped', 'x', '--check', 'Listen for a steady tone', '--check-audio', `1=tone=${abs}`, '--check-no-ref', '1=a plain test tone'], home);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(taskOf(home, 'T1').checks[0].audio, 'T1/tone.wav');
   const home2 = makeHome();
@@ -158,7 +158,7 @@ test('--check-audio accepts an absolute path inside evidence, refuses a missing 
 
 test('--result-json check objects take audio', () => {
   const home = makeHome();
-  const r = run(['tasks', 'review', 'T1', '--result-json', JSON.stringify({ shipped: ['x'], checks: [{ text: 'Listen for a steady tone', audio: 'T1/tone.wav' }] })], home);
+  const r = run(['tasks', 'review', 'T1', '--result-json', JSON.stringify({ shipped: ['x'], checks: [{ text: 'Listen for a steady tone', clips: [{ label: 'tone', audio: 'T1/tone.wav' }], noRef: 'a plain test tone' }] })], home);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(taskOf(home, 'T1').checks[0].audio, 'T1/tone.wav');
 });

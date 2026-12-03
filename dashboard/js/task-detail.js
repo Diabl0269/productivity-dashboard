@@ -2914,6 +2914,7 @@ function buildReviewPanel(task, body) {
       list.appendChild(row);
       if (videoHost) list.appendChild(videoHost);
       if (c.audio) list.appendChild(audioPlayer(c, idx + 1));
+      if (c.noRef) list.appendChild(Object.assign(document.createElement('div'), { className: 'rp-check-muted', textContent: `No reference: ${c.noRef}` }));
       unsentNotes(task).filter(x => x.check === c.text).forEach(x => list.appendChild(reviewNoteRow(task, x, { onChange: reviewNotesChanged })));
       list.appendChild(reviewNoteAddRow(task, {
         check: c.text, key: idx, placeholder: 'Note on this check… Enter saves', label: 'Note on check ' + (idx + 1), onChange: reviewNotesChanged,
