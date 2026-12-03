@@ -52,6 +52,7 @@
 }
 .hn-add:hover { color: var(--text-primary); border-color: var(--text-secondary); }
 .hn-scope { margin: 4px 0 10px; font-size: 12px; }
+.hn-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .hn-empty { margin: 8px 0; }
 .hn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .hn-item { padding: 6px 0; border-bottom: 1px solid var(--border); }
