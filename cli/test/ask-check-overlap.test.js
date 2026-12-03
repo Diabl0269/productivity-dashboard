@@ -184,7 +184,7 @@ test('merge ask vs a held-PR check: the same PR is one judgement', () => {
   const task = { id: 'T1', checks: [{ text: 'Try on branch x, then say merge or not', checked: false, heldPr: { pr: PR, branch: 'x' } }] };
   const hits = overlapsForAsk({ text: 'Merge it?', mergePr: PR }, [{ id: 'T1', check: task.checks[0], n: 1 }]);
   assert.equal(hits.length, 1);
-  const ask = addAsk(task, { text: 'Merge it?', mergePr: PR, details: DETAILS, checkRefs: hits.map(h => ({ id: h.id, text: h.check.text })) });
+  const ask = addAsk(task, { text: 'Merge it?', noMedia: 'unit test', mergePr: PR, details: DETAILS, checkRefs: hits.map(h => ({ id: h.id, text: h.check.text })) });
   assert.deepEqual(ask.checkRefs, [{ id: 'T1', text: task.checks[0].text }]);
 });
 

@@ -25,7 +25,7 @@ const doc = {
     ] },
     { id: 'in-progress', name: 'In progress', tasks: [
       base('MK1', { project: 'marketing', asks: [{ n: 1, at: '2026-11-02T10:00:00Z', text: 'Which opening for the launch post?', state: 'open', details: DETAILS, options: [{ key: 'A', text: 'Short hook' }, { key: 'B', text: 'Story' }] }] }),
-      base('CODE1', { project: 'agentsynth', asks: [{ n: 1, at: '2026-11-03T10:00:00Z', text: 'Merge the tag change?', state: 'open', details: DETAILS, mergePr: 'https://github.com/example/repo/pull/1' }] }),
+      base('CODE1', { project: 'agentsynth', asks: [{ n: 1, at: '2026-11-03T10:00:00Z', text: 'Merge the tag change?', state: 'open', details: DETAILS, mergePr: 'https://github.com/example/repo/pull/1', noMedia: 'a CI-only change, nothing to see' }] }),
     ] },
     { id: 'todo', name: 'To do', tasks: [] },
     { id: 'done', name: 'Done', tasks: [] },

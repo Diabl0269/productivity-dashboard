@@ -84,8 +84,16 @@ export const ASK_TEXT_MAX = 140;
 const STORED_TEXT_MAX = 1000; // older asks were longer; the schema still accepts them
 const OPTION_MAX = 200;
 const DETAILS_MAX = 4000;
+const NO_MEDIA_MAX = 200;
 /** A new question's --details must be at least this long: which screen or card, what to try, why it matters. */
 export const ASK_DETAILS_MIN = 60;
+
+/** AGE346: error for a hand-set waitingOn that asks Tal to merge a PR (a text-only card), else ''. */
+export function bareMergeWaitError(text) {
+  const t = String(text ?? '');
+  if (!/\bTal\b/i.test(t) || !/\bmerg(e|es|ing)\b/i.test(t) || !/(\bPR\s*#?\d+|#\d+|\/pull\/\d+)/i.test(t)) return '';
+  return 'a merge question for Tal is not a waiting-on line (he cannot tell what he approves from text): ask it with ch tasks ask <id> "<question>" --merge-pr <url> --details "<...>" and --video/--audio/--image plus --project (or --no-media "<why>")';
+}
 // A question about something seen or heard needs the thing to judge (PRO91).
 const SEEN_HEARD_RE = /\b(sound|sounds|hear|heard|listen|look|looks|see|seen|feel|feels|colou?r|visual|loud|mix)\b/i;
 const MEDIA_LABELS = ['ui', 'audio'];
@@ -234,7 +242,7 @@ export function setAskEvalRun(task, n, { evalRun, noEval } = {}) {
  * empty question, a bad date, PR URL, option, recommendation or media path, or a taste question.
  */
 export function addAsk(task, {
-  text, by, mergePr, options, recommend, details, media, evalRun, sameAs, checkRefs, notSame, labels, link, tag, readBy, startCard, now = new Date().toISOString(),
+  text, by, mergePr, options, recommend, details, media, evalRun, sameAs, checkRefs, notSame, labels, link, tag, readBy, startCard, noMedia, now = new Date().toISOString(),
 } = {}) {
   if (isKillCommandText(text) || isKillCommandText(details)) {
     throw new Error('a kill command is not a question for Tal: tell the session that owns the stuck process, then kill it yourself by pid (never pkill/killall) and note it on the ticket');
@@ -275,7 +283,7 @@ export function addAsk(task, {
   if (refs.some(r => !ID_RE.test(r.id) || !r.text.trim())) throw new Error('checkRefs must be [{ id: ticket id, text: the check text }]');
   const why = notSame != null ? String(notSame).trim() : '';
   if (notSame != null && !why) throw new Error('--not-same needs a reason: --not-same "<why these are different judgements>"');
-  // PRO91: a question carries its context. A merge ask linked to its check card is exempt (that card holds the context).
+  // PRO91: a question carries its context. A merge ask linked to its check card is exempt (that card holds the context), but not from the media rule above: the check hides while the question is open.
   const exempt = !!mergePr && refs.length > 0;
   if (!exempt && det.length < ASK_DETAILS_MIN) {
     throw new Error(`a question needs --details (at least ${ASK_DETAILS_MIN} characters): which screen or card it is about, what to try, and why the choice matters`);
@@ -291,6 +299,14 @@ export function addAsk(task, {
     || [text, details, ...opts.map(o => o.text)].some(t => DESIGN_WORDS_RE.test(String(t ?? '')));
   if (!exempt && !noJudge && designAsk && !m.board && !ANY_URL_RE.test(det)) {
     throw new Error('a question about a design needs the link to the board or artifact it is about: add --board <claude.ai artifact url> or --link <url> (or put the URL in --details), so the answer lands on the right card');
+  }
+  // AGE346: Tal cannot tell what he approves from text, so every merge question shows it and opens it.
+  const waiver = noMedia != null ? String(noMedia).trim() : '';
+  if (noMedia != null) {
+    if (!mergePr) throw new Error('--no-media goes with --merge-pr only');
+    if (waiver.length < 3 || waiver.length > NO_MEDIA_MAX) throw new Error(`--no-media needs a reason of 3-${NO_MEDIA_MAX} characters: --no-media "<why there is nothing to show>"`);
+  } else if (mergePr && !((m.video || m.audio || m.image) && m.project)) {
+    throw new Error('a merge question shows what is approved: a clip or picture (--video, --audio or --image) AND --project, or --no-media "<why there is nothing to show>" (shown on the card)');
   }
   if (evalRun != null) { const e = evalRunError(evalRun); if (e) throw new Error(e); }
   const evalProblem = evalRunProblem({ text, details: det, options: opts, mergePr, evalRun });
@@ -308,6 +324,7 @@ export function addAsk(task, {
   if (sameAs) ask.sameAs = String(sameAs).trim();
   if (refs.length) ask.checkRefs = refs;
   if (why) ask.notSame = why;
+  if (waiver) ask.noMedia = waiver;
   if (noJudge) ask.startCard = true;
   if (tag) ask.tag = String(tag).trim().toLowerCase();
   if (readBy != null && readBy !== '') {
@@ -345,7 +362,7 @@ export function taskAsks(task, { skipLine = () => false } = {}) {
   for (const a of task?.asks || []) {
     if (!a || a.state !== 'open') continue;
     const row = { key: String(a.n), kind: a.mergePr ? 'merge' : 'ask', text: a.text, at: a.at || '', legacy: false };
-    for (const k of ['by', 'mergePr', 'recommend', 'details', 'sameAs', 'tag', 'readBy']) if (a[k]) row[k] = a[k];
+    for (const k of ['by', 'mergePr', 'recommend', 'details', 'sameAs', 'tag', 'readBy', 'noMedia']) if (a[k]) row[k] = a[k];
     if (a.checkRefs?.length) row.checkRefs = a.checkRefs.map(r => ({ id: r.id, text: r.text }));
     if (a.options?.length) row.options = a.options.map(o => ({ key: o.key, text: o.text }));
     if (a.media && Object.keys(a.media).length) row.media = { ...a.media };
@@ -470,7 +487,7 @@ export function groupAsks(rows) {
     card.members.push(r);
     if (!card.tag?.area && r.tag?.area) card.tag = r.tag;
     if (!card.ids.includes(r.id)) card.ids.push(r.id);
-    for (const k of ['options', 'recommend', 'details', 'media', 'evalRun', 'mergePr', 'by', 'readBy']) if (card[k] == null && r[k] != null) card[k] = r[k];
+    for (const k of ['options', 'recommend', 'details', 'media', 'evalRun', 'mergePr', 'by', 'readBy', 'noMedia']) if (card[k] == null && r[k] != null) card[k] = r[k];
     for (const ref of r.checkRefs || []) {
       if (!card.checkRefs) card.checkRefs = [];
       if (!card.checkRefs.some(x => x.id === ref.id && x.text === ref.text)) card.checkRefs.push(ref);
@@ -938,7 +955,7 @@ export function cleanAsks(task) {
     ? task.asks.filter(a => a && typeof a === 'object' && Number.isInteger(a.n) && a.n > 0 && !askTextError(a.text)
       && typeof a.at === 'string' && ASK_STATES.includes(a.state)).map((a) => {
       const e = { n: a.n, at: a.at, text: a.text, state: a.state };
-      for (const k of ['by', 'mergePr', 'answer', 'resolvedAt', 'recommend', 'details', 'sameAs', 'notSame', 'filedAs', 'tag', 'readBy']) if (typeof a[k] === 'string' && a[k]) e[k] = a[k];
+      for (const k of ['by', 'mergePr', 'answer', 'resolvedAt', 'recommend', 'details', 'sameAs', 'notSame', 'filedAs', 'tag', 'readBy', 'noMedia']) if (typeof a[k] === 'string' && a[k]) e[k] = a[k];
       if (Array.isArray(a.checkRefs)) {
         const refs = a.checkRefs.filter(x => x && ID_RE.test(String(x.id)) && typeof x.text === 'string' && x.text.trim()).map(x => ({ id: x.id, text: x.text }));
         if (refs.length) e.checkRefs = refs;

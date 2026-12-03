@@ -98,7 +98,7 @@ test('openAsks carries the derived tag; groupAsks keeps it', () => {
     ] }],
   };
   addAsk(doc.sections[0].tasks[1], { text: 'Approve the post?', details: D, options: ['A: Yes', 'B: No'], now: AT });
-  addAsk(doc.sections[0].tasks[2], { text: 'Merge it?', details: D, mergePr: 'https://github.com/o/r/pull/9', now: AT });
+  addAsk(doc.sections[0].tasks[2], { text: 'Merge it?', details: D, noMedia: 'unit test', mergePr: 'https://github.com/o/r/pull/9', now: AT });
   const cards = groupAsks(openAsks(doc));
   const by = id => cards.find(c => c.id === id).tag;
   assert.deepEqual([by('M1').area, by('M1').action], ['marketing', 'pick']);

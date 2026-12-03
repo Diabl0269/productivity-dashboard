@@ -305,6 +305,8 @@ export function renderAskCard(state, card, redraw, surface = 'plan') {
   // FRO2246: ticket ids in the question and its details open the ticket.
   li.appendChild(el('div', 'rp-title rp-ask-q')).appendChild(textWithIds(card.text));
   if (card.details) li.appendChild(el('div', 'rp-ask-details rp-ask-details-inline')).appendChild(textWithIds(card.details.trim()));
+  // AGE346: a merge question with nothing to show says why.
+  if (card.noMedia) li.appendChild(el('div', 'rp-ask-details', `No media: ${card.noMedia}`));
   const settles = settlesBlock(state, card);
   if (settles) li.appendChild(settles);
   const media = mediaBlock(card, state);

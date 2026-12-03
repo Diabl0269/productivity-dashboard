@@ -19,6 +19,7 @@ async (page) => {
   ok((await card('MK1#1').locator('.rp-tag').innerText()) === 'Marketing · Pick', 'marketing ask reads "Marketing · Pick"');
   ok((await card('CODE1#1').locator('.rp-tag').innerText()) === 'Merge', 'merge ask reads "Merge"');
   ok((await page.locator('.rp-for-you li:has(button:text("RV1")) .rp-tag').innerText()) === 'Taste', 'taste check card reads "Taste"');
+  ok((await card('CODE1#1').innerText()).includes('No media: a CI-only change'), 'a merge ask with nothing to show says why');
   const shown = await chips();
   ok(shown.join('|') === 'All (3)|Merge (1)|Marketing (1)|Taste (1)', `chips with counts: ${shown}`);
 

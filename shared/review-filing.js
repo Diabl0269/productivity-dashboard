@@ -19,6 +19,7 @@
 import { epicOf, allChecksTicked, REVIEW_SECTION } from './review.js';
 import { unsentNotes, hasUnsentNotes, freeNotes, freeSource, freeHandle, isFreeSource, FREE_ID } from './review-notes.js';
 import { laneDisplayName } from './run-plan.js';
+import { autoByDefault } from './epic-ready.js';
 
 /** Sections whose epics still take new work. */
 export const OPEN_SECTIONS = ['inbox', 'backlog', 'todo', 'in-progress'];
@@ -268,6 +269,7 @@ export function applyFiling(doc, plan, { newId, now = new Date().toISOString() }
         blockedBy: blocker ? [blocker.task.id] : [],
         description: `## In plain words\n**What you'll notice:** ${e.section === 'backlog' ? 'ideas noted during reviews wait here' : 'fixes and design picks noted during reviews land here'}.\n**Why it matters:** keeps review notes with the rest of the ${laneDisplayName(group.area)} work.\n**How to check it:** open the tickets under it.\n\n## Technical detail (for Claude)\nCreated by File review.`,
       });
+      epic.labels = autoByDefault(epic);
       add(e.section, epic);
       if (e.section !== 'backlog') out.pin.push(epicId);
     }
