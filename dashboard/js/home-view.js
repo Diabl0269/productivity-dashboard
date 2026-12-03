@@ -17,9 +17,10 @@ import './home-registry.js';
 import {
   homeViews, homeView, getHomeView, getSelection, setSelection, clearSelection, getHomeConfig,
   getHomeData, getProject, setHomeData, setHomeLoading, isHomeLoading, subscribe, notify,
-  setHomeUrlSync, stripItemList,
+  setHomeUrlSync, stripItemList, rememberedProject,
 } from './home-state.js';
-import { buildTopBar, paintViewTabs, paintProjects, paintWhere, rememberedProject } from './home-topbar.js';
+import { createViewMemory } from './home-view-memory.js';
+import { buildTopBar, paintViewTabs, paintProjects, paintWhere } from './home-topbar.js';
 import { buildInspector, redrawInspector, paintInspectorTabs } from './home-inspector.js';
 import { installHomeKeys } from './home-keys.js';
 import { keepFocusAndScroll } from './home-keep.js';
@@ -34,6 +35,7 @@ let shell = null; // { root, stage, notice, strip }
 let current = null; // { id, el, ctx } of the mounted view
 const mountedItems = []; // { def, root, ctx } top bar and strip items
 let docCache = null;
+let viewMemory = null; // scroll and folds per view (PRO141)
 let loadSeq = 0;
 
 function el(tag, className, text) {
@@ -93,6 +95,7 @@ function mountView(id, { animate }) {
   const old = current;
   const hadFocus = old && old.el.contains(document.activeElement);
   if (old) {
+    viewMemory.save(old);
     old.ctx._end();
     safe(`${old.id} dispose`, () => homeView(old.id)?.dispose?.(old.el));
   }
@@ -100,15 +103,16 @@ function mountView(id, { animate }) {
   view.dataset.view = id;
   view.tabIndex = -1;
   view.setAttribute('aria-label', def.label);
-  const entry = { id, el: view, ctx: null, def };
+  const entry = { id, el: view, ctx: null, def, project: getProject() };
   entry.ctx = makeCtx(() => (current === entry ? { def: homeView(id), root: view, ctx: entry.ctx } : null));
   current = entry;
   const fwd = !old || (homeView(old.id)?.key ?? 0) <= def.key;
   if (animate && old && !reducedMotion()) view.classList.add('hm-enter', fwd ? 'hm-from-right' : 'hm-from-left');
   shell.stage.appendChild(view);
+  safe(`${id} restore`, () => viewMemory.restoreExtra(entry)); // before render, so nothing changes after it
   safe(id, () => def.render(view, entry.ctx));
   shell.stage.setAttribute('aria-label', `${def.label} view`);
-  if (!old) return;
+  if (!old) { viewMemory.restoreScroll(entry); return; }
   if (!animate || reducedMotion()) {
     old.el.remove();
   } else {
@@ -119,7 +123,7 @@ function mountView(id, { animate }) {
     setTimeout(drop, 400);
     view.addEventListener('animationend', () => view.classList.remove('hm-enter', 'hm-from-right', 'hm-from-left'), { once: true });
   }
-  shell.centre.scrollTop = 0;
+  viewMemory.restoreScroll(entry);
   if (hadFocus) view.focus({ preventScroll: true });
 }
 
@@ -180,6 +184,7 @@ function buildShell(root) {
   }
   root.append(top, body, strip);
   shell = { root, centre, notice, stage, strip };
+  viewMemory = createViewMemory(centre, () => current, isShowing);
 
   setHomeUrlSync(() => { if (isShowing() && isRoutingReady()) syncUrl(); });
   installHomeKeys(isShowing);
@@ -232,6 +237,7 @@ export function renderHomeView() {
     return;
   }
   if (current?.id !== getHomeView()) mountView(getHomeView(), { animate: false });
+  else viewMemory.restoreScroll(current); // a hidden tab loses its scroll
   paintViewTabs();
   paintWhere();
   if (!getHomeData() && !isHomeLoading()) loadHome();

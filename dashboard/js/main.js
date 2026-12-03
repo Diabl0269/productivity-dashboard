@@ -32,7 +32,7 @@ import {
 import {
   switchGlobalMemorySubtab, getGlobalMemorySubtab,
 } from './global-memory.js';
-import { homeRouteState, applyHomeRoute } from './home-state.js';
+import { homeRouteState, applyHomeRoute, restoreHomeRoute } from './home-state.js';
 
 // Load dashboard config (gitignored — personal quick links, sprints, etc.)
 async function loadConfig() {
@@ -103,6 +103,7 @@ initRouting({
   getActiveMainTab: () => activeMainTab,
   getHomeRoute: homeRouteState,
   applyHomeRoute,
+  restoreHomeRoute,
 });
 
 initUrlFiltersEarly();

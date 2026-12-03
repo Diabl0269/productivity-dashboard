@@ -33,6 +33,7 @@ let deps = {
   switchSettingsSubtab: null,
   switchGlobalMemorySubtab: null,
   applyFiltersFromUrl: null,
+  restoreHomeRoute: null,
   refreshTaskViews: null,
   getActiveMainTab: null,
 };
@@ -311,7 +312,9 @@ export function initRouting(callbacks) {
   Object.assign(deps, callbacks);
   deps.pendingTaskId = null;
 
-  const initial = parseRoute();
+  const parsed = parseRoute();
+  // Home fills what the address leaves out from what it remembers, before anything renders (PRO141).
+  const initial = deps.restoreHomeRoute ? deps.restoreHomeRoute(parsed) : parsed;
   applyRoute(initial);
   window.history.replaceState({ dashboardRoute: initial }, '', buildPath(initial) + buildSearchForRoute(initial));
 

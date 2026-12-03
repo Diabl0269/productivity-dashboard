@@ -57,6 +57,7 @@ function forYouNeeds(doc, shows) {
 
 let mounted = null; // { root, ctx, page, cleanup: [] } of the mounted Lanes view
 let pendingSection = null; // a section to scroll to after the next draw (from the strip)
+let restoredFolds = null; // what saveState kept, for the next render (PRO141)
 let lastNextStart = { key: '', text: '' }; // per project and place, so a switch never shows another's line
 
 /** A section of the view; the nav scrolls to it and focuses it (each block inside keeps the Plan tab's own heading). */
@@ -246,6 +247,12 @@ registerHomeView({
       keyPrefix: 'home:',
       idPrefix: 'hl-',
     });
+    if (restoredFolds) {
+      page.ui.openReview = new Set(restoredFolds.openReview || []);
+      page.ui.openDrawer = restoredFolds.openDrawer || null;
+      page.ui.notesListOpen = !!restoredFolds.notesListOpen;
+      restoredFolds = null;
+    }
     mounted = { root, ctx, page, cleanup: [], lastSel: JSON.stringify(ctx.selection?.() || {}) + window.location.search };
     draw(root, ctx, page);
     mounted.cleanup.push(watchScroll(root), watchTabShown(ctx));
@@ -258,6 +265,12 @@ registerHomeView({
     mounted.lastSel = sel;
     draw(root, ctx, mounted.page, { animate });
   },
+  saveState(root) {
+    if (mounted?.root !== root) return null;
+    const { openReview, openDrawer, notesListOpen } = mounted.page.ui;
+    return { openReview: [...openReview], openDrawer, notesListOpen };
+  },
+  restoreState(s) { restoredFolds = s; },
   dispose(root) {
     if (mounted?.root !== root) return;
     mounted.cleanup.forEach(off => off());

@@ -58,6 +58,8 @@ function readHistory(t) {
       if (h.from != null && h.from !== '') row.from = String(h.from);
       if (h.to != null && h.to !== '') row.to = String(h.to);
       if (h.note != null && h.note !== '') row.note = String(h.note);
+      // The start estimate `ch tasks move` records: a dashboard save must not drop it (PRO80).
+      if (h.estimateAtStart && typeof h.estimateAtStart === 'object') row.estimateAtStart = h.estimateAtStart;
       return row;
     });
 }

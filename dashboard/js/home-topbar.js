@@ -8,8 +8,6 @@ import {
 import { boxOfWhere } from '../../shared/home-config.js';
 import { rovingTabs, markSelectedTab } from './home-keys.js';
 
-const PROJECT_KEY = 'home.project';
-
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -18,11 +16,6 @@ function el(tag, className, text) {
 }
 
 let refs = null;
-
-/** The project last picked on this browser (a convenience; the URL wins). */
-export function rememberedProject() {
-  try { return localStorage.getItem(PROJECT_KEY) || null; } catch { return null; }
-}
 
 /**
  * Build the bar once.
@@ -39,10 +32,7 @@ export function buildTopBar(mountItem) {
   const select = el('select', 'hm-select');
   select.id = 'hmProject';
   select.title = 'Project';
-  select.addEventListener('change', () => {
-    try { localStorage.setItem(PROJECT_KEY, select.value); } catch { /* storage off */ }
-    setProject(select.value);
-  });
+  select.addEventListener('change', () => setProject(select.value)); // home-state.js remembers it
   label.appendChild(select);
   left.appendChild(label);
 
