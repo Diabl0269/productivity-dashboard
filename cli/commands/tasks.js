@@ -99,7 +99,7 @@ import cmdNextStart from './tasks-next-start.js';
 import cmdRunning from './tasks-running.js';
 import cmdSweepIdle from './tasks-sweep-idle.js';
 import cmdAutomations from './tasks-automations.js';
-import { readinessLabel, parkedEpics, emptyLaterEpics, parkedAfterClosing, openEpicReadiness, dependencyLoops, reviewFollowUpLoop, howToCheckText } from '../../shared/epic-ready.js';
+import { readinessLabel, parkedEpics, emptyLaterEpics, parkedAfterClosing, openEpicReadiness, dependencyLoops, reviewFollowUpLoop, howToCheckText, autoByDefault, wantsAutoChoice } from '../../shared/epic-ready.js';
 import { cleanupPins, handPin, handUnpin } from '../../shared/pin-rules.js';
 import { print, printErr, jsonOut, ok, die } from '../lib/output.js';
 import { dataRoot } from '../lib/io.js';
@@ -148,7 +148,7 @@ import { planFiling, applyFiling, pendingAnswers } from '../../shared/review-fil
 import { proofGateProblem, splitForceReason } from '../../shared/proof-gate.js';
 import { openPrGate, inheritHeldCheckEvidence, NO_SYNTH_PROJECT } from '../lib/open-pr-gate.js';
 import { reviewOverlap, applyLinks, ticketAndEpic } from '../lib/ask-overlap.js';
-import { addAsk, askByError, askLines, countAsks, asksNotice, openAskBlock } from '../../shared/asks.js';
+import { addAsk, askByError, askLines, countAsks, asksNotice, openAskBlock, bareMergeWaitError } from '../../shared/asks.js';
 import { cmdAsk, cmdAskEval, cmdAnswer, cmdAsks } from './tasks-asks.js';
 import { cmdInterpret } from './tasks-interpret.js';
 
@@ -767,6 +767,11 @@ function cmdAdd(argv, opts = {}) {
     }
   }
 
+  if (values['waiting-on']) {
+    const waitError = bareMergeWaitError(values['waiting-on']);
+    if (waitError) die(waitError);
+  }
+
   const blockedByIds = values['blocked-by'] || [];
   for (const depId of blockedByIds) {
     assertTaskId(depId, '--blocked-by', doc);
@@ -844,6 +849,7 @@ function cmdAdd(argv, opts = {}) {
   if (values.blocked) task.blocked = true;
   if (values['waiting-on']) task.waitingOn = values['waiting-on'];
   if (values.label && values.label.length) task.labels = [...new Set(values.label.map(l => l.trim()).filter(Boolean))];
+  if (ticketType === 'epic') task.labels = autoByDefault(task);
   if (values.link && values.link.length) {
     const labels = values['link-label'] || [];
     task.links = values.link.map((url, i) => {
@@ -1902,6 +1908,10 @@ function cmdUpdate(argv) {
   // Only when this update makes it an epic or strips its lane; older lane-less epics stay editable.
   if ((values.type !== undefined || values['clear-lane']) && task.type === 'epic' && !task.lane && !isClosedSection(taskSection.id)) die(EPIC_LANE_HELP);
   const becomesEpic = values.type !== undefined && task.type === 'epic';
+  if (values['waiting-on']) {
+    const waitError = bareMergeWaitError(values['waiting-on']);
+    if (waitError) die(waitError);
+  }
 
   if (values['clear-model']) {
     delete task.model;
@@ -2072,6 +2082,7 @@ function cmdUpdate(argv) {
 
   // Turning a ticket into an epic needs a model label (existing or added now); older label-less epics stay editable.
   if (becomesEpic && !(task.labels || []).some(isModelLabel) && !isClosedSection(taskSection.id)) die(EPIC_MODEL_HELP);
+  if (becomesEpic && !isClosedSection(taskSection.id)) task.labels = autoByDefault(task);
 
   if (values['clear-links']) {
     delete task.links;
@@ -2683,6 +2694,13 @@ function cmdLint(argv) {
   const noLane = openEpicsWithoutLane(doc);
   for (const t of noLane) printErr(`lint: warning: epic ${t.id} has no lane (ch tasks update ${t.id} --lane <slug>)`);
   for (const t of openEpicsWithoutModel(doc)) printErr(`lint: warning: epic ${t.id} has no model label (ch tasks update ${t.id} --add-label model:opus|sonnet)`);
+
+  // AGE347: an open epic with neither label is picked up by no automatic run.
+  for (const sec of doc.sections.filter(x => ['inbox', 'todo', 'in-progress', 'backlog'].includes(x.id))) {
+    for (const t of sec.tasks || []) {
+      if (t.type === 'epic' && wantsAutoChoice(t)) printErr(`lint: warning: epic ${t.id} has neither auto nor no-auto (ch tasks update ${t.id} --add-label auto|no-auto)`);
+    }
+  }
 
   // An open ticket with no How to check it line keeps its epic from auto-running.
   for (const sec of doc.sections.filter(x => ['todo', 'in-progress', 'backlog'].includes(x.id))) {

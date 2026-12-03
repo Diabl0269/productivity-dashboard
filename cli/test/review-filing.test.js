@@ -106,7 +106,7 @@ test('a new epic runs on opus only when a design pick gates it', () => {
   doc.sections.find(s => s.id === 'done').tasks.push(t1);
   applyFiling(doc, planFiling(doc), { newId: newId(doc), now: AT });
   const t3 = find(doc, 'T3');
-  assert.deepEqual(find(doc, find(doc, t3.t.reviewNotes[2].filed).t.parentId).t.labels, ['model:opus']);
+  assert.deepEqual(find(doc, find(doc, t3.t.reviewNotes[2].filed).t.parentId).t.labels, ['model:opus', 'auto']);
   assert.deepEqual(find(doc, find(doc, t3.t.reviewNotes[1].filed).t.parentId).t.labels, ['model:sonnet']);
 });
 
@@ -230,7 +230,7 @@ test('CLI: notes route prints the plan; notes send files and moves the review to
   const after = JSON.parse(fs.readFileSync(path.join(home, 'tasks.json'), 'utf8'));
   const epic = after.sections.flatMap(s => s.tasks).find(t => t.title === 'Account follow-ups');
   assert.ok(epic);
-  assert.deepEqual(epic.labels, ['model:sonnet'], 'a new epic of plain fixes runs on sonnet');
+  assert.deepEqual(epic.labels, ['model:sonnet', 'auto'], 'a new epic of plain fixes runs on sonnet');
   assert.ok(!after.meta.dailyPlan.taskIds.includes(epic.id), 'a todo epic is not pinned (pins mean this week\'s focus)');
   assert.equal(runCli(['tasks', 'lint'], home).status, 0);
 });

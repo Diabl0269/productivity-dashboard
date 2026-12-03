@@ -157,10 +157,10 @@ test('resolving a legacy Left question persists in resolvedAsks and leaves the r
 test('addAsk / resolveAsk / askLines; bad input refused', () => {
   const task = { id: 'T1' };
   addAsk(task, { details: D, text: 'Pick A or B?', by: '2026-03-05', now: AT });
-  addAsk(task, { details: D, text: 'Merge it?', mergePr: 'https://github.com/acme/widgets/pull/7', now: AT });
+  addAsk(task, { details: D, text: 'Merge it?', noMedia: 'unit test', mergePr: 'https://github.com/acme/widgets/pull/7', now: AT });
   assert.throws(() => addAsk(task, { text: '  ' }), /non-empty/);
   assert.throws(() => addAsk(task, { text: 'x', by: 'soon' }), /YYYY-MM-DD/);
-  assert.throws(() => addAsk(task, { text: 'x', mergePr: 'https://example.com/x' }), /pull request URL/);
+  assert.throws(() => addAsk(task, { text: 'x', noMedia: 'unit test', mergePr: 'https://example.com/x' }), /pull request URL/);
   assert.deepEqual(taskAsks(task).map(a => [a.key, a.kind]), [['1', 'ask'], ['2', 'merge']]);
   assert.throws(() => resolveAsk(task, '1', { action: 'answer', reply: '' }), /needs a reply/);
   resolveAsk(task, '1', { action: 'answer', reply: 'A', now: AT });
@@ -188,7 +188,7 @@ test('asks with a date come first, soonest first, then oldest', () => {
 
 test('a merge ask closes itself once its PR merges, and only then', () => {
   const task = { id: 'T1' };
-  addAsk(task, { details: D, text: 'Merge it?', mergePr: 'https://github.com/acme/widgets/pull/7', now: AT });
+  addAsk(task, { details: D, text: 'Merge it?', noMedia: 'unit test', mergePr: 'https://github.com/acme/widgets/pull/7', now: AT });
   assert.equal(closeMergedAsks(task, () => ({ state: 'OPEN' })).length, 0);
   assert.equal(closeMergedAsks(task, () => ({ error: 'gh not installed' })).length, 0);
   assert.equal(closeMergedAsks(task, () => ({ state: 'MERGED' }), { now: AT }).length, 1);
@@ -533,8 +533,8 @@ test('addAsk: a merge ask linked to its check card needs neither details nor med
   const t = { id: 'X1' };
   const pr = 'https://github.com/acme/widgets/pull/7';
   const refs = [{ id: 'X1', text: 'Try on branch b, then say merge or not' }];
-  assert.ok(addAsk(t, { text: 'Merge it, does it look right?', mergePr: pr, checkRefs: refs, labels: ['ui'] }));
-  assert.throws(() => addAsk(t, { text: 'Merge it?', mergePr: pr }), /needs --details/, 'without the link it is not exempt');
+  assert.ok(addAsk(t, { text: 'Merge it, does it look right?', noMedia: 'unit test', mergePr: pr, checkRefs: refs, labels: ['ui'] }));
+  assert.throws(() => addAsk(t, { text: 'Merge it?', noMedia: 'unit test', mergePr: pr }), /needs --details/, 'without the link it is not exempt');
 });
 
 test('CLI: ask refused without details or media, accepted with them; a ui ticket needs media', () => {
@@ -618,18 +618,18 @@ const PR = 'https://github.com/example/repo/pull/1';
 
 test('AGE244: a merge ask mentioning prompt v<N> with no eval run or "no eval ran" is refused', () => {
   const t = { id: 'T1', asks: [] };
-  assert.throws(() => addAsk(t, { text: 'Merge PR #1? It deploys prompt v13.', mergePr: PR, details: MERGE_DET, now: AT }), /eval run/);
+  assert.throws(() => addAsk(t, { text: 'Merge PR #1? It deploys prompt v13.', noMedia: 'unit test', mergePr: PR, details: MERGE_DET, now: AT }), /eval run/);
   assert.throws(() => addAsk(t, { text: 'Merge platform PR #285 (prompt v14) after #276?', details: MERGE_DET, now: AT }), /eval run/);
   assert.equal(t.asks.length, 0);
 });
 
 test('AGE244: the same ask passes with an evalRun, or with "no eval ran: <why>" in details; non-merge and no-version asks need neither', () => {
   const t = { id: 'T1', asks: [] };
-  const a = addAsk(t, { text: 'Merge PR #1? It deploys prompt v13.', mergePr: PR, details: MERGE_DET, evalRun: EV, now: AT });
+  const a = addAsk(t, { text: 'Merge PR #1? It deploys prompt v13.', noMedia: 'unit test', mergePr: PR, details: MERGE_DET, evalRun: EV, now: AT });
   assert.deepEqual(a.evalRun, EV);
-  const b = addAsk(t, { text: 'Merge PR #2? It deploys prompt v14.', mergePr: PR, details: `${MERGE_DET} no eval ran: only unit tests exist for the LFO curve prompt`, now: AT });
+  const b = addAsk(t, { text: 'Merge PR #2? It deploys prompt v14.', noMedia: 'unit test', mergePr: PR, details: `${MERGE_DET} no eval ran: only unit tests exist for the LFO curve prompt`, now: AT });
   assert.equal(b.evalRun, undefined);
-  addAsk(t, { text: 'Merge PR #3? A docs fix.', mergePr: PR, details: MERGE_DET.replace('prompt v13', 'the site'), now: AT });
+  addAsk(t, { text: 'Merge PR #3? A docs fix.', noMedia: 'unit test', mergePr: PR, details: MERGE_DET.replace('prompt v13', 'the site'), now: AT });
   addAsk(t, { text: 'Which default for prompt v13 wording, A or B?', details: MERGE_DET, now: AT });
   assert.equal(t.asks.length, 4);
   assert.equal(evalRunProblem({ text: 'Merge it? prompt v2', details: 'no eval ran:', mergePr: PR }) !== '', true, 'an empty reason is not a reason');
@@ -637,9 +637,9 @@ test('AGE244: the same ask passes with an evalRun, or with "no eval ran: <why>" 
 
 test('AGE244: a bad evalRun is refused, and it survives cleanAsks, taskAsks, groupAsks and askErrors', () => {
   const t = { id: 'T1', asks: [] };
-  assert.throws(() => addAsk(t, { text: 'Merge PR #1? prompt v13.', mergePr: PR, details: MERGE_DET, evalRun: { label: '', url: EV.url }, now: AT }), /label/);
-  assert.throws(() => addAsk(t, { text: 'Merge PR #1? prompt v13.', mergePr: PR, details: MERGE_DET, evalRun: { label: 'x', url: 'file:///etc/passwd' }, now: AT }), /URL/);
-  addAsk(t, { text: 'Merge PR #1? prompt v13.', mergePr: PR, details: MERGE_DET, evalRun: EV, now: AT });
+  assert.throws(() => addAsk(t, { text: 'Merge PR #1? prompt v13.', noMedia: 'unit test', mergePr: PR, details: MERGE_DET, evalRun: { label: '', url: EV.url }, now: AT }), /label/);
+  assert.throws(() => addAsk(t, { text: 'Merge PR #1? prompt v13.', noMedia: 'unit test', mergePr: PR, details: MERGE_DET, evalRun: { label: 'x', url: 'file:///etc/passwd' }, now: AT }), /URL/);
+  addAsk(t, { text: 'Merge PR #1? prompt v13.', noMedia: 'unit test', mergePr: PR, details: MERGE_DET, evalRun: EV, now: AT });
   assert.deepEqual(cleanAsks(t).asks[0].evalRun, EV);
   const rows = taskAsks(t);
   assert.deepEqual(rows[0].evalRun, EV);
@@ -673,7 +673,7 @@ test('AGE244: ch tasks ask --eval-run files the link, and the guard refuses a pr
   const run = (...args) => spawnSync(process.execPath, [CH_SCRIPT, 'tasks', ...args], { env: { ...process.env, CH_HOME: home }, encoding: 'utf8' });
   const id = JSON.parse(fs.readFileSync(path.join(home, 'tasks.json'), 'utf8'));
   const first = (JSON.stringify(id).match(/"id":\s*"([A-Z]+\d+)"/) || [])[1];
-  const base = ['ask', first, 'Merge PR #1? It deploys prompt v13.', '--merge-pr', PR, '--details', MERGE_DET];
+  const base = ['ask', first, 'Merge PR #1? It deploys prompt v13.', '--no-media', 'unit test', '--merge-pr', PR, '--details', MERGE_DET];
   const refused = run(...base);
   assert.notEqual(refused.status, 0);
   assert.match(refused.stderr + refused.stdout, /eval run/);

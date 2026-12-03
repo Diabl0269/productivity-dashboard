@@ -482,6 +482,18 @@ export function autoQueueOrder(readiness) {
     .map(x => x.r);
 }
 
+/** AGE347: has this epic neither auto nor no-auto, while not a later bucket? */
+export function wantsAutoChoice(task) {
+  if (LATER_TITLE.test(String(task?.title || ''))) return false;
+  return !labelsOf(task).some(l => l === AUTO_LABEL || l === 'no-auto');
+}
+
+/** AGE347: a new epic's labels: `auto` added unless it is a later bucket or says no-auto. The dispatcher's readiness check still holds it. */
+export function autoByDefault(task) {
+  const labels = Array.isArray(task?.labels) ? task.labels : [];
+  return wantsAutoChoice(task) ? withAutoLabel(labels, true) : labels;
+}
+
 /** A labels array with the `auto` label added (on) or removed (off); other labels untouched. Returns a new array. */
 export function withAutoLabel(labels, on) {
   const list = Array.isArray(labels) ? labels : [];

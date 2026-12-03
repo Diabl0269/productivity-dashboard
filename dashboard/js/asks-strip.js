@@ -305,6 +305,12 @@ export function renderAskCard(state, card, redraw, surface = 'plan') {
   // FRO2246: ticket ids in the question and its details open the ticket.
   li.appendChild(el('div', 'rp-title rp-ask-q')).appendChild(textWithIds(card.text));
   if (card.details) li.appendChild(el('div', 'rp-ask-details rp-ask-details-inline')).appendChild(textWithIds(card.details.trim()));
+  // AGE346: a merge question with nothing to show says why.
+  if (card.noMedia) li.appendChild(el('div', 'rp-ask-details', `No media: ${card.noMedia}`));
+  else if ((card.kind === 'merge' || card.mergePr) && !((card.media?.video || card.media?.audio || card.media?.image) && card.media?.project)) {
+    // Older asks and legacy lines predate the rule.
+    li.appendChild(el('div', 'rp-ask-details rp-ask-unproven', 'No clip or picture with a project attached: do not merge from this text alone.'));
+  }
   const settles = settlesBlock(state, card);
   if (settles) li.appendChild(settles);
   const media = mediaBlock(card, state);
