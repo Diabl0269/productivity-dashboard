@@ -385,3 +385,31 @@ test('umbrella: runnable only while one of its open subtasks is, on their top ti
   assert.equal(u2.runnable, true);
   assert.equal(u2.model, 'opus');
 });
+
+test('AGE352: LATER_TITLE matches real bucket titles only', async () => {
+  const { LATER_TITLE } = await import('../../shared/epic-ready.js');
+  for (const t of ['Canvas: later', 'Canvas: later 2: mod dot colours and pick-on-canvas for every source', "Lane shapes later: Tal's findings and formula shapes",
+    'Marketplace: share or sell themes, knob styles and presets (later)', 'Custom module: build your own synth in one card (future)', 'Tracker: later', 'Mod lanes: later']) {
+    assert.equal(LATER_TITLE.test(t), true, t);
+  }
+  for (const t of ['Quality follow-ups 3: promoted from the later buckets (API-run batch)', 'Make it future proof', 'Later phases of the sync work: part 1']) {
+    assert.equal(LATER_TITLE.test(t), false, t);
+  }
+});
+
+test('AGE352: an epic blocker whose only runnable ticket needs computer use is a soft blocker', () => {
+  const doc = mk({
+    todo: [epic('E1', { blockedBy: ['B1'] }), task('T1', { parentId: 'E1' }), epic('B1'), task('C1', { parentId: 'B1', labels: ['computer-use'] })],
+  });
+  const r = ready(doc, 'E1');
+  assert.equal(r.ready, true);
+  assert.deepEqual(r.softBlockers, ['B1']);
+  // A plain runnable ticket next to it keeps the blocker hard.
+  const hard = mk({ todo: [epic('E1', { blockedBy: ['B1'] }), task('T1', { parentId: 'E1' }), epic('B1'), task('C1', { parentId: 'B1', labels: ['computer-use'] }), task('R1', { parentId: 'B1' })] });
+  assert.deepEqual(ready(hard, 'E1').reasons, ['waits on B1']);
+  // In progress: a computer-use ticket still waits on Tal (FRO2157); any other in-progress ticket keeps it hard.
+  const cu = mk({ todo: [epic('E1', { blockedBy: ['B1'] }), task('T1', { parentId: 'E1' }), epic('B1')], 'in-progress': [task('C1', { parentId: 'B1', labels: ['computer-use'] })] });
+  assert.deepEqual(ready(cu, 'E1').softBlockers, ['B1']);
+  const prog = mk({ todo: [epic('E1', { blockedBy: ['B1'] }), task('T1', { parentId: 'E1' }), epic('B1')], 'in-progress': [task('C1', { parentId: 'B1' })] });
+  assert.deepEqual(ready(prog, 'E1').reasons, ['waits on B1']);
+});
