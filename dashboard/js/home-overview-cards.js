@@ -91,14 +91,26 @@ export function makeCard({ id, title, follow, target, label }) {
   more.tabIndex = -1;
   more.hidden = true;
   more.dataset.hmKey = `ov-more-${id}`;
-  more.addEventListener('click', () => follow(card._target || target));
+  more.addEventListener('click', () => follow(card._more || card._target || target, more));
   card.append(head, lead, empty, list, more);
   list.addEventListener('click', (e) => {
     if (e.target.closest('button, a')) return;
     e.target.closest('.hm-run-row')?.querySelector('button[data-ticket]')?.click();
   });
   // A ticket id opens the ticket window; the focus comes back to it when that window closes.
-  card.addEventListener('click', (e) => { if (e.target.closest('button[data-ticket]')) refocusAfterTicket(); }, true);
+  card.addEventListener('click', (e) => {
+    if (!e.target.closest('button[data-ticket]')) return;
+    if (!e.shiftKey && e.target.closest('.hm-ov-row[data-jump]')) return; // goes to the question, no ticket window
+    refocusAfterTicket();
+  }, true);
+  // PRO147: a "Needs you" row opens its own question or review; Shift (or "Ticket ↗") opens the ticket.
+  list.addEventListener('click', (e) => {
+    const row = e.target.closest('.hm-ov-row[data-jump]');
+    if (!row || e.shiftKey || e.target.closest('.hm-ov-open, a, .hm-run-epic, .hm-run-action')) return;
+    e.stopPropagation();
+    e.preventDefault();
+    follow(row._jump, row.querySelector('button[data-ticket]'));
+  }, true);
   // A free note has no ticket: its row (and its "Note" chip) opens the card's own place, the Notes tab.
   list.addEventListener('click', (e) => {
     if (!e.target.closest('.hm-run-row[data-kind="free-note"]')) return;
@@ -117,7 +129,7 @@ export function rowSpecs(items, now, { age } = {}) {
     key: i.key, id: i.id, title: i.title, state: i.state || KIND_WORD[i.kind] || '',
     age: age ? age(i) : (i.since ? howLong(i.since, now) : i.at ? howLong(i.at, now) : ''),
     ageTitle: i.since ? `Since ${new Date(i.since).toLocaleString()}` : i.at ? `Waiting since ${new Date(i.at).toLocaleString()}` : '',
-    source: i.line || '', kind: i.kind,
+    source: i.line || '', kind: i.kind, jump: i.target?.focus ? i.target : null,
   }));
 }
 
@@ -129,6 +141,7 @@ export function fillRows(part, specs, ctx) {
     if (!li) continue;
     if (li.dataset.kind !== s.kind) li.dataset.kind = s.kind || '';
     li.classList.add('hm-ov-row');
+    if (s.jump) jumpRow(li, s, ctx);
     if (s.kind === 'free-note') {
       const id = li.querySelector('.hm-run-id');
       if (id && id.textContent !== 'Note') { id.textContent = 'Note'; id.title = 'Open the Notes tab'; id.setAttribute('aria-label', 'Free note: open the Notes tab'); }
@@ -137,6 +150,21 @@ export function fillRows(part, specs, ctx) {
     if (src && src.title !== s.source) src.title = s.source;
   }
   for (const b of part.list.querySelectorAll('button, a')) if (b.tabIndex !== -1) b.tabIndex = -1;
+}
+
+function jumpRow(li, s, ctx) {
+  li._jump = s.jump;
+  li.dataset.jump = s.jump.focus;
+  const id = li.querySelector('.hm-run-id');
+  id.title = `Answer ${s.id} (Shift+Enter opens the ticket)`;
+  id.setAttribute('aria-label', `Open ${s.id} to answer; Shift+Enter opens the ticket`);
+  if (li.querySelector('.hm-ov-open')) return;
+  const open = el('button', 'hm-ov-open', 'Ticket ↗');
+  open.type = 'button';
+  open.dataset.hmKey = `open-${s.key}`;
+  open.setAttribute('aria-label', `Open ticket ${s.id}`);
+  open.addEventListener('click', () => { refocusAfterTicket(); ctx.openTicket(s.id); });
+  li.appendChild(open);
 }
 
 /** "and 4 more" under a card (hidden at 0). */

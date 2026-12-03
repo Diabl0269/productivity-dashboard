@@ -61,7 +61,13 @@ const ms = v => { const n = Date.parse(v || ''); return Number.isFinite(n) ? n :
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const byAtAsc = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-function cut(items, rows) { return { items: items.slice(0, rows), more: Math.max(0, items.length - rows) }; }
+// PRO147: "and N more" goes to the first item it hides, never to the head of a page.
+const itemTarget = (view, kind, id) => ({ view, focus: `${kind}:${id}` });
+function cut(items, rows, view = 'tickets') {
+  const hidden = items[rows];
+  return { items: items.slice(0, rows), more: Math.max(0, items.length - rows),
+    moreTarget: hidden ? (hidden.target?.focus ? hidden.target : itemTarget(view, 'ticket', hidden.id)) : null };
+}
 // "Co-task: " says the ticket waits on you, which the Needs you card already says.
 const bare = t => String(t || '').replace(/^co-task:\s*/i, '');
 
@@ -76,15 +82,15 @@ function needsYou(doc, keep, rows) {
     const todo = r.checks.total - r.checks.done;
     const line = todo > 0 ? `${todo} of ${plural(r.checks.total, 'check')} to do`
       : r.notes > 0 ? `${plural(r.notes, 'note')} to file` : 'Shipped: ready for your look';
-    items.push({ key: `review-${r.id}`, kind: 'review', id: r.id, title: bare(r.title), line, at: r.enteredAt || '', target: { view: 'lanes', ticket: r.id } });
+    items.push({ key: `review-${r.id}`, kind: 'review', id: r.id, title: bare(r.title), line, at: r.enteredAt || '', target: itemTarget('lanes', 'ticket', r.id) });
   }
   for (const c of groupAsks(openAsks(doc))) {
     if (!(c.ids || [c.id]).some(keep)) continue;
-    items.push({ key: `ask-${c.id}-${c.key}`, kind: 'question', id: c.id, title: bare(c.title), line: c.text || '', at: c.at || '', target: { view: 'lanes', ticket: c.id } });
+    items.push({ key: `ask-${c.id}-${c.key}`, kind: 'question', id: c.id, title: bare(c.title), line: c.text || '', at: c.at || '', target: itemTarget('lanes', 'ask', c.members.map(m => `${m.id}#${m.key}`).join('+')) });
   }
   for (const i of openInterpretations(doc)) {
     if (!keep(i.id)) continue;
-    items.push({ key: `reading-${i.id}-${i.key}`, kind: 'reading', id: i.id, title: bare(i.title), line: `Is this reading right? ${i.text}`, at: i.at || '', target: { view: 'lanes', ticket: i.id } });
+    items.push({ key: `reading-${i.id}-${i.key}`, kind: 'reading', id: i.id, title: bare(i.title), line: `Is this reading right? ${i.text}`, at: i.at || '', target: itemTarget('lanes', 'interp', `${i.id}#${i.key}`) });
   }
   const n = sharedNeedsYou(doc, keep, { plan });
   // A ticket counted only for checks to tick has no card above; give it one so every counted ticket is listed.
@@ -92,15 +98,15 @@ function needsYou(doc, keep, rows) {
   for (const c of n.checkRows) {
     if (listed.has(c.id)) continue;
     listed.add(c.id);
-    items.push({ key: `review-${c.id}`, kind: 'review', id: c.id, title: bare(c.title), line: `${c.checks.total - c.checks.done} of ${plural(c.checks.total, 'check')} to do`, at: c.enteredAt || '', target: { view: 'lanes', ticket: c.id } });
+    items.push({ key: `review-${c.id}`, kind: 'review', id: c.id, title: bare(c.title), line: `${c.checks.total - c.checks.done} of ${plural(c.checks.total, 'check')} to do`, at: c.enteredAt || '', target: itemTarget('lanes', 'ticket', c.id) });
   }
   items.sort(byAtAsc);
   const picks = (plan.picks || []).filter(p => p.stage === 'pick' && keep(p.id)).map(p => ({
-    key: `pick-${p.id}`, kind: 'pick', id: p.id, title: bare(p.title), line: 'Pick an option on its design board', at: '', target: { view: 'lanes', ticket: p.id },
+    key: `pick-${p.id}`, kind: 'pick', id: p.id, title: bare(p.title), line: 'Pick an option on its design board', at: '', target: itemTarget('lanes', 'ticket', p.id),
   }));
   const all = [...items, ...picks];
   // The number is the shared rule (shared/home-needs-you.js), the same in every view; the cards stay one per item.
-  return { count: n.count, decisions: n.decisions, reviews: n.reviews, ...cut(all, rows), target: { view: 'lanes', focus: 'for-you' } };
+  return { count: n.count, decisions: n.decisions, reviews: n.reviews, ...cut(all, rows, 'lanes'), target: { view: 'lanes', focus: 'for-you' } };
 }
 
 // ===== Running now: the running answer (shared/running.js computeRunning), as the strip's panel shows it. =====
@@ -188,8 +194,9 @@ function agenda(doc, ix, readinessById, running, keep, ns, now, rows) {
   const r = readyRows.slice(0, Math.max(0, room - Math.min(1, pinned.length)));
   const pins = pinned.slice(0, Math.max(0, room - r.length));
   const items = [...r, ...pins];
+  const hidden = readyRows[r.length] || pinned[pins.length];
   const more = readyRows.length - r.length + pinned.length - pins.length;
-  return { next, ready: ready.length, readyRows: readyRows.length, pinned: pinned.length, items, more, target: { view: 'lanes', focus: 'ready' } };
+  return { next, ready: ready.length, readyRows: readyRows.length, pinned: pinned.length, items, more, moreTarget: hidden ? itemTarget('lanes', 'ticket', hidden.id) : null, target: { view: 'lanes', focus: 'ready' } };
 }
 
 // ===== Finished lately: tickets in review / done / archive whose last move into review or done (the history,
@@ -229,14 +236,14 @@ function finished(doc, ix, keep, now, rows) {
   }
   all.sort((a, b) => b.atMs - a.atMs || (a.id < b.id ? -1 : 1));
   const epics = all.filter(i => i.kind === 'epic');
-  const { items, more } = cut(epics.length ? epics : all, rows);
+  const { items, more, moreTarget } = cut(epics.length ? epics : all, rows);
   const days = [];
   for (const it of items) {
     let d = days[days.length - 1];
     if (!d || d.day !== it.day) days.push(d = { day: it.day, label: dayLabel(it.atMs, now), items: [] });
     d.items.push(it);
   }
-  return { count: all.length, epics: epics.length, tickets: all.length - epics.length, rowsAre: epics.length ? 'epics' : 'tickets', days, items, more, target: { view: 'tickets', focus: 'finished' } };
+  return { count: all.length, epics: epics.length, tickets: all.length - epics.length, rowsAre: epics.length ? 'epics' : 'tickets', days, items, more, moreTarget, target: { view: 'tickets', focus: 'finished' } };
 }
 
 // ===== Where the work is: epicIdsForBox() per area (shared/home-areas.js), open epics = openEpicReadiness() rows,
