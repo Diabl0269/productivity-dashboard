@@ -5,7 +5,7 @@
 //   H-OPEN  one check unticked                          -> shows
 //   H-NOTE  all ticked + an unsent note                 -> hidden
 //   H-ASK   all ticked + an open ask                    -> card hidden, its ask card stays
-//   H-LINE  all ticked + a needs-tal Unverified line    -> hidden
+//   H-LINE  all ticked + a needs-tal Unverified line    -> shows, with the line (PRO159)
 //   H-PLAIN all ticked, nothing else                    -> hidden
 //   H-ZERO  no checks                                   -> shows (compact row: moving it to Done is the action)
 // Home: project `bakery` with a home.config.json that has three problems (several lines in the notice card).

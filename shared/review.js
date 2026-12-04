@@ -26,13 +26,28 @@ export function allChecksTicked(task) {
 }
 
 /**
- * AGE306: a review ticket is finished when it has at least one check and every check is ticked, whatever else sits
- * on the card. An unsent note stays reachable in the Notes bar and an open ask is its own card in the list
- * (`asks`), so hiding the ticket's card loses neither. The one 'finished' predicate for the For you list (Plan
- * page and Home > Lanes); the Checks tab's own rule is shared/open-checks.js.
+ * AGE306: a review ticket is finished when it has at least one check, every check is ticked and no `needs-tal:`
+ * Unverified line is left, whatever else sits on the card. PRO159: a finished row is not counted under Needs you and
+ * the For you list can hide it. An unsent note stays reachable in the Notes bar and an open ask is its own card in
+ * the list (`asks`), so hiding the ticket's card loses neither. The Checks tab's own rule is shared/open-checks.js.
  */
 export function isFinishedReview(task) {
-  return (task?.checks || []).length > 0 && allChecksTicked(task);
+  return (task?.checks || []).length > 0 && allChecksTicked(task) && !hasNeedsTalLine(task);
+}
+
+/** An Unverified line only Tal can judge is still on the ticket. */
+export function hasNeedsTalLine(task) {
+  return (task?.result?.unverified || []).some(isNeedsTalLine);
+}
+
+/**
+ * PRO159: what a finished ticket in review waits for, in words. '' while it has an open ask (that is Tal's turn).
+ * The caller says whether the ticket is a finished review one, and skips tickets with an open interpretation.
+ */
+export function finishedWaitText(task) {
+  if ((task?.asks || []).some(a => a && a.state === 'open')) return '';
+  const openSubtask = (task?.subtasks || []).some(st => st && !st.checked);
+  return openSubtask && !hasUnsentNotes(task) ? 'Waiting on open subtasks' : 'Waiting for the notes run';
 }
 
 /**

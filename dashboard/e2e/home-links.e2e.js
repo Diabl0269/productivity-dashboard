@@ -1,4 +1,5 @@
-// PRO147: a Home link goes to the thing it names, and Esc comes back to it.
+// PRO147: a Home link goes to the thing it names, and Esc comes back to it. PRO158: "and N more" opens the card in
+// place, and every jump lands with the target's top just below the Lanes section nav.
 //   D=$(mktemp -d); node dashboard/e2e/home-links-fixture.js $D
 //   CH_HOME=$D PORT=3146 node serve.js &
 //   playwright-cli open http://127.0.0.1:3146/dashboard/home
@@ -33,17 +34,84 @@ async (page) => {
     ok((await focused()).key === key, `focus is back on ${key}: ${(await focused()).key}`);
   };
 
-  await overview();
-  const shownRows = (await page.locator('[data-card="needs"] .hm-run-row').allTextContents()).join('|');
+  // The landed card's title is inside the window and below the section nav.
+  const titleSeen = async (what) => {
+    const t = await page.evaluate(() => {
+      const a = document.activeElement;
+      const title = a.querySelector(':scope > .rp-title');
+      const r = title.getBoundingClientRect();
+      const zone = a.closest('.hm-centre');
+      return { top: r.top, bottom: r.bottom, cardTop: a.getBoundingClientRect().top,
+        atEnd: zone.scrollTop + zone.clientHeight >= zone.scrollHeight - 2, nav: document.querySelector('.hm-view:not(.hm-leave) .hl-nav').getBoundingClientRect().bottom,
+        height: innerHeight, cardHeight: a.offsetHeight, titleMarked: title.classList.contains('hm-landed'), cardMarked: a.classList.contains('hm-landed') };
+    });
+    ok(t.top >= t.nav && t.bottom <= t.height, `${what}: the title is on screen below the nav: ${JSON.stringify(t)}`);
+    ok(t.atEnd || (t.cardTop >= t.nav && t.cardTop - t.nav <= 24), `${what}: the card starts just below the nav: ${JSON.stringify(t)}`);
+    return t;
+  };
 
-  // "and N more" lands on the first hidden item.
+  // "and N more" opens each card in place: Enter, arrows into the new rows, Esc closes.
+  await overview();
+  for (const card of ['needs', 'running', 'agenda', 'finished', 'notes']) {
+    const rows = page.locator(`[data-card="${card}"] .hm-run-row:not(.hm-run-leaving)`);
+    const btn = page.locator(`[data-hm-key="ov-more-${card}"]`);
+    const before = await rows.count();
+    const label = (await btn.textContent()).trim();
+    const hiddenCount = Number(/^and (\d+) more/.exec(label)?.[1]);
+    ok(hiddenCount > 0, `${card} has an "and N more": ${label}`);
+    ok(await btn.getAttribute('aria-expanded') === 'false', `${card}: closed`);
+    await btn.focus();
+    await page.keyboard.press('Enter');
+    await settle();
+    ok(await view() === 'overview', `${card}: more stays on Overview (${await view()})`);
+    ok(await rows.count() === before + hiddenCount, `${card}: ${before} + ${hiddenCount} rows, got ${await rows.count()}`);
+    ok((await btn.textContent()).trim() === 'Show fewer' && await btn.getAttribute('aria-expanded') === 'true', `${card}: Show fewer, expanded`);
+    ok((await focused()).key === `ov-more-${card}`, `${card}: the focus stays on the button`);
+    await page.keyboard.press('ArrowUp');
+    const up = await page.evaluate(() => [...document.activeElement.closest('.hm-ov-card').querySelectorAll('.hm-run-row')].indexOf(document.activeElement.closest('.hm-run-row')));
+    ok(up === before + hiddenCount - 1, `${card}: ArrowUp reaches the last new row (${up})`);
+    await page.keyboard.press('ArrowDown');
+    ok((await focused()).key === `ov-more-${card}`, `${card}: ArrowDown goes back to the button`);
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Escape');
+    await settle();
+    ok((await focused()).key === `ov-more-${card}`, `${card}: Esc returns the focus to the button: ${(await focused()).key}`);
+    ok(await rows.count() === before && (await btn.textContent()).trim() === label, `${card}: closed again`);
+  }
+  ok(await page.locator('[data-card="finished"] .hm-ov-dayhead').count() === 1, 'one heading per day');
+
+  // An open card survives the refresh, its new rows work like the first, and Esc from Lanes finds it open.
   await more.click();
+  await page.waitForTimeout(6500);
+  ok(await more.getAttribute('aria-expanded') === 'true', 'still open after the refresh');
+  const all = page.locator('[data-card="needs"] .hm-run-row .hm-run-id');
+  const keys = await all.evaluateAll(ns => ns.map(n => n.dataset.hmKey));
+  ok(keys.length > 4, `every Needs you row is listed: ${keys.length}`);
+  let tall = 0;
+  for (const key of keys) {
+    await page.locator(`[data-hm-key="${key}"]`).focus();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(900);
+    ok(await view() === 'lanes', `${key} opens Lanes`);
+    const t = await titleSeen(key);
+    if (t.cardHeight > 720) { tall++; ok(t.titleMarked && !t.cardMarked, `${key}: only the title of a tall card is marked: ${JSON.stringify(t)}`); }
+    await back(key);
+  }
+  ok(tall >= 1, 'one landed card is taller than the window');
+
+  // A question hidden by a For you tag chip: the filter is cleared and its card is landed on.
+  await page.evaluate(() => localStorage.setItem('forYou.tag', 'design'));
+  await overview();
+  const other = page.locator('[data-card="needs"] .hm-run-row[data-kind="question"]', { hasText: 'Question 2' });
+  const otherKey = await other.locator('.hm-run-id').getAttribute('data-hm-key');
+  await other.locator('.hm-run-id').focus();
+  await page.keyboard.press('Enter');
   await settle();
-  let f = await focused();
-  ok(await view() === 'lanes' && (f.ask || f.review) && f.seen, `more lands on an item: ${JSON.stringify(f)}`);
-  const hidden = /Question \d/.exec(f.text)?.[0];
-  ok(hidden && !shownRows.includes(hidden), `the item is a hidden one: ${hidden}`);
-  await back('ov-more-needs');
+  ok((await focused()).ask && /Question 2/.test((await focused()).text), `the filtered question is landed on: ${JSON.stringify(await focused())}`);
+  ok(!await dialogOpen(), 'no ticket window');
+  ok(await page.evaluate(() => !localStorage.getItem('forYou.tag')), 'the tag filter is cleared');
+  await titleSeen('filtered question');
+  await back(otherKey);
 
   // A remembered scroll never wins over a link: leave Lanes scrolled to its end, then follow a row.
   await page.locator('[data-hm-key="view-lanes"]').click();
@@ -84,27 +152,6 @@ async (page) => {
   f = await focused();
   ok(f.review === 'BAK90' && /It prints/.test(f.text), `the review card is open on its checks: ${JSON.stringify(f)}`);
 
-  // On the agenda "more": the first hidden Ready epic, in Lanes.
-  await overview();
-  const onAgenda = (await page.locator('[data-card="agenda"] .hm-run-id').allTextContents()).map(s => s.trim());
-  await page.locator('[data-hm-key="ov-more-agenda"]').click();
-  await settle();
-  const landed = await page.evaluate(() => {
-    const a = document.activeElement;
-    const r = a.getBoundingClientRect();
-    return { ids: [...a.querySelectorAll('[data-ticket]'), a].map(n => n.dataset.ticket).filter(Boolean), seen: r.bottom > 0 && r.top < innerHeight };
-  });
-  ok(await view() === 'lanes' && landed.seen && /^BAK7\d$/.test(landed.ids[0]) && !onAgenda.includes(landed.ids[0]), `agenda more lands on a hidden epic: ${JSON.stringify(landed)} shown ${onAgenda}`);
-  await back('ov-more-agenda');
-
-  // Finished lately "more": the Tickets table with the cursor on the first hidden one.
-  await overview();
-  await page.locator('[data-hm-key="ov-more-finished"]').click();
-  await settle();
-  ok(await view() === 'tickets', 'finished more opens Tickets');
-  const foot = await page.locator('.ht-foot-id').textContent();
-  ok(/^BAK9\d$/.test(foot), `the cursor is on a closed ticket: ${foot}`);
-  await back('ov-more-finished');
   ok(!errors.length, `page errors: ${errors.join('; ')}`);
   return 'home-links e2e: OK';
 }

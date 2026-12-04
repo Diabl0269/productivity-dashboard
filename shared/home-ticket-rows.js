@@ -19,7 +19,7 @@
  * One state per ticket, first match wins:
  *   running    live work now (state words: working, waiting on CI, waiting on you)
  *   needs you  an open ask or interpretation, or a check to tick by the Plan page's rule (checksOnOpenWork: not in review or done)
- *   in review  its column is "Ready for review"
+ *   in review  its column is "Ready for review"; `stateWhy` says what it waits for once every check is ticked (PRO159)
  *   ready      Ready by the Plan page's rule: its epic is Ready and this ticket is free to run
  *   waiting    in To do / In progress but not free to run (blocked, held, its epic not ready); `stateWhy` says why
  *   later      inbox, backlog, or an epic that is a "later" bucket
@@ -31,7 +31,7 @@ import { openAsks } from './asks.js';
 import { openInterpretations } from './interpretations.js';
 import { unsentNotes } from './review-notes.js';
 import { boxForEpic, boxPath } from './home-areas.js';
-import { checksOnOpenWork } from './review.js';
+import { checksOnOpenWork, isFinishedReview, finishedWaitText } from './review.js';
 import { needsTalLinesByEpic } from './needs-tal-lines.js';
 import { needsYou as sharedNeedsYou } from './home-needs-you.js';
 
@@ -148,7 +148,7 @@ export function ticketRows(doc, config, readinessById, running) {
       stateWhy = `${joinWords(bits)} waiting for you`;
     } else if (section === 'review') {
       state = 'in review';
-      stateWhy = 'Shipped; waiting for your look';
+      stateWhy = (isFinishedReview(t) && finishedWaitText(t)) || 'Shipped; waiting for your look';
     } else if (CLOSED.has(section)) {
       state = 'done';
       stateWhy = section === 'archive' ? 'Archived' : 'Done';

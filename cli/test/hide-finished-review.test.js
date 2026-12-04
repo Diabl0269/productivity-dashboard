@@ -19,7 +19,7 @@ test('0 checks is not finished (moving it to Done is the action)', () => {
   assert.equal(byId(reviewQueue(doc([tk('A')])), 'A').finished, false);
 });
 
-test('AGE306: finished means every check ticked, whatever else sits on the card', () => {
+test('AGE306/PRO159: finished means every check ticked and no needs-tal line, notes and asks aside', () => {
   const notes = [{ n: 1, text: 'file later', state: 'new', at: '2026-11-05T10:00:00Z' }];
   const rows = reviewQueue(doc([
     tk('N', { checks: [chk(true)], reviewNotes: notes }),
@@ -28,7 +28,8 @@ test('AGE306: finished means every check ticked, whatever else sits on the card'
     tk('M', { checks: [chk(true), chk(true)], result: { shipped: ['x'], unverified: ['tried: hardware: no MIDI'], left: ['y'] } }),
     tk('P', { checks: [chk(true), chk(false)], result: { unverified: ['needs-tal: taste: sounds right'] } }),
   ]));
-  for (const id of ['N', 'Q', 'L', 'M']) assert.equal(byId(rows, id).finished, true, id);
+  for (const id of ['N', 'Q', 'M']) assert.equal(byId(rows, id).finished, true, id);
+  assert.equal(byId(rows, 'L').finished, false, 'a line only Tal can judge keeps it');
   assert.equal(byId(rows, 'P').finished, false, 'an open check keeps it');
   assert.equal(isFinishedReview(tk('X', { checks: [chk(true)] })), true);
   assert.equal(isFinishedReview(tk('Z')), false, '0 checks is not finished');

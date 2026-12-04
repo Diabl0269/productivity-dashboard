@@ -3,7 +3,8 @@
  * line) for Tal, with the same row shape as the Plan page's review queue. Pure (no fs, no DOM).
  */
 
-import { flat, checkProgress, followUpsOf, reviewQueue, hiddenAsFinished } from './review.js';
+import { flat, checkProgress, followUpsOf, reviewQueue, hiddenAsFinished, hasNeedsTalLine, finishedWaitText } from './review.js';
+import { openInterpretations } from './interpretations.js';
 import { unsentNotes } from './review-notes.js';
 import { needsTalLinesByEpic } from './needs-tal-lines.js';
 
@@ -23,10 +24,11 @@ const earliest = list => list.map(c => c.addedAt || '').filter(Boolean).sort()[0
 
 /**
  * Tickets with an open check, oldest first. `finished: true` rows (every check ticked, no needs-tal
- * line) are dropped while `hideAllTicked`; with it off they show, plus tickets done within `finishedDays`.
+ * line, its own on a review ticket included) are dropped while `hideAllTicked`; with it off they show, plus tickets done within `finishedDays`.
  */
 export function openCheckTickets(doc, { hideAllTicked = true, now = new Date().toISOString(), finishedDays = 7 } = {}) {
   const lines = needsTalLinesByEpic(doc);
+  const readings = new Set(openInterpretations(doc).map(i => i.id));
   const nowMs = Date.parse(now);
   const rows = [];
   for (const { task, section } of flat(doc)) {
@@ -39,7 +41,7 @@ export function openCheckTickets(doc, { hideAllTicked = true, now = new Date().t
       if (!Number.isFinite(at) || !Number.isFinite(nowMs) || nowMs - at > finishedDays * DAY_MS) continue;
     }
     const unticked = checks.filter(c => !isTicked(c));
-    const finished = unticked.length === 0 && taskLines.length === 0;
+    const finished = unticked.length === 0 && taskLines.length === 0 && !(section === 'review' && hasNeedsTalLine(task));
     if (finished && hideAllTicked) continue;
     const progress = checkProgress(task);
     const handed = checks.filter(c => !c.checked && c.handedTo).length;
@@ -56,6 +58,8 @@ export function openCheckTickets(doc, { hideAllTicked = true, now = new Date().t
       result: task.result || null,
       followUps: followUpsOf(doc, task.id),
       finished,
+      // PRO159: the chip on a finished row; '' when it waits on Tal after all (open ask or interpretation).
+      ...(finished ? { waits: section !== 'review' ? 'All ticked, waits for the notes run' : readings.has(task.id) ? '' : finishedWaitText(task) } : {}),
     });
   }
   return rows.sort((a, b) => (a.enteredAt < b.enteredAt ? -1 : a.enteredAt > b.enteredAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

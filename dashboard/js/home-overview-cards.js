@@ -64,9 +64,10 @@ export function refocusAfterTicket() {
 
 /**
  * A card: heading button (the card's one Tab stop; opens its view) with a ticking count, an optional plain
- * line, the rows, an empty text and "and N more". `follow(target)` is what a click on any link does.
+ * line, the rows, an empty text and "and N more". `follow(target)` is what a click on any link does;
+ * `onMore(part)` is what the "and N more" / "Show fewer" button does.
  */
-export function makeCard({ id, title, follow, target, label }) {
+export function makeCard({ id, title, follow, target, label, onMore }) {
   const card = el('section', 'hm-ov-card');
   card.dataset.card = id;
   const head = el('div', 'hm-ov-head');
@@ -91,7 +92,7 @@ export function makeCard({ id, title, follow, target, label }) {
   more.tabIndex = -1;
   more.hidden = true;
   more.dataset.hmKey = `ov-more-${id}`;
-  more.addEventListener('click', () => follow(card._more || card._target || target, more));
+  more.setAttribute('aria-expanded', 'false');
   card.append(head, lead, empty, list, more);
   list.addEventListener('click', (e) => {
     if (e.target.closest('button, a')) return;
@@ -118,7 +119,10 @@ export function makeCard({ id, title, follow, target, label }) {
     e.preventDefault();
     follow(card._target || target);
   }, true);
-  return { card, btn, count, sub, lead, empty, list, more, rows: new Map() };
+  const part = { id, card, btn, count, sub, lead, empty, list, more, rows: new Map() };
+  more.addEventListener('click', () => onMore?.(part));
+  card._part = part;
+  return part;
 }
 
 const KIND_WORD = { review: 'Review', question: 'Question', reading: 'Reading', pick: 'Pick', next: 'Next', ready: 'Ready', pinned: 'Pinned' };
@@ -167,9 +171,34 @@ function jumpRow(li, s, ctx) {
   li.appendChild(open);
 }
 
-/** "and 4 more" under a card (hidden at 0). */
+// PRO158: the cards opened with "and N more". Kept outside the view, so Esc back from a row that was hidden
+// finds it still there.
+const opened = new Set();
+export const isOpen = part => opened.has(part.id);
+
+/** Open or close a card in place: rows glide in and out (syncRows), and the card grows with the fold's timing. */
+export function toggleMore(part, repaint) {
+  const open = !opened.has(part.id);
+  if (open) opened.add(part.id); else opened.delete(part.id);
+  part.more.focus({ preventScroll: true }); // before the rows leave, so the focus does not wander to a neighbour
+  const from = part.card.offsetHeight;
+  repaint();
+  const to = part.card.offsetHeight;
+  if (open && to > from && !reduced()) {
+    part.card.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${to}px`, overflow: 'hidden' }], { duration: 250, easing: 'ease' });
+  }
+  if (!open) setTimeout(() => { if (document.activeElement === part.more) part.more.scrollIntoView({ block: 'nearest' }); }, 200);
+}
+
+/** A card's rows: the first ones, and the hidden ones too while it is open. */
+export const withHidden = (part, section) => (isOpen(part) && section.more ? [...section.items, ...section.hidden] : section.items);
+
+/** "and 4 more" under a card, "Show fewer" while it is open (hidden when nothing is hidden). */
 export function setMore(part, n, words = 'more') {
-  setText(part.more, `and ${n} ${words}`);
+  if (!n) opened.delete(part.id);
+  const open = opened.has(part.id);
+  if (n) setText(part.more, open ? 'Show fewer' : `and ${n} ${words}`);
+  part.more.setAttribute('aria-expanded', open ? 'true' : 'false');
   reveal(part.more, n > 0);
 }
 
