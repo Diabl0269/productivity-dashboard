@@ -304,6 +304,7 @@ const CHECK_ID_PREFIX_RE = /^\s*[A-Z]{2,5}\d+:\s*/;
 const THEME_NAMES_RE = /\b(?:obsidian|daylight|neon|warm)\b/gi;
 const THEME_EACH_RE = /\b(?:each|every|all|both|per)\s+(?:of\s+the\s+)?(?:four\s+|two\s+)?themes?\b|\bin all (?:four )?themes\b|\bacross (?:all )?(?:the )?themes\b/i;
 const THEME_WORD_RE = /\bthemes?\b/i;
+const THEME_NAME_ONE_RE = /\b(?:obsidian|daylight|neon|warm)\b/i; // non-global: safe for .test()
 const THEME_SCOPE_RE = /\b(?:in|on|under|with)\s+(?:the\s+)?[\w-]+\s+theme\b/gi;
 const GAP_RE = /\b(?:gaps?|spacing|spaced|margins?|padding|align(?:s|ed|ment)?|touching|touches)\b/i;
 const RUN_TESTS_RE = /\brun\b(?:\s+[\w'-]+){0,4}?\s+tests?\b/i;
@@ -338,9 +339,14 @@ export function checkWorthReviewerProblems(items, { existing = [], fixtures = fa
     }
     const themeList = THEME_WORD_RE.test(text) && ((text.match(THEME_NAMES_RE) || []).map(x => x.toLowerCase()).filter((x, k, a) => a.indexOf(x) === k).length >= 2);
     let themeProblem = THEME_EACH_RE.test(text) || themeList;
+    // A pair "differs only by theme" when one of them names a theme and their texts, theme words and ID prefix removed, match
+    // (an epic's rolled-up "<id>: <same text>" copy is not a pair).
+    const strip = (t) => String(t).replace(CHECK_ID_PREFIX_RE, '').trim();
+    const namesTheme = (t) => THEME_WORD_RE.test(t) || THEME_NAME_ONE_RE.test(t);
+    const differsByTheme = (other) => strip(other) !== strip(raw) && (namesTheme(raw) || namesTheme(other));
     if (!themeProblem && norms[i]) {
-      const twin = (j) => j !== i && norms[j] === norms[i] && String(list[j].text) !== raw;
-      themeProblem = list.some((_, j) => twin(j)) || existingNorms.some(e => e.norm === norms[i] && e.raw !== raw);
+      themeProblem = list.some((c2, j) => j !== i && norms[j] === norms[i] && differsByTheme(c2.text ?? ''))
+        || existingNorms.some(e => e.norm === norms[i] && differsByTheme(e.raw));
     }
     if (themeProblem) out.push(`${head}: the session proves every theme itself (put theme stills in --tests); the reviewer gets at most one check, in one theme`);
     if (GAP_RE.test(text) && !c.image) out.push(`${head}: a gap or alignment check needs the elements outlined: attach --check-image ${i + 1}=<a still with the elements to compare outlined>`);

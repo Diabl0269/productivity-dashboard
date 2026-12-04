@@ -146,3 +146,12 @@ test('worth the reviewer (pure): fixtures skips rule 1 only', () => {
   assert.equal(checkWorthReviewerProblems([{ text: 'Is it readable in all four themes?' }], { fixtures: true }).length, 1);
   assert.match(checkWorthReviewerProblems([{ text: 'Is the padding even?' }], { fixtures: true })[0], /^check 1 \("Is the padding even\?"\): /);
 });
+
+test('an epic copy of the same check (id prefix) is not a per-theme pair, a theme twin is', () => {
+  const q = 'In the Mixer panel, is the peak field readable?';
+  assert.deepEqual(checkWorthReviewerProblems([{ text: q }], { existing: [{ text: `AGE9: ${q}` }] }), []);
+  assert.deepEqual(checkWorthReviewerProblems([{ text: q }, { text: q.replace('?', ' ') + '?' }]), []);
+  const twin = checkWorthReviewerProblems([{ text: 'In the Mixer panel, is the peak field readable in the Neon theme?' }],
+    { existing: [{ text: 'AGE9: In the Mixer panel, is the peak field readable in the Warm theme?' }] });
+  assert.match(twin.join('\n'), /at most one check, in one theme/);
+});
