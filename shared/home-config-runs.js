@@ -217,7 +217,7 @@ export function normAutomations(raw, errors) {
   }).filter(Boolean);
 }
 
-/** services[]: { id, name, what, usedBy[], console, status: [sources], cost }. */
+/** services[]: { id, name, what, usedBy[], console, status: [sources], cost, account, plan }. */
 export function normServices(raw, errors, boxIds = null) {
   const seen = new Set();
   return objList(raw, 'services', '', errors).map((e, i) => {
@@ -239,7 +239,9 @@ export function normServices(raw, errors, boxIds = null) {
     if (typeof e.cost === 'string') cost = e.cost;
     else if (isPlainObject(e.cost) && typeof e.cost.note === 'string') cost = e.cost.note;
     else if (e.cost !== undefined && e.cost !== null) errors.push(`${here}: "cost" should be text or { "note": "..." }, got ${shown(e.cost)}; ignored.`);
-    return { ...out, usedBy, console: link, status: normStatusList(e.status, here, errors, SERVICE_STATUS_TYPES), cost };
+    const account = strOrNull(e, 'account', here, errors);
+    const plan = strOrNull(e, 'plan', here, errors);
+    return { ...out, usedBy, console: link, status: normStatusList(e.status, here, errors, SERVICE_STATUS_TYPES), cost, account, plan };
   }).filter(Boolean);
 }
 
