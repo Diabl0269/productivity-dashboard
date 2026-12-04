@@ -9,14 +9,44 @@ let back = null; // { view, key }
 
 export function rememberReturn(view, key) { back = { view, key }; }
 
-/** Scroll to the item, focus it and light it up for a moment. */
+/**
+ * Focus the item, scroll its title into view and light it up for a moment. A short item is centred; one that does
+ * not fit under the sticky section nav (PRO158) starts right below it, and only its title lights up.
+ */
 export function landOn(node) {
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if (!node.hasAttribute('tabindex')) node.tabIndex = -1;
   node.focus({ preventScroll: true });
-  node.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
-  node.classList.add('hm-landed');
-  setTimeout(() => node.classList.remove('hm-landed'), 1600);
+  const head = node.querySelector(':scope > .rp-title') || node.querySelector(':scope > .rp-row') || node;
+  const scroller = node.closest('.hm-centre');
+  const navHeight = () => scroller?.querySelector('.hm-view:not(.hm-leave) .hl-nav')?.offsetHeight || 0;
+  const tall = () => !!scroller && (scroller.clientHeight - node.offsetHeight) / 2 < navHeight() + 8;
+  const place = (behavior) => {
+    if (!scroller) { node.scrollIntoView({ block: 'center', behavior }); return; }
+    const box = scroller.getBoundingClientRect();
+    const r = node.getBoundingClientRect();
+    const gap = tall() ? navHeight() + 8 : (box.height - r.height) / 2;
+    scroller.scrollTo({ top: scroller.scrollTop + r.top - box.top - gap, behavior });
+  };
+  place(still ? 'auto' : 'smooth');
+  const mark = tall() ? head : node;
+  mark.classList.add('hm-landed');
+  setTimeout(() => mark.classList.remove('hm-landed'), 1600);
+  if (!scroller) return;
+  // Lines that arrive after the draw (build notes, media) can push the title away: put it back, unless the
+  // reader has already moved.
+  const moved = new AbortController();
+  for (const type of ['wheel', 'pointerdown', 'keydown']) window.addEventListener(type, () => moved.abort(), { signal: moved.signal, capture: true, passive: true });
+  for (const [ms, last] of [[600, false], [1200, true]]) {
+    setTimeout(() => {
+      if (!moved.signal.aborted && node.isConnected) {
+        const box = scroller.getBoundingClientRect();
+        const r = head.getBoundingClientRect();
+        if (r.top < box.top + navHeight() || r.bottom > box.bottom) place('auto');
+      }
+      if (last) moved.abort();
+    }, ms);
+  }
 }
 
 subscribe((e) => { if (e.type === 'view' && back && getHomeView() !== back.view) back = null; });

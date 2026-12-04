@@ -182,8 +182,10 @@ keeps the project and automation (`/dashboard/home/how-it-runs/edit/<id>?hprojec
 comes back as you left it (view, project, place, ticket filters, folds and scroll) across tabs, reloads
 and reopening; a link with `?where=` wins. The inspector's Notes tab filters by source (written by me, from
 checks, on tickets). On the Overview, a link goes to the thing it names: a "Needs you" row opens that
-question or review (Shift+Enter or "Ticket ↗" opens the ticket), "and N more" lands on the first item it
-hid, and Esc comes back. Full guide:
+question or review (Shift+Enter or "Ticket ↗" opens the ticket) and lands on that card's title; Esc comes
+back. "and N more" opens the card where it is ("Show fewer" or Esc closes it). A ticket in review with every
+check ticked and nothing else for you is not counted under Needs you: it reads "Waiting for the notes run".
+Full guide:
 [docs/home-page.md](docs/home-page.md).
 
 ![Home tab, Map view of the example bakery](docs/screenshots/home.png)

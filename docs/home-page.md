@@ -14,9 +14,10 @@ Arrows move inside the view switch and the inspector tabs.
 - **Overview (1)**: one sentence ("In Mixer: 1 thing needs you. 3 running, 2 ready.") and cards: Needs you,
   Running now, On the agenda, Finished lately, Open notes, Where the work is, Health. Every row opens its ticket.
   A link goes to the thing it names: a "Needs you" row opens that question, reading or review in Lanes (Shift+Enter or
-  its "Ticket ↗" opens the ticket window), and "and N more" lands on the first item the card hid (Needs you and On
-  the agenda in Lanes; Running now and Finished lately as the cursor in Tickets, clearing filters that hide it). Esc
-  goes back to the Overview, on the link you followed. An item the page does not show opens as a ticket.
+  its "Ticket ↗" opens the ticket window) and lands with the card's title below the section nav, clearing a For you tag
+  filter that hides it. Esc goes back to the Overview, on the link you followed. An item the page does not show opens
+  as a ticket. "and N more" stays on the Overview and opens the card in place ("Show fewer" or Esc closes it); the
+  card stays open until you close it or reload.
 - **Needs you and the middle state**: a ticket in review whose checks are all ticked, with no `needs-tal:` line, is
   finished: it is not counted under Needs you (Overview, Lanes, strip, Tickets) unless it has an open question or
   reading. While it stays in review, Tickets, the For you card ("Hide finished" off) and the Checks tab say
