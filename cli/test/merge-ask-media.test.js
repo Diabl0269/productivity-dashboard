@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { addAsk, taskAsks, groupAsks, bareMergeWaitError, cleanAsks } from '../../shared/asks.js';
+import { addAsk, taskAsks, groupAsks, bareMergeWaitError, bareWaitError, cleanAsks } from '../../shared/asks.js';
 import { autoByDefault } from '../../shared/epic-ready.js';
 import { planFiling, applyFiling } from '../../shared/review-filing.js';
 
@@ -41,6 +41,13 @@ test('a waiting-on line asking Tal to merge a PR is refused', () => {
   assert.match(bareMergeWaitError('Tal: AI panel title bar (PR #1652): merge it?'), /--merge-pr/);
   assert.equal(bareMergeWaitError('Tal: run python3 scripts/claude-hooks/install.py'), '');
   assert.equal(bareMergeWaitError('Claude: proof of PR #1343, then merge'), '');
+});
+
+test('a waiting-on line asking Tal to listen or watch is refused (FRO2581)', () => {
+  assert.match(bareWaitError('Tal: listen to the rebuilt clips (checks on X1)'), /--audio/);
+  assert.match(bareWaitError('Tal: watch the proof clip'), /--video/);
+  assert.equal(bareWaitError('Tal: run the install script'), '');
+  assert.equal(bareWaitError('Claude: listen to the render'), '');
 });
 
 test('a new epic gets auto unless it is a later bucket or says no-auto', () => {

@@ -148,7 +148,7 @@ import { planFiling, applyFiling, pendingAnswers } from '../../shared/review-fil
 import { proofGateProblem, splitForceReason } from '../../shared/proof-gate.js';
 import { openPrGate, inheritHeldCheckEvidence, NO_SYNTH_PROJECT } from '../lib/open-pr-gate.js';
 import { reviewOverlap, applyLinks, ticketAndEpic } from '../lib/ask-overlap.js';
-import { addAsk, askByError, askLines, countAsks, asksNotice, openAskBlock, bareMergeWaitError } from '../../shared/asks.js';
+import { addAsk, askByError, askLines, countAsks, asksNotice, openAskBlock, bareWaitError } from '../../shared/asks.js';
 import { cmdAsk, cmdAskEval, cmdAnswer, cmdAsks } from './tasks-asks.js';
 import { cmdInterpret } from './tasks-interpret.js';
 
@@ -768,7 +768,7 @@ function cmdAdd(argv, opts = {}) {
   }
 
   if (values['waiting-on']) {
-    const waitError = bareMergeWaitError(values['waiting-on']);
+    const waitError = bareWaitError(values['waiting-on']);
     if (waitError) die(waitError);
   }
 
@@ -1964,7 +1964,7 @@ function cmdUpdate(argv) {
   if ((values.type !== undefined || values['clear-lane']) && task.type === 'epic' && !task.lane && !isClosedSection(taskSection.id)) die(EPIC_LANE_HELP);
   const becomesEpic = values.type !== undefined && task.type === 'epic';
   if (values['waiting-on']) {
-    const waitError = bareMergeWaitError(values['waiting-on']);
+    const waitError = bareWaitError(values['waiting-on']);
     if (waitError) die(waitError);
   }
 
