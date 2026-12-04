@@ -78,7 +78,7 @@ export function turnkeyCheckProblems(items, ctx = {}) {
       out.push(`${head}: an eval run link alone says nothing: write in plain words what the run shows with counts (e.g. "new prompt draws the curve in 18 of 18 chats, old in 9 and 12 of 18") and what Tal decides, or it is not a check (put it in --tests)`);
     }
     if (!c.agentVerified && !isTalOnlyCheck(c)) {
-      out.push(`${head}: you can try this one yourself: run it and pass --check-verify ${n}="<the scenario or run that proved it, what it showed>", or if only Tal can judge it, ask it as a taste question ("is ... calm in each theme?")`);
+      out.push(`${head}: you can try this one yourself: run it and pass --check-verify ${n}="<the scenario or run that proved it, what it showed>", or if only Tal can judge it, ask it as a taste question ("in the Mixer panel, is the peak field readable next to the fader?")`);
     }
   });
   return out;
