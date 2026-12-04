@@ -10,8 +10,8 @@ let back = null; // { view, key }
 export function rememberReturn(view, key) { back = { view, key }; }
 
 /**
- * Focus the item, scroll its title into view and light it up for a moment. A short item is centred; one that does
- * not fit under the sticky section nav (PRO158) starts right below it, and only its title lights up.
+ * Focus the item, scroll its top to just below the sticky section nav (PRO158; as far as the scroll range allows)
+ * and light it up for a moment: the whole item, or only its title when it does not fit in the window.
  */
 export function landOn(node) {
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -20,20 +20,19 @@ export function landOn(node) {
   const head = node.querySelector(':scope > .rp-title') || node.querySelector(':scope > .rp-row') || node;
   const scroller = node.closest('.hm-centre');
   const navHeight = () => scroller?.querySelector('.hm-view:not(.hm-leave) .hl-nav')?.offsetHeight || 0;
-  const tall = () => !!scroller && (scroller.clientHeight - node.offsetHeight) / 2 < navHeight() + 8;
+  const tall = () => !!scroller && node.offsetHeight > scroller.clientHeight - navHeight() - 8;
   const place = (behavior) => {
-    if (!scroller) { node.scrollIntoView({ block: 'center', behavior }); return; }
+    if (!scroller) { node.scrollIntoView({ block: 'start', behavior }); return; }
     const box = scroller.getBoundingClientRect();
     const r = node.getBoundingClientRect();
-    const gap = tall() ? navHeight() + 8 : (box.height - r.height) / 2;
-    scroller.scrollTo({ top: scroller.scrollTop + r.top - box.top - gap, behavior });
+    scroller.scrollTo({ top: scroller.scrollTop + r.top - box.top - navHeight() - 8, behavior });
   };
   place(still ? 'auto' : 'smooth');
   const mark = tall() ? head : node;
   mark.classList.add('hm-landed');
   setTimeout(() => mark.classList.remove('hm-landed'), 1600);
   if (!scroller) return;
-  // Lines that arrive after the draw (build notes, media) can push the title away: put it back, unless the
+  // Lines that arrive after the draw (build notes, media) can push the item off its line: put it back, unless the
   // reader has already moved.
   const moved = new AbortController();
   for (const type of ['wheel', 'pointerdown', 'keydown']) window.addEventListener(type, () => moved.abort(), { signal: moved.signal, capture: true, passive: true });
@@ -41,8 +40,8 @@ export function landOn(node) {
     setTimeout(() => {
       if (!moved.signal.aborted && node.isConnected) {
         const box = scroller.getBoundingClientRect();
-        const r = head.getBoundingClientRect();
-        if (r.top < box.top + navHeight() || r.bottom > box.bottom) place('auto');
+        const off = node.getBoundingClientRect().top - box.top - navHeight() - 8;
+        if (Math.abs(off) > 2) place('auto');
       }
       if (last) moved.abort();
     }, ms);

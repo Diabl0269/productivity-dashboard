@@ -1,5 +1,5 @@
 // PRO147: a Home link goes to the thing it names, and Esc comes back to it. PRO158: "and N more" opens the card in
-// place, and every jump lands with the target's title below the Lanes section nav.
+// place, and every jump lands with the target's top just below the Lanes section nav.
 //   D=$(mktemp -d); node dashboard/e2e/home-links-fixture.js $D
 //   CH_HOME=$D PORT=3146 node serve.js &
 //   playwright-cli open http://127.0.0.1:3146/dashboard/home
@@ -40,10 +40,13 @@ async (page) => {
       const a = document.activeElement;
       const title = a.querySelector(':scope > .rp-title');
       const r = title.getBoundingClientRect();
-      return { top: r.top, bottom: r.bottom, nav: document.querySelector('.hm-view:not(.hm-leave) .hl-nav').getBoundingClientRect().bottom,
+      const zone = a.closest('.hm-centre');
+      return { top: r.top, bottom: r.bottom, cardTop: a.getBoundingClientRect().top,
+        atEnd: zone.scrollTop + zone.clientHeight >= zone.scrollHeight - 2, nav: document.querySelector('.hm-view:not(.hm-leave) .hl-nav').getBoundingClientRect().bottom,
         height: innerHeight, cardHeight: a.offsetHeight, titleMarked: title.classList.contains('hm-landed'), cardMarked: a.classList.contains('hm-landed') };
     });
     ok(t.top >= t.nav && t.bottom <= t.height, `${what}: the title is on screen below the nav: ${JSON.stringify(t)}`);
+    ok(t.atEnd || (t.cardTop >= t.nav && t.cardTop - t.nav <= 24), `${what}: the card starts just below the nav: ${JSON.stringify(t)}`);
     return t;
   };
 

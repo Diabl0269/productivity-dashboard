@@ -14,7 +14,7 @@ Arrows move inside the view switch and the inspector tabs.
 - **Overview (1)**: one sentence ("In Mixer: 1 thing needs you. 3 running, 2 ready.") and cards: Needs you,
   Running now, On the agenda, Finished lately, Open notes, Where the work is, Health. Every row opens its ticket.
   A link goes to the thing it names: a "Needs you" row opens that question, reading or review in Lanes (Shift+Enter or
-  its "Ticket ↗" opens the ticket window) and lands with the card's title below the section nav, clearing a For you tag
+  its "Ticket ↗" opens the ticket window) and lands with the card's top just below the section nav (as far as the page scrolls), clearing a For you tag
   filter that hides it. Esc goes back to the Overview, on the link you followed. An item the page does not show opens
   as a ticket. "and N more" stays on the Overview and opens the card in place ("Show fewer" or Esc closes it); the
   card stays open until you close it or reload.
