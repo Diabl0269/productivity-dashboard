@@ -87,6 +87,10 @@ test('addAsk stores a valid --tag and refuses a bad one; schema and loader keep 
   task.asks[0].tag = 'bogus';
   assert.match(askErrors(task, 'T1').join(), /tag/);
   assert.equal(tagError('design'), '');
+  assert.equal(tagError('unblocks'), '');
+  const p = tagOfAsk({ tag: 'unblocks', options: [{ key: 'A', text: 'x' }] }, { project: 'marketing' });
+  assert.equal(tagText(p), 'Unblocks a run · Pick');
+  assert.deepEqual(tagCounts([p]).map(c => [c.slug, c.label, c.count]), [['unblocks', 'Unblocks a run', 1]]);
 });
 
 test('openAsks carries the derived tag; groupAsks keeps it', () => {
