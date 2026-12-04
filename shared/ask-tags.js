@@ -1,8 +1,9 @@
 /**
  * shared/ask-tags.js — AGE220: the tag on every decision card and review card in the Plan page's
- * "For you" list: an area (Marketing, Design, Merge, Taste, Account step) and an action (Watch,
+ * "For you" list: an area (Marketing, Design, Merge, Taste, Account step, Unblocks a run) and an action (Watch,
  * Listen, Read, Pick, Sign in). Both are derived from the ticket and what is attached, never typed;
- * `ch tasks ask --tag <slug>` overrides the area. Pure: no I/O, runs in the CLI and the dashboard.
+ * `ch tasks ask --tag <slug>` overrides the area. `unblocks` is never derived: a session sets it on a
+ * question whose answer frees a ticket to run. Pure: no I/O, runs in the CLI and the dashboard.
  */
 
 import { isPickGate } from './pick-gate.js';
@@ -11,6 +12,7 @@ import { isPickGate } from './pick-gate.js';
 export const TAG_AREAS = [
   { slug: 'merge', label: 'Merge' },
   { slug: 'account', label: 'Account step' },
+  { slug: 'unblocks', label: 'Unblocks a run' },
   { slug: 'marketing', label: 'Marketing' },
   { slug: 'design', label: 'Design' },
   { slug: 'taste', label: 'Taste' },
