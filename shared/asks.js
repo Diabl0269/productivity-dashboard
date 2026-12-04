@@ -192,6 +192,8 @@ export function boardUrlError(v, label = 'board') {
 const EVAL_URL_RE = /^https?:\/\/\S+$/i;
 const PROMPT_VERSION_RE = /\bprompt\s+v\d+/i;
 const NO_EVAL_RE = /\bno eval ran:\s*\S{3,}/i;
+// FRO2580: wording that quotes an eval's result, so Tal needs the run to open.
+const CITES_EVAL_RE = /\bevals?\s*:|analytics\/ai-evals\//i;
 
 /** Error text for an eval run link `{ label, url }`, or ''. */
 export function evalRunError(v, flag = '--eval-run') {
@@ -203,14 +205,17 @@ export function evalRunError(v, flag = '--eval-run') {
 
 /**
  * AGE244: a merge ask (it has a PR, or its question says merge) that mentions "prompt v<N>" deploys a prompt, so it
- * links the eval run behind it (evalRun) or says plainly "no eval ran: <why>" in its details. Returns the error or ''.
+ * links the eval run behind it (evalRun) or says plainly "no eval ran: <why>" in its details.
+ * FRO2580: so does any ask that quotes an eval's result. Returns the error or ''.
  */
 export function evalRunProblem({ text, details, options, mergePr, evalRun } = {}) {
-  const t = String(text ?? '');
-  const isMerge = !!mergePr || /\bmerge\b/i.test(t);
-  const mentions = [t, details, ...(options || []).map(o => (typeof o === 'string' ? o : o?.text))].some(x => PROMPT_VERSION_RE.test(String(x ?? '')));
-  if (!isMerge || !mentions || evalRun || NO_EVAL_RE.test(String(details ?? ''))) return '';
-  return 'a merge question about a prompt version needs the eval run that proves it: add --eval-run <viewer run url> --eval-run-label "<what it tested>", or say "no eval ran: <why>" in --details';
+  if (evalRun || NO_EVAL_RE.test(String(details ?? ''))) return '';
+  const parts = [text, details, ...(options || []).map(o => (typeof o === 'string' ? o : o?.text))].map(x => String(x ?? ''));
+  const isMerge = !!mergePr || /\bmerge\b/i.test(parts[0]);
+  const how = 'add --eval-run <viewer run url> --eval-run-label "<what it tested>", or say "no eval ran: <why>" in --details';
+  if (isMerge && parts.some(x => PROMPT_VERSION_RE.test(x))) return `a merge question about a prompt version needs the eval run that proves it: ${how}`;
+  if (parts.some(x => CITES_EVAL_RE.test(x))) return `a question that quotes an eval needs the link to its run: ${how}`;
+  return '';
 }
 
 const MEDIA_CHECK = { video: videoPathError, audio: audioPathError, image: imagePathError, project: projectPathError, board: boardUrlError };

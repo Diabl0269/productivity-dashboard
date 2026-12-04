@@ -703,3 +703,13 @@ test('CLI: ask --start-card on a ui ticket needs no media; without it is refused
   assert.equal(r.status, 0, r.stderr);
   assert.equal(readTask(dir, 'T1').asks[0].startCard, true);
 });
+
+test('FRO2580: an ask that quotes an eval result needs the run link', () => {
+  const text = 'Full server prompt for local models? Eval: no more valid songs, worse edits, 4x slower. Keep the small prompt?';
+  const evalRun = { label: 'full prompt', url: 'http://localhost:3100/ai-evals/#exp=x' };
+  assert.match(evalRunProblem({ text }), /quotes an eval/);
+  assert.match(evalRunProblem({ text: 'Keep it?', details: 'Table: analytics/ai-evals/x/README.md' }), /quotes an eval/);
+  assert.equal(evalRunProblem({ text, evalRun }), '');
+  assert.equal(evalRunProblem({ text: 'Keep it?', details: 'no eval ran: eval table not built yet' }), '');
+  assert.equal(evalRunProblem({ text: 'Which colour for the eval viewer header?' }), '');
+});
