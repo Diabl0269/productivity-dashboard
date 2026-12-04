@@ -241,15 +241,28 @@ test('Running now (AGE200): sessions first, idle epics say why and carry their b
   assert.deepEqual(quiet.epicState.promoteIds, ['T2']);
 });
 
-// PRO147, bug kind link-lands-on-head: a link that stands for an item names it.
-test('every Needs you row and every "and N more" names one item', () => {
+// PRO147, bug kind link-lands-on-head: a link that stands for an item names it. PRO158: "and N more" opens the
+// card in place, so each card hands over exactly the rows it hides.
+test('every Needs you row names one item, and every card hands over the rows it hides', () => {
   const full = model(bakery(), { rows: 100 });
   const small = model(bakery(), { rows: 1 });
   for (const i of full.needsYou.items) assert.match(i.target.focus, /^(ask|interp|ticket):./);
-  assert.deepEqual(small.needsYou.moreTarget, full.needsYou.items[1].target);
-  for (const card of ['needsYou', 'running', 'agenda', 'finished']) {
-    assert.equal(!!small[card].moreTarget, small[card].more > 0, card);
-    if (small[card].more) assert.match(small[card].moreTarget.focus, /^(ask|interp|ticket):./, card);
+  const keys = list => list.map(i => i.key).sort();
+  for (const card of ['needsYou', 'running', 'agenda', 'finished', 'notes']) {
+    const s = small[card];
+    assert.equal(s.hidden.length, s.more, card);
+    assert.deepEqual(keys([...s.items, ...s.hidden]), keys([...full[card].items, ...full[card].hidden]), card);
+    assert.equal(s.moreTarget, undefined, card);
   }
-  assert.equal(full.finished.moreTarget, null);
+  assert.equal(full.finished.more, 0);
+});
+
+test('Finished lately: the open card groups every row by day, one block per day', () => {
+  const doc = bakery();
+  const done = doc.sections.find(s => s.id === 'done').tasks;
+  for (let i = 0; i < 3; i++) done.push({ id: `E8${i}`, type: 'epic', title: `Shelf ${i}`, history: [{ event: 'moved', to: 'done', at: iso(NOW - DAY - i * 60e3) }] });
+  const f = model(doc, { rows: 2 }).finished;
+  assert.equal(f.days.flatMap(d => d.items).length, 2);
+  assert.deepEqual(f.allDays.map(d => d.day).length, new Set(f.allDays.map(d => d.day)).size);
+  assert.deepEqual(f.allDays.flatMap(d => d.items), [...f.items, ...f.hidden]);
 });

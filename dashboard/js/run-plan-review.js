@@ -2,9 +2,11 @@
 // their check grids, compact review rows, needs-you lines, decision and interpretation cards.
 // Every function takes the page's ctx (run-plan-page.js createPlanCtx) instead of module state.
 
-import { groupChecksByProject, isCompactReview, hiddenAsFinished } from '../../shared/review.js';
+import { groupChecksByProject, isCompactReview, hiddenAsFinished, finishedWaitText } from '../../shared/review.js';
+import { openInterpretations } from '../../shared/interpretations.js';
 import { noteArea, areaOptions } from '../../shared/review-filing.js';
-import { resolveNeedsTalLine } from '../../shared/needs-tal-lines.js';
+import { resolveNeedsTalLine, parseNeedsTalLine } from '../../shared/needs-tal-lines.js';
+import { isNeedsTalLine } from '../../shared/proof-gate.js';
 import { linkedCheckKeys } from '../../shared/ask-check-overlap.js';
 import { unsentNotes } from '../../shared/review-notes.js';
 import { toggleTaskComplete } from './tasks-list.js';
@@ -299,6 +301,29 @@ function renderCompactReviewRow(ctx, item, task) {
   return li;
 }
 
+/**
+ * PRO159: the needs-tal lines a card shows. Open work carries them on the item; a ticket in review keeps them on its
+ * own result, and they stop it being finished, so its card has to show them.
+ */
+function needsTalOf(ctx, item) {
+  if (item.lines?.length) return item.lines;
+  const section = ctx.doc?.sections.find(s => s.id === 'review');
+  const own = section?.tasks.find(t => t.id === item.id)?.result?.unverified || [];
+  return own.filter(isNeedsTalLine).map((raw) => {
+    const from = /^\s*([A-Za-z]{1,8}\d+):/.exec(String(raw))?.[1] || item.id;
+    return { from, ...parseNeedsTalLine(raw) };
+  });
+}
+
+/** PRO159: a finished card (shown with 'Hide finished' off, and on the Checks tab) says what it waits for. */
+function waitChip(ctx, item) {
+  if (!item.finished) return '';
+  if (item.waits !== undefined) return item.waits; // Checks tab rows carry their own (shared/open-checks.js)
+  const docTask = ctx.doc?.sections.flatMap(s => s.tasks || []).find(t => t.id === item.id);
+  if (!docTask || openInterpretations(ctx.doc).some(i => i.id === item.id)) return '';
+  return finishedWaitText(docTask);
+}
+
 /** Review items and decision cards in one list, oldest first (a review by when it entered review, a decision by when it was asked). */
 export function renderReviewList(ctx, items, asks = [], interps = []) {
   const openReview = ctx.ui.openReview;
@@ -331,6 +356,10 @@ export function renderReviewList(ctx, items, asks = [], interps = []) {
     });
     row.appendChild(toggle);
     if (item.notes > 0) row.appendChild(el('span', 'rp-chip rp-chip-notes', `${item.notes} note${item.notes > 1 ? 's' : ''} unsent`));
+    const waits = waitChip(ctx, item);
+    if (waits) row.appendChild(el('span', 'rp-chip rp-chip-later ck-finished-chip', waits));
+    const lines = needsTalOf(ctx, item);
+    if (lines.length && !item.lines?.length) row.appendChild(el('span', 'rp-chip rp-chip-notes', `${lines.length} line${lines.length > 1 ? 's' : ''} only you can judge`));
     const thread = threadAnchor(task);
     if (thread) row.appendChild(thread);
     li.appendChild(row);
@@ -348,7 +377,7 @@ export function renderReviewList(ctx, items, asks = [], interps = []) {
       li.appendChild(line);
     }
     if (open && task && (task.checks || []).length) li.appendChild(renderCheckGrid(ctx, task));
-    if (open && item.lines?.length) li.appendChild(renderNeedsTalLines(ctx, item.lines, item.id));
+    if (open && lines.length) li.appendChild(renderNeedsTalLines(ctx, lines, item.id));
     list.appendChild(li);
   }
   return list;

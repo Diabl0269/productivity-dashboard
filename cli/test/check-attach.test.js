@@ -41,7 +41,7 @@ function homeWithChecks() {
   const doc = JSON.parse(fs.readFileSync(path.join(home, 'tasks.json'), 'utf8'));
   for (const s of doc.sections) for (const t of s.tasks) for (const st of t.subtasks || []) st.checked = true;
   fs.writeFileSync(path.join(home, 'tasks.json'), JSON.stringify(doc));
-  const r = run(['tasks', 'update', 'T1', '--add-check', 'first', '--add-check', 'second', '--check-check', '2'], home);
+  const r = run(['tasks', 'update', 'T1', '--add-check', 'first?', '--add-check', 'second?', '--check-check', '2'], home);
   assert.equal(r.status, 0, r.stderr);
   return home;
 }
@@ -51,8 +51,8 @@ test('update: video/project/audio attach to the Nth existing check, tick and tex
   const r = run(['tasks', 'update', 'T1', '--check-video', `1=${V}`, '--check-project', `1=${P}`, '--check-audio', '2=T1/one/a.wav'], home);
   assert.equal(r.status, 0, r.stderr);
   const [a, b] = taskOf(home, 'T1').checks;
-  assert.equal(a.video, V); assert.equal(a.project, P); assert.equal(a.text, 'first'); assert.equal(a.checked, false);
-  assert.equal(b.audio, 'T1/one/a.wav'); assert.equal(b.text, 'second'); assert.equal(b.checked, true);
+  assert.equal(a.video, V); assert.equal(a.project, P); assert.equal(a.text, 'first?'); assert.equal(a.checked, false);
+  assert.equal(b.audio, 'T1/one/a.wav'); assert.equal(b.text, 'second?'); assert.equal(b.checked, true);
 });
 
 test('update: replaces an existing attachment; video and no-video swap each other', () => {

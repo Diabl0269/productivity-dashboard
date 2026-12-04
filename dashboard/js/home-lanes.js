@@ -11,6 +11,7 @@ import { registerHomeView, registerStripItem, setView } from './home-state.js';
 import { scopePlan, scopeForYou, scopeLine, scopeTest, scopeNotes, epicsFromSearch } from '../../shared/plan-scope.js';
 import { needsYou } from '../../shared/home-needs-you.js';
 import { landOn } from './home-jump.js';
+import { selectedTag, setSelectedTag } from './ask-tag-ui.js';
 import { selectedEpicIds, projectScopeOf, scopeIds, selectedPlaceName } from './home-where.js';
 import { fillEpicEstimates } from './ticket-cost-ui.js';
 import { renderNextStartLine } from './next-start-line.js';
@@ -97,7 +98,15 @@ function landPending() {
   const [kind, value] = pendingItem.split(/:(.*)/s);
   pendingItem = null;
   const { root, ctx, page } = mounted;
-  const review = kind === 'ticket' && root.querySelector(`li[data-review="${CSS.escape(value)}"]`);
+  const card = () => (kind === 'ticket' ? root.querySelector(`li[data-review="${CSS.escape(value)}"]`) : findItem(root, kind, value));
+  // PRO159: a card the For you tag chips hide is still what the link named: clear the filter.
+  const tag = selectedTag();
+  if (tag && !card()) {
+    setSelectedTag('');
+    ctx.redraw();
+    if (!card()) { setSelectedTag(tag); ctx.redraw(); }
+  }
+  const review = kind === 'ticket' && card();
   if (review && !review.classList.contains('rp-open') && review.querySelector('.rp-chip-toggle')) {
     page.ui.openReview.add(value); // its checks, ready to tick
     ctx.redraw();

@@ -6,7 +6,8 @@
 //
 // The numbers come from shared/home-overview.js (pure; each section names the shared function it uses). This file
 // only fetches (running work, the next start line, health when that feature is present), paints in place and
-// handles keys: Tab moves card to card (each card's heading), arrows move inside a card, Enter follows the link.
+// handles keys: Tab moves card to card (each card's heading), arrows move inside a card, Enter follows the link, and
+// Enter on "and N more" opens the card in place (Esc closes it).
 //
 // Events for sibling features (both harmless when nobody listens):
 //   'hm:open' on document, detail { view, focus }: a card asked a view to show one part (e.g. Lanes' For you).
@@ -20,6 +21,7 @@ import { overviewModel } from '../../shared/home-overview.js';
 import { placeScope } from './home-notes-tab.js';
 import {
   refocusAfterTicket, el, tick, reveal, makeCard, rowSpecs, fillRows, setMore, setLead, syncDays, syncPlaces,
+  isOpen, toggleMore, withHidden,
 } from './home-overview-cards.js';
 import { activeMainTab } from './state.js';
 import { rememberReturn } from './home-jump.js';
@@ -101,7 +103,7 @@ function build(root, ctx) {
   top.append(inst.summary, inst.clear);
 
   const grid = el('div', 'hm-ov-grid');
-  const card = (id, title, target, label) => { const c = makeCard({ id, title, target, label, follow: go }); grid.appendChild(c.card); return c; };
+  const card = (id, title, target, label) => { const c = makeCard({ id, title, target, label, follow: go, onMore: part => toggleMore(part, () => inst.paint()) }); grid.appendChild(c.card); return c; };
   inst.needs = card('needs', 'Needs you', { view: 'lanes', focus: 'for-you' }, 'Open For you in Lanes');
   inst.running = card('running', 'Running now', { view: 'lanes', focus: 'running' }, 'Open the running work in Lanes');
   inst.agenda = card('agenda', 'On the agenda', { view: 'lanes', focus: 'ready' }, 'Open Ready and the Auto queue in Lanes');
@@ -144,6 +146,15 @@ function withAction(spec, item) {
 }
 
 function paintAll(inst) {
+  const held = inst.root.contains(document.activeElement) ? document.activeElement.dataset.hmKey : null;
+  paint(inst);
+  // A row that moved to another day block or card keeps the focus.
+  if (!held || document.activeElement?.dataset.hmKey === held) return;
+  const again = [...inst.root.querySelectorAll(`[data-hm-key="${CSS.escape(held)}"]`)].find(n => !n.closest('.hm-run-leaving'));
+  again?.focus({ preventScroll: true });
+}
+
+function paint(inst) {
   const { ctx } = inst;
   const now = Date.now();
   const doc = ctx.doc();
@@ -165,9 +176,8 @@ function paintAll(inst) {
   tick(n.count, m.needsYou.count);
   setSub(n, m.needsYou.count ? `${m.needsYou.decisions} to decide, ${m.needsYou.reviews} to review` : '');
   empty(n, m.needsYou.count === 0, place ? `Nothing in ${place} is waiting on you.` : 'Nothing is waiting on you.');
-  fillRows(n, rowSpecs(m.needsYou.items, now), ctx);
-  n.card._more = m.needsYou.moreTarget;
   setMore(n, m.needsYou.more);
+  fillRows(n, rowSpecs(withHidden(n, m.needsYou), now), ctx);
 
   // Running now
   const r = inst.running;
@@ -177,9 +187,9 @@ function paintAll(inst) {
   const head = m.running.known && (m.running.sessions || m.running.tickets) ? [`${plural(m.running.sessions, 'session')} on ${plural(m.running.tickets, 'ticket')}`] : [];
   setSub(r, [...head, ...Object.entries(m.running.counts).map(([s, k]) => `${k} ${words[s] || s}`)].join(', '));
   empty(r, m.running.items.length === 0, !m.running.known ? 'Checking what is running...' : place ? `Nothing is running in ${place}.` : 'Nothing is running right now.');
-  fillRows(r, rowSpecs(m.running.items, now).map((s, i) => withAction(s, m.running.items[i])), ctx);
-  r.card._more = m.running.moreTarget;
   setMore(r, m.running.more);
+  const live = withHidden(r, m.running);
+  fillRows(r, rowSpecs(live, now).map((s, i) => withAction(s, live[i])), ctx);
 
   // On the agenda
   const a = inst.agenda;
@@ -191,9 +201,8 @@ function paintAll(inst) {
   const nextRow = ag.next && ag.next.id ? [ag.next] : [];
   setLead(a.lead, ag.next && !ag.next.id ? `${ag.next.title}${ag.next.line ? `: ${ag.next.line}` : ''}.` : '');
   empty(a, !settled || (!nextRow.length && !ag.items.length), !settled ? 'Checking what starts next...' : place ? `Nothing in ${place} is Ready to start.` : 'Nothing is Ready to start.');
-  fillRows(a, settled ? rowSpecs([...nextRow, ...ag.items], now, { age: () => '' }) : [], ctx);
-  a.card._more = ag.moreTarget;
-  setMore(a, settled ? ag.more : 0);
+  if (settled) setMore(a, ag.more);
+  fillRows(a, settled ? rowSpecs([...nextRow, ...withHidden(a, ag)], now, { age: () => '' }) : [], ctx);
 
   // Finished lately
   const f = inst.finished;
@@ -202,9 +211,8 @@ function paintAll(inst) {
   const ft = m.finished.tickets;
   setSub(f, m.finished.rowsAre === 'epics' ? `${fe === 1 ? 'epic' : 'epics'} and ${ft} ${ft === 1 ? 'ticket' : 'tickets'}, 7 days` : `${m.finished.count === 1 ? 'ticket' : 'tickets'} in 7 days`);
   empty(f, m.finished.count === 0, place ? `Nothing in ${place} closed in the last 7 days.` : 'Nothing closed in the last 7 days.');
-  syncDays(f, m.finished.days, ctx, now);
-  f.card._more = m.finished.moreTarget;
   setMore(f, m.finished.more, m.finished.rowsAre === 'epics' ? 'more epics' : 'more');
+  syncDays(f, isOpen(f) ? m.finished.allDays : m.finished.days, ctx, now);
 
   // Open notes
   const o = inst.notes;
@@ -212,8 +220,8 @@ function paintAll(inst) {
   const on = [m.notes.tickets ? `on ${m.notes.tickets} ${m.notes.tickets === 1 ? 'ticket' : 'tickets'}` : '', m.notes.free ? `${m.notes.free} free` : ''].filter(Boolean);
   setSub(o, m.notes.count ? `${on.join(', ')}, not filed yet` : '');
   empty(o, m.notes.count === 0, 'No notes waiting to be filed.');
-  fillRows(o, rowSpecs(m.notes.items, now), ctx);
   setMore(o, m.notes.more);
+  fillRows(o, rowSpecs(withHidden(o, m.notes), now), ctx);
 
   // Health (only when something is wrong)
   paintHealth(inst, m.health.lines);
@@ -280,6 +288,14 @@ function stopsOf(card) {
 }
 
 function keys(inst, e) {
+  // PRO158: Esc closes the card opened with "and N more" and goes back to its button.
+  const part = e.key === 'Escape' && document.activeElement?.closest?.('.hm-ov-card')?._part;
+  if (part && isOpen(part)) {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleMore(part, () => inst.paint());
+    return;
+  }
   if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) || e.altKey || e.metaKey || e.ctrlKey) return;
   const card = document.activeElement?.closest?.('.hm-ov-card');
   if (!card || !inst.root.contains(card)) return;

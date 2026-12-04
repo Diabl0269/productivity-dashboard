@@ -52,10 +52,7 @@ function markRows(list, rows, previous) {
     const li = lis[i];
     if (!li) return;
     li.dataset.ckId = row.id;
-    if (row.finished) {
-      li.classList.add('ck-finished');
-      li.querySelector('.rp-row')?.appendChild(el('span', 'rp-chip ck-finished-chip', 'All ticked, waits for the notes run'));
-    }
+    if (row.finished) li.classList.add('ck-finished'); // its chip comes with the row (run-plan-review.js)
     if (previous.size && !previous.has(row.id) && !reducedMotion()) {
       li.classList.add('ck-entering');
       void li.offsetHeight;

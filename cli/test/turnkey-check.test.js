@@ -106,7 +106,7 @@ const TABLE = [
   { note: 'FRO700#1 a bare "Try on branch"', id: 'FRO1',
     args: ['--check', 'Try on branch fro700-reverb, then say merge or not', ...full()], refused: /exact steps/ },
   { note: 'FRO1594#10 "what story board?": a board with no link', id: 'FRO1',
-    args: ['--check', 'In the story board, is the Mixer layout calm in each theme?', ...full()], refused: /names a design board/ },
+    args: ['--check', 'In the story board, is the Mixer layout calm in the Obsidian theme?', ...full()], refused: /names a design board/ },
   { note: 'FRO359#1 Open project on an unmerged branch with no build of it', id: 'FRO3',
     args: ['--check', 'Is the Reverb card tail calm in the Mixer panel?', ...full(), '--held-pr', 'real-Mac look', '--try-steps', STEPS],
     refused: /no build of branch feat\/demo-branch is registered/ },
@@ -120,18 +120,18 @@ const TABLE = [
     args: ['--check', 'Is the Reverb card calm in the Mixer panel?', '--check-project', `1=${P}`, '--check-no-video', '1=nothing to see'],
     refused: /not a reason on a ui, website or AI ticket/ },
   { note: 'item 7: a step Claude can run, not tried', id: 'FRO1',
-    args: ['--check', 'In the Mixer panel press Play on the Reverb card: the tail fades in 2 s', ...full()], refused: /try this one yourself/ },
+    args: ['--check', 'In the Mixer panel press Play on the Reverb card: does the tail fade in 2 s? Say yes or no', ...full()], refused: /try this one yourself/ },
   // Accepted shapes: each must land turnkey.
   { note: 'FRO1258#1 done right: the AI-made project and its clip', id: 'FRO2',
     args: ['--check', 'Is the dubstep song the AI made punchy enough in the Mixer panel?', ...full()] },
   { note: 'FRO2170#4: a ticket id in the text (the Plan page makes it a button)', id: 'FRO1',
-    args: ['--check', 'Is the FRO2170 card spacing calm in the Mixer panel in each theme?', ...full()] },
+    args: ['--check', 'Is the FRO2170 card calm in the Mixer panel in the Obsidian theme?', ...full()] },
   { note: 'FRO1594#10 done right: the board linked on the check', id: 'FRO1',
-    args: ['--check', 'In the story board, is the Mixer layout calm in each theme?', ...full(), '--check-link', `1=${BOARD}`] },
+    args: ['--check', 'In the story board, is the Mixer layout calm in the Obsidian theme?', ...full(), '--check-link', `1=${BOARD}`] },
   { note: 'item 4: a design ticket fills the board link from --design-link', id: 'FRO4',
     args: ['--check', 'In the design board, is round 2 calmer than round 1?', ...full(), '--design-link', BOARD] },
   { note: 'item 7: a step Claude ran, with its verify note', id: 'FRO1',
-    args: ['--check', 'In the Mixer panel press Play on the Reverb card: the tail fades in 2 s', ...full(), '--check-verify', `1=${VERIFY}`] },
+    args: ['--check', 'In the Mixer panel, does the tail fade in 2 s after you press Play on the Reverb card?', ...full(), '--check-verify', `1=${VERIFY}`] },
   { note: 'item 6: a still is evidence too', id: 'FRO1',
     args: ['--check', 'Is the Reverb card calm in the Mixer panel?', '--check-project', `1=${P}`, '--check-image', '1=T/still.png'] },
   { note: 'item 3: an A/B with both sides attached may compare', id: 'FRO1',
@@ -188,7 +188,7 @@ test('turnkey: --build-app must be an existing .app and goes with --held-pr', ()
 });
 
 test('turnkey rules (pure): taste questions need no verify; ids, A/B and boards', () => {
-  assert.equal(isTalOnlyCheck({ text: 'Is the knob calm in each theme?' }), true);
+  assert.equal(isTalOnlyCheck({ text: 'Is the knob calm in the Obsidian theme?' }), true);
   assert.equal(isTalOnlyCheck({ text: 'needs-tal: taste: caption colour' }), true);
   assert.equal(isTalOnlyCheck({ text: 'Press Play: the meter moves', audio: 'a.wav' }), true);
   assert.equal(isTalOnlyCheck({ text: 'Press Play: the meter moves' }), false);

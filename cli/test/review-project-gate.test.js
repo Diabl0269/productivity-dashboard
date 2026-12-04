@@ -48,9 +48,9 @@ const base = ['tasks', 'review', 'T1', '--shipped', 's'];
 
 test('gate refuses a check with neither project nor reason and names its number', () => {
   const home = makeHome();
-  const r = run([...base, '--check', 'first', '--check', 'second', '--check-project', `1=${P}`], home);
+  const r = run([...base, '--check', 'first?', '--check', 'second?', '--check-project', `1=${P}`], home);
   assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /check 2: "second"/);
+  assert.match(r.stderr, /check 2: "second\?"/);
   assert.doesNotMatch(r.stderr, /check 1:/);
   assert.match(r.stderr, /--check-no-project N=<reason>/);
   assert.equal((taskOf(home, 'T1').checks || []).length, 0, 'nothing written');
@@ -58,7 +58,7 @@ test('gate refuses a check with neither project nor reason and names its number'
 
 test('gate accepts a project, or a reason, per check; the reason is stored', () => {
   const home = makeHome();
-  const r = run([...base, '--check', 'first', '--check', 'second', '--check-project', `1=${P}`,
+  const r = run([...base, '--check', 'first?', '--check', 'second?', '--check-project', `1=${P}`,
     '--check-no-project', '2=reads a setting, no project involved'], home);
   assert.equal(r.status, 0, r.stderr);
   const checks = taskOf(home, 'T1').checks;
@@ -69,12 +69,12 @@ test('gate accepts a project, or a reason, per check; the reason is stored', () 
 
 test('gate: a project and a reason on one check, a bad reason or a bad N are refused', () => {
   const home = makeHome();
-  let r = run([...base, '--check', 'a', '--check-project', `1=${P}`, '--check-no-project', '1=because'], home);
+  let r = run([...base, '--check', 'a?', '--check-project', `1=${P}`, '--check-no-project', '1=because'], home);
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /both a project and a no-project reason/);
-  r = run([...base, '--check', 'a', '--check-no-project', '1=x'], home);
+  r = run([...base, '--check', 'a?', '--check-no-project', '1=x'], home);
   assert.match(r.stderr, /3-200 characters/);
-  r = run([...base, '--check', 'a', '--check-no-project', '2=because'], home);
+  r = run([...base, '--check', 'a?', '--check-no-project', '2=because'], home);
   assert.match(r.stderr, /N must be between 1 and 1/);
 });
 
@@ -82,16 +82,16 @@ test('gate: --no-checks needs no project, --force "<why>" overrides and is recor
   const home = makeHome();
   assert.equal(run([...base, '--no-checks', 'docs only'], home).status, 0);
   const h2 = makeHome();
-  let r = run([...base, '--check', 'a', '--force'], h2);
+  let r = run([...base, '--check', 'a?', '--force'], h2);
   assert.notEqual(r.status, 0, 'bare --force names no reason');
-  r = run([...base, '--check', 'a', '--force', 'agent had no project'], h2);
+  r = run([...base, '--check', 'a?', '--force', 'agent had no project'], h2);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(taskOf(h2, 'T1').forcedReview.reason, 'agent had no project');
 });
 
 test('--result-json check objects carry noProject; update attaches or replaces it on an existing check', () => {
   const home = makeHome();
-  const json = JSON.stringify({ checks: [{ text: 'a', noProject: 'pure logic, nothing to open' }] });
+  const json = JSON.stringify({ checks: [{ text: 'a?', noProject: 'pure logic, nothing to open' }] });
   assert.equal(run([...base, '--result-json', json], home).status, 0);
   assert.equal(taskOf(home, 'T1').checks[0].noProject, 'pure logic, nothing to open');
   const r = run(['tasks', 'update', 'T1', '--check-project', `1=${P}`], home);
@@ -134,7 +134,7 @@ test('plan data: the dashboard keeps noProject, and a check\'s build info carrie
 test('BAC118: a sound check with an "any patch works" / "no saved project" / "needs a deploy" reason and no audio is refused', () => {
   const home = makeHome();
   for (const [text, why] of [
-    ['Play the same chord on Basic Shapes then Bell: both sound equally loud', 'any wavetable patch works, no saved project involved'],
+    ['Play the same chord on Basic Shapes then Bell: do both sound equally loud?', 'any wavetable patch works, no saved project involved'],
     ['Listen to the song the next prompt makes: is the crow louder?', 'reads a server-side setting after the next API deploy'],
   ]) {
     const r = run([...base, '--check', text, '--check-no-project', `1=${why}`], home);
@@ -158,11 +158,11 @@ test('WEB40: a bare check on a website ticket passes the project gate with an au
   const doc = JSON.parse(fs.readFileSync(f, 'utf8'));
   doc.sections.flatMap(s => s.tasks).find(t => t.id === 'T1').project = 'website';
   fs.writeFileSync(f, JSON.stringify(doc));
-  const r = run([...base, '--check', 'bare'], home);
+  const r = run([...base, '--check', 'bare?'], home);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(taskOf(home, 'T1').checks[0].noProject, 'website page, no synth project');
   const other = makeHome();
-  assert.notEqual(run([...base, '--check', 'bare'], other).status, 0);
+  assert.notEqual(run([...base, '--check', 'bare?'], other).status, 0);
 });
 
 test('FRO2259 (check-tal-should-not-get): a sound check with no project is refused even with audio attached', () => {
