@@ -29,6 +29,7 @@ import { formatWhen } from './next-start.js';
 import { pendingReviewNotes, FREE_ID } from './review-notes.js';
 import { epicIdsForBox } from './home-areas.js';
 import { needsYou as sharedNeedsYou } from './home-needs-you.js';
+import { isNeedsTalLine } from './proof-gate.js';
 
 export const OVERVIEW_ROWS = 4; // four lines a card keeps the whole Overview on a laptop screen
 export const FINISHED_DAYS = 7;
@@ -78,9 +79,11 @@ function needsYou(doc, keep, rows) {
   const plan = computeRunPlan(doc);
   const items = [];
   for (const r of plan.review || []) {
-    if (!keep(r.id)) continue;
+    if (!keep(r.id) || r.finished) continue; // PRO159: a finished row waits for the notes run, not for Tal
     const todo = r.checks.total - r.checks.done;
+    const judge = (r.result?.unverified || []).filter(isNeedsTalLine).length;
     const line = todo > 0 ? `${todo} of ${plural(r.checks.total, 'check')} to do`
+      : judge > 0 ? `${plural(judge, 'line')} only you can judge`
       : r.notes > 0 ? `${plural(r.notes, 'note')} to file` : 'Shipped: ready for your look';
     items.push({ key: `review-${r.id}`, kind: 'review', id: r.id, title: bare(r.title), line, at: r.enteredAt || '', target: itemTarget('lanes', 'ticket', r.id) });
   }

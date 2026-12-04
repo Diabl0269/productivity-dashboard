@@ -17,6 +17,11 @@ Arrows move inside the view switch and the inspector tabs.
   its "Ticket ↗" opens the ticket window), and "and N more" lands on the first item the card hid (Needs you and On
   the agenda in Lanes; Running now and Finished lately as the cursor in Tickets, clearing filters that hide it). Esc
   goes back to the Overview, on the link you followed. An item the page does not show opens as a ticket.
+- **Needs you and the middle state**: a ticket in review whose checks are all ticked, with no `needs-tal:` line, is
+  finished: it is not counted under Needs you (Overview, Lanes, strip, Tickets) unless it has an open question or
+  reading. While it stays in review, Tickets, the For you card ("Hide finished" off) and the Checks tab say
+  "Waiting for the notes run", or "Waiting on open subtasks" when only a subtask holds it. A `needs-tal:` line keeps
+  the ticket counted, and its card lists the line to tick.
 - **Map (2)**: the project drawn as boxes, from groups down to an area's parts, with live counts and dots.
 - **Lanes (3)**: the Plan page's For you, Ready, Auto queue and lanes, narrowed to the selected place. Ticking a
   check, the Auto switch and Alt+arrow moves in the Auto queue save exactly as on the Plan tab (same code).

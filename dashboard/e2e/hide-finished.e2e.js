@@ -9,7 +9,7 @@ async (page) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.setViewportSize({ width: 1280, height: 800 });
-  const FINISHED = ['H-NOTE', 'H-ASK', 'H-LINE', 'H-PLAIN'];
+  const FINISHED = ['H-NOTE', 'H-ASK', 'H-PLAIN'];
   const open = async (url) => {
     await page.goto(url);
     await page.evaluate(() => { try { localStorage.removeItem('checks.hideFinished'); } catch { /* ignore */ } });
@@ -23,13 +23,14 @@ async (page) => {
     ok((await sw.getAttribute('aria-checked')) === 'true', `${where}: Hide finished is on by default`);
     let text = await shownText();
     ok(text.includes('H-OPEN') && text.includes('H-ZERO'), `${where}: the open and the 0-check rows show`);
+    ok(text.includes('H-LINE') && text.includes('1 line only you can judge'), `${where}: a line only you can judge keeps its card (PRO159)`);
     ok(text.includes('Which loaf?'), `${where}: the open ask keeps its own card while its ticket's card is hidden`);
-    // Every review card prints its "shipped something" line; only H-OPEN's card (one check left) may show.
-    ok((text.match(/shipped something/g) || []).length === 1, `${where}: no all-ticked review card shows:\n${text}`);
-    ok(/^4 finished hidden$/.test(await page.locator('.rp-for-you .ck-switch-count').innerText()), `${where}: the count reads "4 finished hidden"`);
+    // Every review card prints its "shipped something" line; only H-OPEN's and H-LINE's cards may show.
+    ok((text.match(/shipped something/g) || []).length === 2, `${where}: no all-ticked review card shows:\n${text}`);
+    ok(/^3 finished hidden$/.test(await page.locator('.rp-for-you .ck-switch-count').innerText()), `${where}: the count reads "3 finished hidden"`);
     await sw.click();
     text = await shownText();
-    ok(/^4 finished shown$/.test(await page.locator('.rp-for-you .ck-switch-count').innerText()), `${where}: switched off, the count reads "4 finished shown"`);
+    ok(/^3 finished shown$/.test(await page.locator('.rp-for-you .ck-switch-count').innerText()), `${where}: switched off, the count reads "3 finished shown"`);
     for (const id of FINISHED) ok(text.includes(id), `${where}: ${id} comes back with the switch off`);
     await sw.click();
     ok(!(await shownText()).includes('Ticket H-PLAIN'), `${where}: switched on again, H-PLAIN is hidden`);

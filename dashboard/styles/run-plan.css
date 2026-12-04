@@ -72,6 +72,8 @@ button.rp-compact-tick:focus-visible { outline: 2px solid var(--accent); outline
 .rp-card.rp-done { opacity: .45; }
 .rp-card.rp-done .rp-title { text-decoration: line-through; }
 .rp-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+/* PRO159: a review card's chips (checked, notes, what it waits for) wrap inside a narrow card. */
+.rp-review-item > .rp-row { flex-wrap: wrap; }
 .rp-id { font-family: ui-monospace, Menlo, monospace; font-weight: 600; font-size: 13px; color: var(--c); }
 button.rp-link { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; color: var(--c); text-decoration: underline dotted; text-underline-offset: 3px; text-align: left; }
 button.rp-link:hover { text-decoration-style: solid; }
