@@ -103,6 +103,18 @@ export function bareMergeWaitError(text) {
   if (!TAL_RE.test(t) || !namesPrMerge(t)) return '';
   return 'a merge question for Tal is not a waiting-on line (he cannot tell what he approves from text): ask it with ch tasks ask <id> "<question>" --merge-pr <url> --details "<...>" and --video/--audio/--image plus --project (or --no-media "<why>")';
 }
+/** FRO2581: error for a hand-set waitingOn that asks Tal to listen to or watch something (a card with nothing to play), else ''. */
+export function bareListenWaitError(text) {
+  const t = String(text ?? '');
+  if (!TAL_RE.test(t) || !/\b(listen|hear|watch)\b/i.test(t)) return '';
+  return 'a listen or watch request for Tal is not a waiting-on line (the card has nothing to play): if a review check already asks it, set no waiting-on; else ask with ch tasks ask <id> "<question>" --details "<what to listen for>" --audio/--video <path>';
+}
+
+/** Why this hand-set waitingOn would make a text-only card for Tal, else ''. */
+export function bareWaitError(text) {
+  return bareMergeWaitError(text) || bareListenWaitError(text);
+}
+
 // A question about something seen or heard needs the thing to judge (PRO91).
 const SEEN_HEARD_RE = /\b(sound|sounds|hear|heard|listen|look|looks|see|seen|feel|feels|colou?r|visual|loud|mix)\b/i;
 const MEDIA_LABELS = ['ui', 'audio'];
