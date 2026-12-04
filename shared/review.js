@@ -299,6 +299,68 @@ export function checkOwnerProblem(text, evidence = {}) {
   return null;
 }
 
+// AGE363: review checks the reviewer should never get (a statement, a per-theme list, a gap with no highlight, a test run, test evidence for no media).
+const CHECK_ID_PREFIX_RE = /^\s*[A-Z]{2,5}\d+:\s*/;
+const THEME_NAMES_RE = /\b(?:obsidian|daylight|neon|warm)\b/gi;
+const THEME_EACH_RE = /\b(?:each|every|all|both|per)\s+(?:of\s+the\s+)?(?:four\s+|two\s+)?themes?\b|\bin all (?:four )?themes\b|\bacross (?:all )?(?:the )?themes\b/i;
+const THEME_WORD_RE = /\bthemes?\b/i;
+const THEME_NAME_ONE_RE = /\b(?:obsidian|daylight|neon|warm)\b/i; // non-global: safe for .test()
+const THEME_SCOPE_RE = /\b(?:in|on|under|with)\s+(?:the\s+)?[\w-]+\s+theme\b/gi;
+const GAP_RE = /\b(?:gaps?|spacing|spaced|margins?|padding|align(?:s|ed|ment)?|touching|touches)\b/i;
+const RUN_TESTS_RE = /\brun\b(?:\s+[\w'-]+){0,4}?\s+tests?\b/i;
+const TEST_BINARY_RE = /\btest binary\b/i;
+const SUITE_TEST_RE = /(?<![\w./-])[A-Z][a-z0-9]*(?:[A-Z][a-z0-9]*)+\.[A-Z][a-z0-9]*(?:[A-Z][a-z0-9]*)+(?![\w.-])/;
+const NO_VIDEO_TEST_RE = /\bunit tests?\b|\btests? (?:prove|proves|show|shows|cover|covers|pass|passes)\b|\bproven by (?:a |the )?tests?\b/i;
+const UNTIL_THEN_RE = /\buntil then\b/i;
+
+function normalizeThemeText(text) {
+  return String(text ?? '').replace(CHECK_ID_PREFIX_RE, '').toLowerCase().replace(THEME_SCOPE_RE, ' ').replace(THEME_NAMES_RE, ' ')
+    .replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/**
+ * AGE363: lines naming why a check must not reach the reviewer, one per problem ([] when fine).
+ * `items`: normalized checks. `existing`: the ticket's and its epic's open stored checks (rule 2's pair test only).
+ * `fixtures` skips rule 1 (this repo's own fixture tests); rules 2-5 always run.
+ */
+export function checkWorthReviewerProblems(items, { existing = [], fixtures = false } = {}) {
+  const out = [];
+  const list = Array.isArray(items) ? items : [];
+  const norms = list.map(c => normalizeThemeText(c.text));
+  const existingNorms = (existing || []).map(e => ({ raw: String(e?.text ?? e ?? ''), norm: normalizeThemeText(e?.text ?? e) }));
+  list.forEach((c, i) => {
+    const raw = String(c.text ?? '');
+    const text = raw.replace(CHECK_ID_PREFIX_RE, '');
+    const head = `check ${i + 1} ("${raw.slice(0, 80)}")`;
+    if (!fixtures) {
+      const question = text.includes('?') || LISTEN_FOR_RE.test(text) || isPickCheckText(text) || c.taste
+        || (c.heldPr && /^\s*Try on branch/i.test(text));
+      if (!question) out.push(`${head}: a statement is not a check: if you verified it, put the result in --tests; if only the reviewer can judge it, ask it as a question`);
+    }
+    const themeList = THEME_WORD_RE.test(text) && ((text.match(THEME_NAMES_RE) || []).map(x => x.toLowerCase()).filter((x, k, a) => a.indexOf(x) === k).length >= 2);
+    let themeProblem = THEME_EACH_RE.test(text) || themeList;
+    // A pair "differs only by theme" when one of them names a theme and their texts, theme words and ID prefix removed, match
+    // (an epic's rolled-up "<id>: <same text>" copy is not a pair).
+    const strip = (t) => String(t).replace(CHECK_ID_PREFIX_RE, '').trim();
+    const namesTheme = (t) => THEME_WORD_RE.test(t) || THEME_NAME_ONE_RE.test(t);
+    const differsByTheme = (other) => strip(other) !== strip(raw) && (namesTheme(raw) || namesTheme(other));
+    if (!themeProblem && norms[i]) {
+      themeProblem = list.some((c2, j) => j !== i && norms[j] === norms[i] && differsByTheme(c2.text ?? ''))
+        || existingNorms.some(e => e.norm === norms[i] && differsByTheme(e.raw));
+    }
+    if (themeProblem) out.push(`${head}: the session proves every theme itself (put theme stills in --tests); the reviewer gets at most one check, in one theme`);
+    if (GAP_RE.test(text) && !c.image) out.push(`${head}: a gap or alignment check needs the elements outlined: attach --check-image ${i + 1}=<a still with the elements to compare outlined>`);
+    if (RUN_TESTS_RE.test(text) || TEST_BINARY_RE.test(text) || SUITE_TEST_RE.test(text)) {
+      out.push(`${head}: running tests is yours: run them and put the result in --tests`);
+    }
+    const nv = String(c.noVideo ?? '');
+    if ((nv && NO_VIDEO_TEST_RE.test(nv)) || UNTIL_THEN_RE.test(nv) || UNTIL_THEN_RE.test(text)) {
+      out.push(`${head}: a test is never why a check has no media; film or still it, or if nothing is reachable in the app yet it is not a check`);
+    }
+  });
+  return out;
+}
+
 // AGE332 (Tal: "not sure what bump you're talking about"): a check with a clip is read by someone listening, not by a DSP engineer.
 const LISTEN_FOR_RE = /\blisten for\b|\bshould sound the same\b/i;
 const LISTEN_JARGON_RE = /\b(?:resonant bump|knee|harmonics?)\b/i;

@@ -39,6 +39,7 @@
  *              [--evidence <path>]...   (PRO37: a ui/audio ticket needs --evidence or tagged --unverified lines; --force "<why>" overrides)
  *              [--result-json '<json>'] [--file-left] [--design-link URL] [--json]   (ship a ticket into "Ready for review")
  *              [--ask "<question for Tal>"]... [--ask-by YYYY-MM-DD]   (PRO73: each --ask shows in the Plan page's For you list; PRO86: a needs-tal: taste: line becomes a check)
+ *       (AGE363: refuses a check that is a statement not a question, per-theme (or a pair differing only by theme), a gap/alignment check with no --check-image, a test run, or a no-video reason resting on a test or "until then"; --allow-check-owner overrides)
  *       needs at least one --check (or checks in --result-json, or checks already on the ticket) unless --no-checks "<reason>" says why
  *       there is nothing to check (stored as noChecksReason). Refuses a ticket with unchecked subtasks unless --force.
  *   ask <id> "<question>" [--ask-by YYYY-MM-DD] [--merge-pr URL]   leave a decision for Tal (Plan page: For you; options, media, details: tasks-asks.js)
@@ -137,7 +138,7 @@ import { resolveCreateProject } from '../../shared/project-required.js';
 import { migrateTaskToProjectInDoc } from '../../shared/task-rename.js';
 import { listenCheckProblem,
   REVIEW_SECTION, normalizeResult, normalizeCheckInput, noVideoReasonError, noProjectReasonError, noRefReasonError, splitLabelledAudio, soundCheckNamesClipsProblem, checkProjectGateProblem, addChecks, resultLines, followUpsOf, reviewComplete, allChecksTicked, epicOf, rollUpIntoEpic, epicsToUnpin,
-  rollUpAfterClose, unpinFromPlan, epicNeedsTal, settleMechanicalChecks, resolveUnverified, clearUnverified, checkOwnerProblem, REVIEW_DONE_FAST_MS, reviewClosedTooFast,
+  rollUpAfterClose, unpinFromPlan, epicNeedsTal, settleMechanicalChecks, resolveUnverified, clearUnverified, checkOwnerProblem, checkWorthReviewerProblems, REVIEW_DONE_FAST_MS, reviewClosedTooFast,
   toCheckLink, DESIGN_BOARD_RE,
 } from '../../shared/review.js';
 import { openSubtasks, openSubtasksMessage, promoteSubtask } from '../../shared/subtasks.js';
@@ -967,6 +968,19 @@ function assertChecksAreTals(items, allow) {
   die(`these checks are yours, not Tal's (${bad.length}):\n${bad.map(x => `  - "${x.t}" (${x.why})`).join('\n')}\nDo what each reason says (verify it yourself and put the result in --tests, attach evidence, or use --no-checks), then pass only checks Tal must judge. (--allow-check-owner overrides.)`);
 }
 
+/** AGE363: the open stored checks of a ticket and of its epic (what a new check may not repeat per theme). */
+function openChecksOfTicketAndEpic(doc, task) {
+  return [...(task.checks || []), ...(epicOf(doc, task)?.task.checks || [])].filter(c => c && !c.checked);
+}
+
+/** AGE363: refuse review checks the reviewer should never get (statements, per-theme lists, gaps with no highlight, test runs, test evidence for no media). */
+function assertChecksWorthReviewer(items, allow, existing = []) {
+  if (allow) return;
+  const problems = checkWorthReviewerProblems(items, { existing, fixtures: process.env.CH_NO_CHECK_PROJECT_GATE === '1' });
+  if (!problems.length) return;
+  die(`these checks are not worth the reviewer's time (${problems.length}):\n${problems.map(x => `  - ${x}`).join('\n')}\n(--allow-check-owner overrides.)`);
+}
+
 /** AGE332: a new check with a clip says in plain words what to listen for. */
 function assertSoundChecksArePlain(items, allow) {
   if (allow) return;
@@ -1303,6 +1317,7 @@ function cmdReview(argv) {
     if (boardProblem) die(boardProblem);
   }
   assertChecksAreTals(checkItems, values['allow-check-owner']);
+  assertChecksWorthReviewer(checkItems, values['allow-check-owner'], openChecksOfTicketAndEpic(doc, task));
   assertSoundChecksArePlain(checkItems, values['allow-check-owner']);
   assertSoundChecksNameClips(checkItems, values['allow-check-owner']);
   // WEB40: website/backend checks have no synth project; fill the reason instead of failing the gate.
@@ -1424,6 +1439,7 @@ function cmdReview(argv) {
     // AGE162: the steps go through the same owner gate as any check ("run the eval" is refused).
     // WEB39: the launch command a website ticket must carry is setup for Tal's look, not a task for Tal, so it is not judged.
     assertChecksAreTals(held.map(h => ({ ...h, text: h.text.replace(/`scripts\/launch-web-branch\.sh[^`]*`/g, 'the branch site') })), values['allow-check-owner']);
+    assertChecksWorthReviewer(held.map(h => ({ ...h, heldPr: true })), values['allow-check-owner']);
     checkItems.push(...held);
   }
   if (pr.held) {
@@ -2284,6 +2300,7 @@ function cmdUpdate(argv) {
       || boardAnsweredProblem(values['add-check'], task);
     if (boardProblem) die(boardProblem);
     assertChecksAreTals(values['add-check'].map(text => ({ text })), values['allow-check-owner']);
+    assertChecksWorthReviewer(values['add-check'].map(text => ({ text })), values['allow-check-owner'], openChecksOfTicketAndEpic(doc, task));
     for (const text of values['add-check']) {
       task.checks.push({ text, checked: false, addedAt: new Date().toISOString() });
     }
