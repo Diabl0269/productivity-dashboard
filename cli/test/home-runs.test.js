@@ -265,3 +265,19 @@ test('ch tasks automations prints every row with its state, and --json gives the
   assert.notEqual(none.status, 0);
   assert.match(none.stderr, /no home config/);
 });
+
+test('services: account and plan are kept as text; anything else is named and dropped', () => {
+  const { config, errors } = normalizeHomeConfig({
+    version: 1,
+    groups: GROUPS,
+    services: [
+      { id: 'pay', name: 'Payments', what: 'Card payments', account: 'baker@example.com', plan: 'starter' },
+      { id: 'mail', name: 'Mail', what: 'Order mail', account: 7 },
+    ],
+  });
+  const s = Object.fromEntries(config.services.map(x => [x.id, x]));
+  assert.equal(s.pay.account, 'baker@example.com');
+  assert.equal(s.pay.plan, 'starter');
+  assert.equal(s.mail.account, null);
+  assert.ok(errors.some(e => e.includes('mail') && e.includes('account')), errors.join('\n'));
+});

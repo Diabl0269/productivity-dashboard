@@ -255,8 +255,10 @@ table without writing; Save validates the whole change, updates the mapped `home
 reloads only that LaunchAgent. `/dashboard/automations` is a short link to the same table.
 
 A **service**: `usedBy` (the group, area or part ids that use it), `console` (the https address of its
-console, shown as an Open console button), `status` (one source or a list) and `cost` (text, or
-`{ "note": "..." }`).
+console, shown as an Open console button and again in the row's fold), `status` (one source or a list), `cost`
+(text, or `{ "note": "..." }`), `account` (text: the login or email the service is under, shown on the row as
+"Account: ..."; write `"not recorded"` when unknown, never a password or token) and `plan` (text: plan or tier,
+renewal date when known; shown in the fold).
 
 A **status source** is `{ "type": ..., ... }`. Paths may start with `~`; a relative path is read from the
 config file's folder. Every reader only reads, gives up after a few seconds, and says in plain words why

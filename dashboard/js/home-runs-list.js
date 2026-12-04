@@ -41,6 +41,8 @@ function makeRow(kind, entry, ctx) {
   name.tabIndex = -1;
   const what = el('span', 'hr-row-what');
   main.append(name, what);
+  const account = kind === 'services' ? el('span', 'hr-row-account') : null;
+  if (account) main.append(account);
   const trig = el('span', 'hr-row-trigger');
   const last = el('span', 'hr-row-when');
   const next = el('span', 'hr-row-when hr-row-next');
@@ -78,6 +80,15 @@ function makeRow(kind, entry, ctx) {
   const detail = el('ul', 'hr-fold-lines');
   const meta = el('p', 'hr-fold-meta');
   bodyIn.append(detail, meta);
+  if (kind === 'services' && entry.console) {
+    const p = el('p', 'hr-fold-meta', 'Console: ');
+    const a = el('a', 'hr-fold-docs', entry.console);
+    a.href = entry.console;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    p.appendChild(a);
+    bodyIn.appendChild(p);
+  }
   let ensureLaunchdActions = null;
   let localRunState = null; // { startedMs, prevStartedAt, sawRunning, timer, harnessLabel }
   let lastPaintSig = '';
@@ -315,6 +326,10 @@ function makeRow(kind, entry, ctx) {
     chip.className = `rp-chip hr-state hr-state-${runningNow ? 'checking' : state}`;
     setText(chip, runningNow ? 'running' : HEALTH_STATES[state].label);
     setText(what, e.what || '');
+    if (account) {
+      setText(account, e.account ? `Account: ${e.account}` : '');
+      account.hidden = !e.account;
+    }
     setText(trig, kind === 'services'
       ? (e.usedBy?.length ? `used by ${e.usedBy.map(id => boxName(ctx, id)).join(', ')}` : '')
       : (e.trigger || ''));
@@ -337,6 +352,7 @@ function makeRow(kind, entry, ctx) {
     if (res.lastRun) metaParts.push(`last run ${new Date(res.lastRun).toLocaleString()}`);
     if (res.nextRun) metaParts.push(`next ${new Date(res.nextRun).toLocaleString()}`);
     if (res.checkedAt) metaParts.push(`checked ${relTime(res.checkedAt, now)}`);
+    if (e.plan) metaParts.push(`plan: ${e.plan}`);
     if (e.cost) metaParts.push(`cost: ${e.cost}`);
     if (!e.status?.length) metaParts.push('add "status" to this entry in the config to see when it last ran');
     setText(meta, metaParts.join(' · '));
