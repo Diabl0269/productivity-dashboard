@@ -110,9 +110,18 @@ export function bareListenWaitError(text) {
   return 'a listen or watch request for Tal is not a waiting-on line (the card has nothing to play): if a review check already asks it, set no waiting-on; else ask with ch tasks ask <id> "<question>" --details "<what to listen for>" --audio/--video <path>';
 }
 
-/** Why this hand-set waitingOn would make a text-only card for Tal, else ''. */
-export function bareWaitError(text) {
-  return bareMergeWaitError(text) || bareListenWaitError(text);
+// "pick A/B/C on the box-mark ask", "answer the question": words that send Tal looking for a question card.
+const POINTS_AT_ASK_RE = /\b(?:the|that|my|open)\s+(?:[\w'-]+\s+){0,3}(?:ask|question)\b|\bpick\s+[A-D](?:\s*\/\s*[A-D])+\b/i;
+/** FRO2650: error for a waitingOn that points Tal at a question (or lettered options) the ticket does not have open, else ''. */
+export function danglingAskWaitError(text, task) {
+  const t = String(text ?? '');
+  if (!TAL_RE.test(t) || !POINTS_AT_ASK_RE.test(t) || (task?.asks || []).some(a => a?.state === 'open')) return '';
+  return 'this waiting-on line points Tal at a question the ticket does not have open (he sees the line with nothing to answer): file it with ch tasks ask <id> "<question>" --option "A: ..." --details "<which screen and control to look at>", which sets waiting-on itself';
+}
+
+/** Why this hand-set waitingOn would make a text-only card for Tal, else ''. `task` holds the asks it may point at. */
+export function bareWaitError(text, task) {
+  return bareMergeWaitError(text) || bareListenWaitError(text) || danglingAskWaitError(text, task);
 }
 
 // A question about something seen or heard needs the thing to judge (PRO91).
@@ -793,14 +802,18 @@ function moveToBacklog(doc, id, now) {
 }
 
 /**
- * Answer ticket `id`'s ask `key` and every ask on the same card, inside `doc` (the CLI path; the
+ * Answer ticket `id`'s ask `key` and every ask on the same card (`dismiss`: this ticket's only), inside `doc` (the CLI path; the
  * dashboard does the same on its own state). Parks move to backlog; answers on done tickets are
  * filed as follow-ups through review filing (`newId(project)` allocates ids).
  * An answered / done ask ticks the checks it links (tickLinkedChecks); dismiss and park never do.
  * @returns {{ question, state, resolved: [{ id, key, decision, note }], parked: [ids], closed: [ids] (review tickets whose last ask this answered), filed: [{ handle, id }], unrouted: [handles], ticked: [{ id, text }] }}
  */
 export function answerAsk(doc, id, key, { action, reply = '', newId, now = new Date().toISOString(), by = 'Tal', isLive } = {}) {
-  const { members, options } = askCardOf(doc, id, key);
+  const card = askCardOf(doc, id, key);
+  // FRO2650: dismiss withdraws this ticket's copy only. Dismissing the whole card killed the
+  // identical question just re-filed on another ticket; an answer still settles every twin.
+  const members = action === 'dismiss' ? card.members.filter(m => m.id === id) : card.members;
+  const { options } = card;
   const out = { question: '', state: '', resolved: [], parked: [], filed: [], unrouted: [], ticked: [], closed: [], closedByChecks: [], unpinned: [] };
   const toFile = [];
   let filedTo = ''; // the one note this answer became (twins share it)

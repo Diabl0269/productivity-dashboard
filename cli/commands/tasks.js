@@ -1980,7 +1980,7 @@ function cmdUpdate(argv) {
   if ((values.type !== undefined || values['clear-lane']) && task.type === 'epic' && !task.lane && !isClosedSection(taskSection.id)) die(EPIC_LANE_HELP);
   const becomesEpic = values.type !== undefined && task.type === 'epic';
   if (values['waiting-on']) {
-    const waitError = bareWaitError(values['waiting-on']);
+    const waitError = bareWaitError(values['waiting-on'], task);
     if (waitError) die(waitError);
   }
 

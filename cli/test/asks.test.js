@@ -713,3 +713,26 @@ test('FRO2580: an ask that quotes an eval result needs the run link', () => {
   assert.equal(evalRunProblem({ text: 'Keep it?', details: 'no eval ran: eval table not built yet' }), '');
   assert.equal(evalRunProblem({ text: 'Which colour for the eval viewer header?' }), '');
 });
+
+test('CLI: dismissing one ticket\'s question keeps its twin on another ticket open (FRO2650)', () => {
+  const dir = makeTmpDir();
+  assert.equal(runCli(['tasks', 'ask', 'T1', 'Keep it or drop it?', '--details', D], dir).status, 0);
+  assert.equal(runCli(['tasks', 'ask', 'T2', 'Keep it or drop it?', '--details', D], dir).status, 0);
+  const r = runCli(['tasks', 'answer', 'T1', '1', '--dismiss'], dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readTask(dir, 'T1').asks[0].state, 'dismissed');
+  assert.equal(readTask(dir, 'T2').asks[0].state, 'open');
+});
+
+test('CLI: a waiting-on line pointing at a question the ticket does not have is refused (FRO2650)', () => {
+  const dir = makeTmpDir();
+  for (const line of ['Tal: pick A/B/C on the box-mark ask', 'Tal: answer the question']) {
+    const r = runCli(['tasks', 'update', 'T1', '--waiting-on', line], dir);
+    assert.notEqual(r.status, 0, line);
+    assert.match(r.stderr, /ch tasks ask/);
+  }
+  assert.equal(runCli(['tasks', 'update', 'T1', '--waiting-on', 'Tal: a call'], dir).status, 0);
+  assert.equal(runCli(['tasks', 'ask', 'T1', 'Keep it or drop it?', '--details', D], dir).status, 0);
+  const r = runCli(['tasks', 'update', 'T1', '--waiting-on', 'Tal: pick A/B on the mark ask'], dir);
+  assert.equal(r.status, 0, r.stderr);
+});
