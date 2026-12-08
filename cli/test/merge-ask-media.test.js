@@ -84,3 +84,22 @@ test('CLI: add --type epic adds auto, lint warns without it, a merge waiting-on 
   assert.notEqual(refused.status, 0);
   assert.match(refused.stderr, /--merge-pr/);
 });
+
+test('a waiting-on line pointing Tal at a check is refused (FRO2683)', () => {
+  assert.match(bareWaitError('Tal: frog pitch pick on X1 check (AB2678: reply low, lower, or none)'), /--link-check/);
+  assert.match(bareWaitError('Tal: the pitch choice (the AB2678 check on AB1018)'), /--link-check/);
+  assert.match(bareWaitError('Tal: answer check 13'), /--link-check/);
+  assert.equal(bareWaitError('Tal: check your inbox for the store email'), '');
+  assert.equal(bareWaitError('Claude: run check 2 on AB1'), '');
+});
+
+test('a linked check with something to play counts as the thing a heard question judges (FRO2683)', () => {
+  const ask = extra => addAsk({ id: 'A1' }, {
+    text: 'Which sounds most like a frog?', options: ['A: low', 'B: lower'],
+    details: 'Frog pitch card: play each named clip and pick one; the next round starts from it.', ...extra,
+  });
+  const checkRefs = [{ id: 'A9', text: 'A1: frog pitch' }];
+  assert.throws(() => ask({}), /thing to judge/);
+  assert.throws(() => ask({ checkRefs }), /thing to judge/);
+  assert.equal(ask({ checkRefs, linkedMedia: true }).state, 'open');
+});

@@ -20,7 +20,7 @@ import { tagChip } from './ask-tag-ui.js';
 import { startNowPrompt, startNowAnswer } from '../../shared/ask-start-now.js';
 import { claudeCodeSessionUrl } from '../../shared/claude-deeplink.js';
 import { readDefaultFolder } from './claude-launch.js';
-import { openProjectButton, playVideoButton, audioPlayer, evidenceUrl, showEvidenceToast } from './check-evidence.js';
+import { openProjectButton, playVideoButton, audioPlayer, checkStill, evidenceUrl, showEvidenceToast } from './check-evidence.js';
 
 // The text box that is open per surface: { handle, mode: 'answer' | 'park' }; drafts survive re-renders.
 const typing = new Map(); // surface ('plan' | 'overview') -> { handle, mode }
@@ -229,7 +229,8 @@ function mediaBlock(card, state) {
     a.appendChild(img);
     wrap.appendChild(a);
   }
-  if (m.audio) wrap.appendChild(audioPlayer({ audio: m.audio }, 1, label));
+  // FRO2683: an ask clip the linked check already plays under its name is not shown twice.
+  if (m.audio && !checks.some(c => c.clips?.some(clip => clip.audio === m.audio) || c.audio === m.audio)) wrap.appendChild(audioPlayer({ audio: m.audio }, 1, label));
   const evalLink = evalRunLink(card);
   if (evalLink) {
     const a = el('a', 'rp-btn rp-ask-eval-link', evalLink.text);
@@ -262,6 +263,9 @@ function settlesBlock(state, card) {
     if (check?.handedTo) { item.appendChild(document.createTextNode(' → ')); item.appendChild(idButton(check.handedTo, 'rp-link rp-review-id')); }
     if (check?.project && !shown.has(check.project)) { shown.add(check.project); item.appendChild(document.createTextNode(' ')); const btn = openProjectButton(check.project, undefined, null); item.appendChild(btn); const chip = heldPrChip(check, [btn]); if (chip) { item.appendChild(document.createTextNode(' ')); item.appendChild(chip); } } // WEB56: a held check's button opens its branch build
     if (check?.video) { item.appendChild(document.createTextNode(' ')); item.appendChild(playVideoButton(check, 1, item, `${ref.id} check`)); }
+    // FRO2683: the linked check is hidden while the question is open, so the card carries what to hear and see.
+    if (check?.clips?.length || check?.audio) item.appendChild(audioPlayer(check, 1, `${ref.id} check`));
+    if (check?.image) item.appendChild(checkStill(check, 1, `${ref.id} check`));
     wrap.appendChild(item);
   }
   return wrap;
