@@ -50,6 +50,8 @@ function mediaRelOrDie(value, kind) {
   return rel;
 }
 
+const checkHasMedia = c => !!(c?.clips?.length || c?.audio || c?.video || c?.image || c?.project);
+
 const ASK_EVAL_USAGE = 'usage: ch tasks ask-eval <id> <ask n> (--eval-run <viewer run url> [--eval-run-label "<what it tested>"] | --no-eval "<why no eval ran>")';
 const ASK_USAGE = 'usage: ch tasks ask <id> "<question, max 140 chars>" [--option "A: ..."]... [--recommend A] --details "<at least 60 chars: which screen or card, what to try, why it matters>" [--video|--audio|--image|--project <path>] [--board <claude.ai artifact url>] [--eval-run <viewer run url> [--eval-run-label "<what it tested>"]] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--no-media "<why>"]] [--same-judgement | --not-same "<why>"] [--link-check <ticket>:<n>]... [--tag marketing|design|merge|taste|account|unblocks] [--read-by <job-slug>] [--start-card] [--json]';
 
@@ -111,7 +113,7 @@ export async function cmdAsk(argv) {
   try {
     ask = addAsk(task, {
       text, by: values['ask-by'], mergePr: values['merge-pr'], options: values.option, recommend: values.recommend,
-      details: values.details, link: values.link, media, evalRun: evalRunOf(values), sameAs: values['same-as'], checkRefs, notSame: values['not-same'], tag: values.tag, readBy: values['read-by'], startCard: values['start-card'] === true, noMedia: values['no-media'],
+      details: values.details, link: values.link, media, evalRun: evalRunOf(values), sameAs: values['same-as'], checkRefs, linkedMedia: refSet.some(o => checkHasMedia(o.check)), notSame: values['not-same'], tag: values.tag, readBy: values['read-by'], startCard: values['start-card'] === true, noMedia: values['no-media'],
       labels: labelsOf(doc, task),
     });
   } catch (e) { die(`ask: ${e.message}`); }

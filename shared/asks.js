@@ -119,9 +119,18 @@ export function danglingAskWaitError(text, task) {
   return 'this waiting-on line points Tal at a question the ticket does not have open (he sees the line with nothing to answer): file it with ch tasks ask <id> "<question>" --option "A: ..." --details "<which screen and control to look at>", which sets waiting-on itself';
 }
 
+// "the FRO2678 check on FRO1018", "check 13", "reply with low, lower": words that send Tal to a check card for the thing to judge.
+const POINTS_AT_CHECK_RE = /\bchecks?\s*#?\d+\b|\b[A-Z]{1,8}\d+\b[^.;]{0,40}\bcheck\b|\bcheck\b[^.;]{0,20}\b[A-Z]{1,8}\d+\b|\breply with\b/;
+/** FRO2683: error for a waitingOn that points Tal at a check (a card with nothing to play), else ''. */
+export function checkPointerWaitError(text) {
+  const t = String(text ?? '');
+  if (!TAL_RE.test(t) || !POINTS_AT_CHECK_RE.test(t)) return '';
+  return 'this waiting-on line points Tal at a check (his card shows only the text, nothing to play or open): if the check is enough, set no waiting-on; if the ticket must wait for the answer, file ch tasks ask <id> "<question>" --option "A: ..." --link-check <ticket>:<n> --tag unblocks --details "<...>", whose card plays the check\'s clips';
+}
+
 /** Why this hand-set waitingOn would make a text-only card for Tal, else ''. `task` holds the asks it may point at. */
 export function bareWaitError(text, task) {
-  return bareMergeWaitError(text) || bareListenWaitError(text) || danglingAskWaitError(text, task);
+  return bareMergeWaitError(text) || bareListenWaitError(text) || danglingAskWaitError(text, task) || checkPointerWaitError(text);
 }
 
 // A question about something seen or heard needs the thing to judge (PRO91).
@@ -277,7 +286,7 @@ export function setAskEvalRun(task, n, { evalRun, noEval } = {}) {
  * empty question, a bad date, PR URL, option, recommendation or media path, or a taste question.
  */
 export function addAsk(task, {
-  text, by, mergePr, options, recommend, details, media, evalRun, sameAs, checkRefs, notSame, labels, link, tag, readBy, startCard, noMedia, now = new Date().toISOString(),
+  text, by, mergePr, options, recommend, details, media, evalRun, sameAs, checkRefs, linkedMedia, notSame, labels, link, tag, readBy, startCard, noMedia, now = new Date().toISOString(),
 } = {}) {
   if (isKillCommandText(text) || isKillCommandText(details)) {
     throw new Error('a kill command is not a question for Tal: tell the session that owns the stuck process, then kill it yourself by pid (never pkill/killall) and note it on the ticket');
@@ -327,7 +336,8 @@ export function addAsk(task, {
     || (labels || []).some(l => MEDIA_LABELS.includes(String(l).toLowerCase()));
   // A start card only asks when to start a session; there is nothing to judge, so the seen/heard and design-link rules do not apply.
   const noJudge = startCard === true;
-  if (!exempt && !noJudge && seenHeard && !Object.keys(m).length) {
+  // FRO2683: a linked check's sound / video / picture / project is shown on the card, so it is the thing to judge.
+  if (!exempt && !noJudge && seenHeard && !Object.keys(m).length && !(linkedMedia && refs.length)) {
     throw new Error('a question about something seen or heard needs the thing to judge: --video, --audio, --image, --project or --board');
   }
   const designAsk = (labels || []).some(l => String(l).toLowerCase() === 'ui')
