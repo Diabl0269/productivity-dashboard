@@ -17,3 +17,11 @@ test('plain words, a same-sound claim and checks without a clip pass', () => {
   assert.equal(listenCheckProblem({ audio, text: 'The two takes should sound the same. Do they?' }), null);
   assert.equal(listenCheckProblem({ text: 'Is the knee of the curve readable?' }), null);
 });
+
+test('a pick over several clips says what to reply with (FRO2678)', () => {
+  const clips = ['real', 'low', 'lower'].map(label => ({ label, audio: `FRO1/${label}.wav` }));
+  const check = text => ({ audio, clips, text });
+  assert.match(listenCheckProblem(check('Listen for a deeper croak. Which sounds most like a frog?')), /Reply with/);
+  assert.equal(listenCheckProblem(check('Listen for a deeper croak. Which is it? Reply with low, lower or none.')), null);
+  assert.equal(listenCheckProblem(check('Listen for a deeper croak. Is low deeper than lower?')), null);
+});
