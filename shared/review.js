@@ -382,6 +382,9 @@ export function checkWorthReviewerProblems(items, { existing = [], fixtures = fa
 // AGE332 (Tal: "not sure what bump you're talking about"): a check with a clip is read by someone listening, not by a DSP engineer.
 const LISTEN_FOR_RE = /\blisten for\b|\bshould sound the same\b/i;
 const LISTEN_JARGON_RE = /\b(?:resonant bump|knee|harmonics?)\b/i;
+// FRO2678 (Tal: "not sure what exactly i should pick"): a pick among several clips says which words to answer with.
+const WHICH_RE = /\bwhich\b/i;
+const REPLY_WITH_RE = /\b(?:reply|answer) with\b/i;
 
 /** Why a check with an audio clip is unclear to the ear, or null. */
 export function listenCheckProblem(check) {
@@ -390,6 +393,9 @@ export function listenCheckProblem(check) {
   const jargon = LISTEN_JARGON_RE.exec(text);
   if (jargon) return `says "${jargon[0]}": use everyday words for what the ear hears (where in the clip, brighter, thinner, louder)`;
   if (!LISTEN_FOR_RE.test(text)) return 'a sound check says what to listen for: add "Listen for <where in the clip and what each side does>", or "the two should sound the same"';
+  if ((check.clips?.length || 0) >= 3 && WHICH_RE.test(text) && !REPLY_WITH_RE.test(text)) {
+    return 'asks "which" over several clips without saying what to answer: add "Reply with <the names to choose from, or none>" and what the choice changes';
+  }
   return null;
 }
 
