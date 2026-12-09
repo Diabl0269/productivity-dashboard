@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeHomeConfig } from '../../shared/home-config.js';
+import { partsOf } from '../../shared/home-config-queues.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const norm = queues => normalizeHomeConfig({ version: 1, groups: [], queues });
@@ -13,7 +14,7 @@ test('a minimal queue gets the defaults', () => {
   const { config, errors } = norm([{ id: 'menu', title: 'Next bakes', file: 'docs/menu.md' }]);
   assert.deepEqual(errors, []);
   assert.deepEqual(config.queues, [{
-    id: 'menu', title: 'Next bakes', file: 'docs/menu.md', show: 4, dropAs: null, hiddenStatuses: ['skipped', 'made'], check: null,
+    id: 'menu', title: 'Next bakes', file: 'docs/menu.md', show: 4, dropAs: null, hiddenStatuses: ['skipped', 'made'], check: null, parts: null, info: null,
   }]);
 });
 
@@ -64,4 +65,37 @@ test('the shipped example config has a valid bakery queue', () => {
   assert.deepEqual(errors, []);
   assert.equal(config.queues.length, 1);
   assert.equal(config.queues[0].id, 'next-bakes');
+});
+
+test('parts: one card, several files; a part inherits the queue show/dropAs and keeps its own check', () => {
+  const check = { command: ['node', 'c.js'], cwd: 'tools' };
+  const { config, errors } = norm([{
+    id: 'videos', title: 'Videos', show: 6, dropAs: 'skipped', info: ' How it works.\nSecond line. ',
+    parts: [{ id: 'a', label: 'Short', file: 'a.md', check }, { id: 'b', file: 'b.md', show: 2, dropAs: null }],
+  }]);
+  assert.deepEqual(errors, []);
+  const q = config.queues[0];
+  assert.equal(q.file, null);
+  assert.equal(q.info, 'How it works.\nSecond line.');
+  assert.deepEqual(q.parts.map(p => [p.id, p.label, p.file, p.show, p.dropAs, p.check]), [
+    ['a', 'Short', 'a.md', 6, 'skipped', check], ['b', 'b', 'b.md', 2, 'skipped', null],
+  ]);
+});
+
+test('parts: bad parts are skipped with a reason; no usable part skips the queue', () => {
+  const { config, errors } = norm([
+    { id: 'x', title: 'X', parts: [{ id: 'a', file: 'a.md' }, { id: 'a', file: 'b.md' }, { id: 'c', file: 'c.txt' }, 'text', { file: 'd.md' }], file: 'ignored.md' },
+    { id: 'y', title: 'Y', parts: [{ id: 'a', file: 'nope' }] },
+    { id: 'z', title: 'Z', parts: 'x' },
+  ]);
+  assert.deepEqual(config.queues.map(q => [q.id, q.parts.map(p => p.id)]), [['x', ['a']]]);
+  const text = errors.join('\n');
+  for (const part of ['used twice', '.md path relative', 'should be an object', '"id" is missing', 'own "file" is ignored', 'no usable part', '"parts" should be a list']) {
+    assert.ok(text.includes(part), `expected a problem mentioning ${part}\n${text}`);
+  }
+});
+
+test('partsOf: a single-file queue is one unlabelled part of the same shape', () => {
+  const q = norm([{ id: 'menu', title: 'T', file: 'm.md', show: 3, dropAs: 'skipped' }]).config.queues[0];
+  assert.deepEqual(partsOf(q).map(p => [p.id, p.label, p.file, p.show, p.dropAs]), [['menu', null, 'm.md', 3, 'skipped']]);
 });

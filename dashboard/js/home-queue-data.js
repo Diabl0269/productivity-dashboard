@@ -11,12 +11,13 @@ async function answer(res) {
   throw Object.assign(new Error(body?.error || `The server answered ${res.status}.`), { status: res.status });
 }
 
-export async function fetchQueue(project, id) {
-  const q = `?${project ? `project=${encodeURIComponent(project)}&` : ''}id=${encodeURIComponent(id)}`;
+/** `part` names the file of a queue that shows several (config "parts"); leave it out for a single-file queue. */
+export async function fetchQueue(project, id, part) {
+  const q = `?${project ? `project=${encodeURIComponent(project)}&` : ''}id=${encodeURIComponent(id)}${part ? `&part=${encodeURIComponent(part)}` : ''}`;
   return answer(await fetch(`${URL_BASE}${q}`, { cache: 'no-store' }));
 }
 
-/** body: { id, etag, op, ... } as in server/home/queue-route.js. */
+/** body: { id, part?, etag, op, ... } as in server/home/queue-route.js. */
 export async function putQueue(project, body) {
   const q = project ? `?project=${encodeURIComponent(project)}` : '';
   return answer(await fetch(`${URL_BASE}${q}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }));

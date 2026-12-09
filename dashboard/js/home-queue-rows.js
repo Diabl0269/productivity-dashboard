@@ -45,17 +45,22 @@ export function fillRow(li, item) {
   setText(p.title, item.title);
   p.title.title = item.title;
   const chips = chipsOf(item.fields);
-  const key = chips.map(c => `${c.key}\u0000${c.value}`).join('\u0001');
+  const key = [item.label || '', ...chips.map(c => `${c.key}\u0000${c.value}`)].join('\u0001');
   if (p.chipKey !== key) {
     p.chipKey = key;
     p.chips.textContent = '';
+    if (item.label) { // a card that shows several files marks what each row is, first and always visible
+      const kind = el('span', 'rp-chip rp-chip-later hm-q-chip hm-q-kind', item.label);
+      kind.title = item.label;
+      p.chips.appendChild(kind);
+    }
     for (const c of chips) {
       const chip = el('span', 'rp-chip rp-chip-later hm-q-chip', c.value);
       chip.title = `${c.key}: ${c.value}`;
       p.chips.appendChild(chip);
     }
   }
-  li.setAttribute('aria-label', `${item.title}. Enter edits, Alt+Up and Alt+Down move, Delete drops.`);
+  li.setAttribute('aria-label', `${item.label ? `${item.label}: ` : ''}${item.title}. Enter edits, Alt+Up and Alt+Down move, Delete drops.`);
   p.drop.setAttribute('aria-label', `Drop ${item.title}`);
   p.drop.title = 'Drop this item (Delete)';
   if (p.editor) syncEditor(li, item);
