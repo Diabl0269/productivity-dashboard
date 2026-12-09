@@ -45,7 +45,7 @@ export function fillRow(li, item) {
   setText(p.title, item.title);
   p.title.title = item.title;
   const chips = chipsOf(item.fields);
-  const key = chips.map(c => `${c.key}\u0000${c.value}`).join('\u0001');
+  const key = [...chips.map(c => `${c.key}\u0000${c.value}`)].join('\u0001');
   if (p.chipKey !== key) {
     p.chipKey = key;
     p.chips.textContent = '';

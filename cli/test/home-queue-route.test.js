@@ -193,3 +193,47 @@ test('a move that changes nothing writes nothing and hands out no undo', async (
   assert.equal(out.undo, null);
   assert.equal(read(s.file), FILE);
 });
+
+// ===== one queue, several files (parts) =====
+
+function setupParts() {
+  const s = setup();
+  fs.writeFileSync(path.join(s.dir, 'docs', 'clips.md'), '## Clip A\n- status: idea\n\n## Clip B\n- length: 1\n');
+  const home = path.join(s.dir, 'home.config.json');
+  fs.writeFileSync(home, JSON.stringify({ version: 1, groups: [], queues: [{ id: 'videos', title: 'Videos', show: 3, parts: [
+    { id: 'shorts', label: 'Short', file: 'docs/menu.md', dropAs: 'skipped' }, { id: 'clips', label: 'Homepage clip', file: 'docs/clips.md' },
+  ], info: 'How.' }] }));
+  return { ...s, clips: path.join(s.dir, 'docs', 'clips.md') };
+}
+const GETP = (s, part) => getRoute.handle({ url: new URL(`http://x/api/home/queue?project=bakery&id=videos${part === undefined ? '' : `&part=${part}`}`), deps: { dataRoot: s.data } });
+
+test('parts: GET answers per part with its label; a missing or unknown part is refused', async () => {
+  const s = setupParts();
+  const a = (await GETP(s, 'shorts')).body;
+  assert.deepEqual([a.id, a.part, a.label, a.dropAs, a.show], ['videos', 'shorts', 'Short', 'skipped', 3]);
+  assert.deepEqual(a.items.map(i => i.id), ['Rye#0', 'Bagel#0', 'Tart#0']);
+  const b = (await GETP(s, 'clips')).body;
+  assert.deepEqual(b.items.map(i => i.id), ['Clip A#0', 'Clip B#0']);
+  await assert.rejects(() => GETP(s), e => e.status === 400);
+  await assert.rejects(() => GETP(s, 'nope'), e => e.status === 404);
+});
+
+test('parts: a write goes to the part\'s own file with its own etag and undo; the other file is untouched', async () => {
+  const s = setupParts();
+  const before = read(s.file);
+  const g = (await GETP(s, 'clips')).body;
+  const out = (await PUT(s, { id: 'videos', part: 'clips', etag: g.etag, op: 'move', itemId: 'Clip A#0', to: 1 })).body;
+  assert.deepEqual(out.items.map(i => i.id), ['Clip B#0', 'Clip A#0']);
+  assert.ok(read(s.clips).startsWith('## Clip B'));
+  assert.equal(read(s.file), before);
+  // An etag of the other part's file is stale here.
+  const other = (await GETP(s, 'shorts')).body;
+  await assert.rejects(() => PUT(s, { id: 'videos', part: 'clips', etag: other.etag, op: 'drop', itemId: 'Clip B#0' }), e => e.status === 409);
+  // dropAs is the part's own: shorts mark skipped, clips delete.
+  const d = (await PUT(s, { id: 'videos', part: 'shorts', etag: other.etag, op: 'drop', itemId: 'Rye#0' })).body;
+  assert.match(read(s.file), /## Rye\n- status: skipped/);
+  const u = (await PUT(s, { id: 'videos', part: 'shorts', etag: d.etag, op: 'undo', token: d.undo })).body;
+  assert.equal(read(s.file), before);
+  assert.equal(u.items[0].id, 'Rye#0');
+  await assert.rejects(() => PUT(s, { id: 'videos', etag: g.etag, op: 'drop', itemId: 'x' }), e => e.status === 400);
+});

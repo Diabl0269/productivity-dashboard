@@ -2,9 +2,12 @@
 // config, listing the first items of a markdown file. Reorder by dragging or with Alt+Up / Alt+Down on a row,
 // Enter opens a row's fields for editing, Drop (or Delete) removes an item and offers Undo. The server owns the
 // file (server/home/queue-route.js); this file only paints, keeps focus where it was and sends the changes.
+// A queue with "parts" (several files) is still one card; its rows are marked with the part's label.
 // No queues in the config: no card at all. The card is the Overview's card (makeCard), so it looks like its siblings.
 
 import { el, makeCard, reveal, tick } from './home-overview-cards.js';
+import { partsOf } from '../../shared/home-config-queues.js';
+import { attachCardInfo } from './home-card-info.js';
 import { fetchQueue, putQueue, moveTarget, reordered, sameItems, plainError, droppedText } from './home-queue-data.js';
 import { syncItems, openEditor, closeEditor, flashSaved } from './home-queue-rows.js';
 import { enableDrag } from './home-queue-drag.js';
@@ -14,18 +17,43 @@ const UNDO_MS = 10e3;
 
 function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
 
+/**
+ * One card per queue. A queue with several files ("parts") is still one card: each part is its own list with its own
+ * state (items, etag, undo, check lines), so every change is written to that part's file. `p` below is one part.
+ */
 function buildPanel(queue, project) {
-  const c = makeCard({ id: `queue-${queue.id}`, title: queue.title, follow: () => c.list.querySelector('.hm-q-row:not(.hm-q-leaving)')?.focus(), label: `${queue.title}: go to the first item` });
-  const p = {
-    ...c, queue, project, items: [], rows: new Map(), etag: null, loadedAt: 0, loading: false, pending: 0, chain: Promise.resolve(),
-    broken: false, sticky: '', latest: null, editing: null, undo: null, undoTimer: 0, tabId: null, dead: false,
+  const c = makeCard({ id: `queue-${queue.id}`, title: queue.title, follow: () => c.card.querySelector('.hm-q-row:not(.hm-q-leaving)')?.focus(), label: `${queue.title}: go to the first item` });
+  const g = { card: c.card, queue, project, parts: [], dead: false, info: null };
+  c.card.classList.add('hm-q-card');
+  c.btn.dataset.hmKey = `q-head-${queue.id}`;
+  c.list.remove();
+  c.empty.remove();
+  const multi = !!queue.parts;
+  for (const part of partsOf(queue)) {
+    const p = buildPart(g, c, queue, part, project, multi);
+    g.parts.push(p);
+    c.card.insertBefore(p.box, c.more);
+  }
+  g.paintHead = () => {
+    tick(c.count, g.parts.reduce((n, p) => n + p.total, 0));
+    setText(c.sub, g.parts.map(p => p.subText).filter(Boolean).join(multi ? '; ' : ', '));
   };
-  p.card.classList.add('hm-q-card');
-  p.btn.dataset.hmKey = `q-head-${queue.id}`;
+  if (queue.info) g.info = attachCardInfo(c.card.querySelector('.hm-ov-head'), { title: queue.title, text: queue.info });
+  return g;
+}
+
+function buildPart(g, c, queue, part, project, multi) {
+  const p = {
+    card: c.card, btn: c.btn, g, project, items: [], rows: new Map(), etag: null, loadedAt: 0, loading: false, pending: 0, chain: Promise.resolve(),
+    broken: false, sticky: '', latest: null, editing: null, undo: null, undoTimer: 0, tabId: null, dead: false, total: 0, subText: '', label: multi ? part.label : null, heading: multi ? part.heading : null,
+    queue: { id: queue.id, part: multi ? part.id : null, show: part.show, dropAs: part.dropAs, title: queue.title },
+  };
+  p.box = el('div', 'hm-q-part');
   const list = el('ul', 'hm-q-list');
-  list.setAttribute('aria-label', queue.title);
-  c.list.replaceWith(list);
+  list.setAttribute('aria-label', multi ? `${queue.title}: ${part.heading}` : queue.title);
   p.list = list;
+  p.empty = el('p', 'hm-ov-empty');
+  p.empty.hidden = true;
   p.error = el('p', 'hm-q-error');
   p.error.setAttribute('role', 'alert');
   p.error.hidden = true;
@@ -40,16 +68,15 @@ function buildPanel(queue, project) {
   p.undoBtn.type = 'button';
   p.undoBtn.addEventListener('click', () => undo(p));
   p.toast.append(p.toastText, p.undoBtn);
-  p.card.insertBefore(p.error, list);
-  p.card.insertBefore(p.warn, list);
-  p.card.insertBefore(list, p.more);
-  p.card.append(p.toast);
+  p.box._p = p;
+  if (queue.parts?.length > 1) p.box.append(el('p', 'hm-ov-sub hm-q-heading', part.heading)); // only a card with 2+ lists names them
+  p.box.append(p.empty, p.error, p.warn, list, p.toast);
   setText(p.empty, 'Loading...');
   reveal(p.empty, true);
   p.act = { drop: id => drop(p, id), toggle: id => toggle(p, id) };
   p.offDrag = enableDrag(list, (id, to) => move(p, id, to));
   list.addEventListener('keydown', e => rowKeys(p, e));
-  p.card.addEventListener('keydown', (e) => {
+  p.box.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && p.undo && !e.target.closest?.('input')) { e.preventDefault(); undo(p); }
   });
   return p;
@@ -60,9 +87,11 @@ function buildPanel(queue, project) {
 function render(p, out) {
   p.etag = out.etag;
   p.loadedAt = Date.now();
-  tick(p.count, out.total || 0);
+  p.total = out.total || 0;
   const shown = out.items.length;
-  setText(p.sub, [out.total > shown ? `first ${shown}` : '', out.hidden ? `${out.hidden} hidden` : ''].filter(Boolean).join(', '));
+  p.subText = [out.total > shown ? `first ${shown}` : '', out.hidden ? `${out.hidden} hidden` : ''].filter(Boolean).join(', ');
+  if (p.label && p.subText) p.subText = `${p.label}: ${p.subText}`;
+  p.g.paintHead();
   showError(p, out.error || p.sticky || '');
   const warnKey = out.violations.join('\n');
   if (p.warnKey !== warnKey) {
@@ -71,7 +100,7 @@ function render(p, out) {
     for (const v of out.violations) p.warn.appendChild(el('li', 'hm-q-warn-line', v));
   }
   reveal(p.warn, out.violations.length > 0);
-  setText(p.empty, out.error ? '' : 'Nothing in this queue.');
+  setText(p.empty, out.error ? '' : p.label ? `No ${p.label} queued.` : 'Nothing in this queue.');
   reveal(p.empty, !out.error && out.total === 0);
   setItems(p, out.items);
 }
@@ -99,7 +128,7 @@ export async function load(p) {
   if (p.loading || p.pending || p.dead) return;
   p.loading = true;
   try {
-    const out = await fetchQueue(p.project, p.queue.id);
+    const out = await fetchQueue(p.project, p.queue.id, p.queue.part);
     if (p.dead || p.pending) return;
     render(p, out);
   } catch (e) {
@@ -117,7 +146,7 @@ function send(p, body, { onOk } = {}) {
   p.chain = p.chain.then(async () => {
     try {
       if (p.broken) return;
-      const out = await putQueue(p.project, { id: p.queue.id, etag: p.etag, ...body });
+      const out = await putQueue(p.project, { id: p.queue.id, ...(p.queue.part ? { part: p.queue.part } : {}), etag: p.etag, ...body });
       p.etag = out.etag;
       p.latest = out;
       onOk?.(out);
@@ -250,13 +279,14 @@ function rowKeys(p, e) {
   if (onRow && e.key === 'Delete') { e.preventDefault(); e.stopPropagation(); drop(p, id); return; }
   if (e.key === 'Escape' && li._parts.editor) { e.preventDefault(); e.stopPropagation(); close(p, id); return; }
   if (onRow && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
-    const rows = [...p.list.querySelectorAll('.hm-q-row:not(.hm-q-leaving)')];
+    const rows = [...p.card.querySelectorAll('.hm-q-row:not(.hm-q-leaving)')]; // Up/Down/Home/End walk every list of the card
     const i = rows.indexOf(li);
     const j = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
     e.preventDefault();
     e.stopPropagation();
-    p.tabId = rows[j].dataset.id;
-    for (const [rid, r] of p.rows) r.tabIndex = rid === p.tabId ? 0 : -1;
+    const to = rows[j].closest('.hm-q-part')._p;
+    to.tabId = rows[j].dataset.id;
+    for (const [rid, r] of to.rows) r.tabIndex = rid === to.tabId ? 0 : -1;
     rows[j].focus();
     rows[j].scrollIntoView?.({ block: 'nearest' });
   }
@@ -286,16 +316,20 @@ export function mountQueues(grid, before) {
           panels.set(key, p);
           grid.insertBefore(p.card, before);
         }
-        if (!p.editing && Date.now() - p.loadedAt > REFRESH_MS) load(p);
+        for (const part of p.parts) if (!part.editing && Date.now() - part.loadedAt > REFRESH_MS) load(part);
       }
     },
     dispose() { for (const p of panels.values()) destroy(p); panels.clear(); },
   };
 }
 
-function destroy(p) {
-  p.dead = true;
-  p.offDrag();
-  clearTimeout(p.undoTimer);
-  p.card.remove();
+function destroy(g) {
+  g.dead = true;
+  for (const p of g.parts) {
+    p.dead = true;
+    p.offDrag();
+    clearTimeout(p.undoTimer);
+  }
+  g.info?.dispose();
+  g.card.remove();
 }
