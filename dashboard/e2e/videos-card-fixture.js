@@ -18,8 +18,8 @@ const home = JSON.parse(fs.readFileSync(file, 'utf8'));
 home.queues = [{
   id: 'videos', title: 'Videos', show: 6,
   parts: [
-    { id: 'shorts', label: 'Short', file: 'docs/shorts.md', dropAs: 'skipped' },
-    { id: 'homepage-clips', label: 'Homepage clip', file: 'docs/clips.md', dropAs: 'skipped' },
+    { id: 'shorts', label: 'Short', heading: 'Shorts', file: 'docs/shorts.md', dropAs: 'skipped' },
+    { id: 'homepage-clips', label: 'Homepage clip', heading: 'Homepage clips', file: 'docs/clips.md', dropAs: 'skipped' },
   ],
   info: 'How videos get made.\nShorts: every Monday the weekly run plans the next short and asks you on a card. After your go, the sound is made first and sent to you as a clip to approve. Once you approve it, the video records overnight (22:00-07:00, Mac idle) and comes back as one watch card. You post it with /publish-short.\nA format whose sound you approved 3 times in a row with no notes skips the sound step; a sound note brings it back.\nHomepage clips: short feature clips for the website, also sound first, then video.',
 }];

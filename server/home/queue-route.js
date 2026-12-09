@@ -52,7 +52,7 @@ async function payloadOf(queue, configPath, text, extra = {}) {
   const { visible, hidden } = listItems(parsed, queue);
   return {
     id: queue.id, part: queue.part, title: queue.title, label: queue.label,
-    items: visible.slice(0, queue.show).map(i => ({ id: i.id, title: i.title, fields: i.fields, ...(queue.label ? { label: queue.label } : {}) })),
+    items: visible.slice(0, queue.show).map(i => ({ id: i.id, title: i.title, fields: i.fields})),
     total: visible.length, hidden, show: queue.show, dropAs: queue.dropAs,
     violations: await runQueueCheck(queue, path.dirname(configPath)),
     etag: etagOf(text), ...extra,

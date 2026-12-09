@@ -71,14 +71,14 @@ test('parts: one card, several files; a part inherits the queue show/dropAs and 
   const check = { command: ['node', 'c.js'], cwd: 'tools' };
   const { config, errors } = norm([{
     id: 'videos', title: 'Videos', show: 6, dropAs: 'skipped', info: ' How it works.\nSecond line. ',
-    parts: [{ id: 'a', label: 'Short', file: 'a.md', check }, { id: 'b', file: 'b.md', show: 2, dropAs: null }],
+    parts: [{ id: 'a', label: 'Short', heading: 'Shorts', file: 'a.md', check }, { id: 'b', file: 'b.md', show: 2, dropAs: null }],
   }]);
   assert.deepEqual(errors, []);
   const q = config.queues[0];
   assert.equal(q.file, null);
   assert.equal(q.info, 'How it works.\nSecond line.');
-  assert.deepEqual(q.parts.map(p => [p.id, p.label, p.file, p.show, p.dropAs, p.check]), [
-    ['a', 'Short', 'a.md', 6, 'skipped', check], ['b', 'b', 'b.md', 2, 'skipped', null],
+  assert.deepEqual(q.parts.map(p => [p.id, p.label, p.heading, p.file, p.show, p.dropAs, p.check]), [
+    ['a', 'Short', 'Shorts', 'a.md', 6, 'skipped', check], ['b', 'b', 'b', 'b.md', 2, 'skipped', null],
   ]);
 });
 

@@ -10,8 +10,8 @@
  *   hiddenStatuses  status values whose items are not listed (default skipped and made)
  *   check  { command: [argv...], cwd? } run without a shell after every write and on every read;
  *          exit 1 means its output lines are problems to show
- *   parts  one card showing several files: [{ id, label, file, show?, dropAs?, hiddenStatuses?, check? }]. The card lists
- *          each part's items, each row marked with its `label`; a part leaves out what the queue itself sets
+ *   parts  one card showing several files: [{ id, label, heading?, file, show?, dropAs?, hiddenStatuses?, check? }]. The card lists
+ *          each part's items under a small subheading (`heading`, default `label`; shown only with 2+ parts); a part leaves out what the queue itself sets
  *          (show, dropAs, hiddenStatuses) and uses those. With "parts", the queue has no "file" of its own.
  *          Without "parts" (null) the queue is the single-file form above; partsOf() gives both the same shape.
  *   info   optional text for an info button in the card's head (lines are separated by \n)
@@ -21,7 +21,7 @@ import { isPlainObject, shown, str, strList, id as checkId, unknownKeys, objList
 import { DEFAULT_HIDDEN } from './md-queue.js';
 
 const QUEUE_KEYS = ['id', 'title', 'file', 'show', 'dropAs', 'hiddenStatuses', 'check', 'parts', 'info'];
-const PART_KEYS = ['id', 'label', 'file', 'show', 'dropAs', 'hiddenStatuses', 'check'];
+const PART_KEYS = ['id', 'label', 'heading', 'file', 'show', 'dropAs', 'hiddenStatuses', 'check'];
 const CHECK_KEYS = ['command', 'cwd'];
 export const DEFAULT_SHOW = 4;
 export const MAX_SHOW = 50;
@@ -80,8 +80,9 @@ function normParts(q, where, base, errors) {
       return null;
     }
     seen.add(pid);
+    const label = str(raw, 'label', pw, errors, pid) || pid;
     return {
-      id: pid, label: str(raw, 'label', pw, errors, pid) || pid, file: raw.file, show: normShow(raw, pw, errors, base.show),
+      id: pid, label, heading: str(raw, 'heading', pw, errors, label) || label, file: raw.file, show: normShow(raw, pw, errors, base.show),
       dropAs: normDropAs(raw, pw, errors, base.dropAs), hiddenStatuses: normHidden(raw, pw, errors, base.hiddenStatuses), check: normCheck(raw, pw, errors),
     };
   }).filter(Boolean);
@@ -94,7 +95,7 @@ function normParts(q, where, base, errors) {
  */
 export function partsOf(queue) {
   if (Array.isArray(queue.parts) && queue.parts.length) return queue.parts;
-  return [{ id: queue.id, label: null, file: queue.file, show: queue.show, dropAs: queue.dropAs, hiddenStatuses: queue.hiddenStatuses, check: queue.check }];
+  return [{ id: queue.id, label: null, heading: null, file: queue.file, show: queue.show, dropAs: queue.dropAs, hiddenStatuses: queue.hiddenStatuses, check: queue.check }];
 }
 
 /** @returns {object[]} the valid queues (a duplicate id or a bad file skips that queue) */

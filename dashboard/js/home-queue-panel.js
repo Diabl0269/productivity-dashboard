@@ -45,12 +45,12 @@ function buildPanel(queue, project) {
 function buildPart(g, c, queue, part, project, multi) {
   const p = {
     card: c.card, btn: c.btn, g, project, items: [], rows: new Map(), etag: null, loadedAt: 0, loading: false, pending: 0, chain: Promise.resolve(),
-    broken: false, sticky: '', latest: null, editing: null, undo: null, undoTimer: 0, tabId: null, dead: false, total: 0, subText: '', label: multi ? part.label : null,
+    broken: false, sticky: '', latest: null, editing: null, undo: null, undoTimer: 0, tabId: null, dead: false, total: 0, subText: '', label: multi ? part.label : null, heading: multi ? part.heading : null,
     queue: { id: queue.id, part: multi ? part.id : null, show: part.show, dropAs: part.dropAs, title: queue.title },
   };
   p.box = el('div', 'hm-q-part');
   const list = el('ul', 'hm-q-list');
-  list.setAttribute('aria-label', multi ? `${queue.title}: ${part.label}` : queue.title);
+  list.setAttribute('aria-label', multi ? `${queue.title}: ${part.heading}` : queue.title);
   p.list = list;
   p.empty = el('p', 'hm-ov-empty');
   p.empty.hidden = true;
@@ -69,6 +69,7 @@ function buildPart(g, c, queue, part, project, multi) {
   p.undoBtn.addEventListener('click', () => undo(p));
   p.toast.append(p.toastText, p.undoBtn);
   p.box._p = p;
+  if (queue.parts?.length > 1) p.box.append(el('p', 'hm-ov-sub hm-q-heading', part.heading)); // only a card with 2+ lists names them
   p.box.append(p.empty, p.error, p.warn, list, p.toast);
   setText(p.empty, 'Loading...');
   reveal(p.empty, true);

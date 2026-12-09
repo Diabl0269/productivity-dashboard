@@ -207,13 +207,13 @@ function setupParts() {
 }
 const GETP = (s, part) => getRoute.handle({ url: new URL(`http://x/api/home/queue?project=bakery&id=videos${part === undefined ? '' : `&part=${part}`}`), deps: { dataRoot: s.data } });
 
-test('parts: GET answers per part with its label on every item; a missing or unknown part is refused', async () => {
+test('parts: GET answers per part with its label; a missing or unknown part is refused', async () => {
   const s = setupParts();
   const a = (await GETP(s, 'shorts')).body;
   assert.deepEqual([a.id, a.part, a.label, a.dropAs, a.show], ['videos', 'shorts', 'Short', 'skipped', 3]);
-  assert.deepEqual(a.items.map(i => [i.id, i.label]), [['Rye#0', 'Short'], ['Bagel#0', 'Short'], ['Tart#0', 'Short']]);
+  assert.deepEqual(a.items.map(i => i.id), ['Rye#0', 'Bagel#0', 'Tart#0']);
   const b = (await GETP(s, 'clips')).body;
-  assert.deepEqual(b.items.map(i => [i.id, i.label]), [['Clip A#0', 'Homepage clip'], ['Clip B#0', 'Homepage clip']]);
+  assert.deepEqual(b.items.map(i => i.id), ['Clip A#0', 'Clip B#0']);
   await assert.rejects(() => GETP(s), e => e.status === 400);
   await assert.rejects(() => GETP(s, 'nope'), e => e.status === 404);
 });

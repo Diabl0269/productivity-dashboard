@@ -1,4 +1,4 @@
-// One "Videos" card that shows two files (Short, Homepage clip): rows marked with their kind, reorder/drop written
+// One "Videos" card that shows two files (Short, Homepage clip): each list under its subheading, reorder/drop written
 // to the right file, and an info button whose tooltip opens by keyboard and closes on Esc.
 //   D=$(mktemp -d); node dashboard/e2e/videos-card-fixture.js $D
 //   CH_HOME=$D PORT=3148 node serve.js &
@@ -15,9 +15,10 @@ async (page) => {
   await card.locator('.hm-q-row').first().waitFor();
   await page.waitForTimeout(600);
   ok((await page.locator('.hm-q-card').count()) === 1, 'exactly one queue card');
-  const rows = await card.locator('.hm-q-row').evaluateAll(r => r.map(x => [x.querySelector('.hm-q-kind')?.textContent, x.querySelector('.hm-q-title').textContent]));
-  ok(JSON.stringify(rows.map(r => r[0])) === JSON.stringify(['Short', 'Short', 'Short', 'Homepage clip', 'Homepage clip']), `row kinds ${JSON.stringify(rows)}`);
-
+  const heads = await card.locator('.hm-q-heading').allTextContents();
+  ok(JSON.stringify(heads) === JSON.stringify(['Shorts', 'Homepage clips']), `subheadings ${JSON.stringify(heads)}`);
+  ok((await card.locator('.hm-q-kind').count()) === 0, 'rows carry no kind chip');
+  ok((await card.locator('.hm-q-row').count()) === 5, 'five rows');
   await card.screenshot({ path: 'docs/screenshots/videos-card.png' });
 
   // Keyboard: Alt+Down moves a clip inside its own file; ArrowDown walks from the last Short to the first clip.
