@@ -92,6 +92,7 @@ function noteItem(ctx, item) {
   li.appendChild(reviewNoteRow(item.holder, item.note, { onChange: commitReviewChange }));
   const meta = el('div', 'hn-meta');
   meta.appendChild(el('span', 'hn-chip', item.place));
+  if (item.note.page && item.note.page !== 'Home') meta.appendChild(el('span', 'hn-from', `from ${item.note.page}`));
   meta.appendChild(el('span', 'hn-age', ageOf(item.note.at)));
   if (item.ticketId) {
     meta.append(el('span', 'hn-on', 'on'), ctx.idButton(item.ticketId));

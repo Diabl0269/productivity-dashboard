@@ -905,7 +905,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // Overview "Autorun" card: GET /api/autorun -> { settings (defaults filled), off } and
+  // Home > Overview "Autorun" card: GET /api/autorun -> { settings (defaults filled), off } and
   // POST /api/autorun { maxRuns?, maxTotal?, paceStop?, reviewCap?, maxStarts?, finishedIdleMin?, off? } -> same shape.
   // Merge-writes DATA_ROOT/autorun.json (unknown keys kept, tmp + rename); off creates/removes autorun.off.
   if (url.pathname === '/api/autorun' && (req.method === 'GET' || req.method === 'POST')) {
@@ -917,6 +917,7 @@ const server = http.createServer(async (req, res) => {
       try { stored = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* missing or unreadable: defaults */ }
       if (req.method === 'POST') {
         const body = JSON.parse(await readBody(req));
+        try { stored = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { stored = null; } // read again right before writing: the API credits route writes the same file
         const checked = lib.validateSettings(body);
         if (!checked.ok) throw Object.assign(new Error(checked.error), { status: 400 });
         if (body.off !== undefined && typeof body.off !== 'boolean') throw Object.assign(new Error('off must be true or false'), { status: 400 });

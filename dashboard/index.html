@@ -59,7 +59,6 @@
   <link rel="stylesheet" href="./styles/memory.css">
   <link rel="stylesheet" href="./styles/modal.css">
   <link rel="stylesheet" href="./styles/task-detail.css?v=20260905">
-  <link rel="stylesheet" href="./styles/overview.css">
   <link rel="stylesheet" href="./styles/misc.css">
   <link rel="stylesheet" href="./styles/global-memory.css">
   <link rel="stylesheet" href="./styles/settings.css">
@@ -80,6 +79,7 @@
   <link rel="stylesheet" href="./styles/home-tickets.css">
   <link rel="stylesheet" href="./styles/home-overview.css">
   <link rel="stylesheet" href="./styles/home-queue.css">
+  <link rel="stylesheet" href="./styles/home-autorun.css">
   <link rel="stylesheet" href="./styles/home-api-credits.css">
   <link rel="stylesheet" href="./styles/home-map.css">
 </head>
@@ -100,6 +100,8 @@
           <div id="filePath" class="file-path"></div>
         </div>
       </div>
+      <!-- Search and commands, Add note and usage on every page (js/home-view.js mountSharedChrome, PRO171) -->
+      <div class="app-chrome app-tools" id="appTools" role="region" aria-label="Search, notes and usage"></div>
       <div class="buttons">
         <button id="themeToggle" aria-label="Theme: Dark (click to cycle)" title="Theme: Dark (click to cycle)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -114,8 +116,7 @@
     </div>
     <div class="header-nav">
       <div class="view-toggle" id="mainTabToggle" role="tablist">
-        <button id="homeTabBtn" role="tab" aria-selected="false" aria-controls="homePanel">Home</button>
-        <button id="overviewTabBtn" class="active" role="tab" aria-selected="true" aria-controls="overviewPanel">Overview</button>
+        <button id="homeTabBtn" class="active" role="tab" aria-selected="true" aria-controls="homePanel">Home</button>
         <button id="tasksTabBtn" role="tab" aria-selected="false" aria-controls="tasksPanel">Tasks</button>
         <button id="searchTabBtn" role="tab" aria-selected="false" aria-controls="searchPanel">Search</button>
         <button id="projectsTabBtn" role="tab" aria-selected="false" aria-controls="projectsPanel">Projects</button>
@@ -143,213 +144,6 @@
       </div>
     </div>
   </header>
-
-  <!-- OVERVIEW TAB PANEL -->
-  <div class="tab-panel active" id="overviewPanel" role="tabpanel" aria-labelledby="overviewTabBtn">
-    <div class="overview-grid">
-      <!-- Decisions for you: choices sessions left for you (filled by js/asks-strip.js; the Plan page lists them in For you) -->
-      <div class="widget-card" id="asksWidget" data-widget-id="asks">
-        <h3>Decisions for you</h3>
-        <div class="widget-content" id="asksOverview">
-          <div class="workload-empty">Load tasks to see what waits on you</div>
-        </div>
-      </div>
-
-      <!-- Sprint Info Widget -->
-      <div class="widget-card" id="sprintWidget" data-widget-id="sprint" data-corporate-ui data-sprint-ui>
-        <h3>Sprint Info</h3>
-        <div class="widget-content" id="sprintInfo">
-          <div class="sprint-name" id="sprintName">Loading...</div>
-          <div class="sprint-days" id="sprintDays"></div>
-          <div class="progress-bar">
-            <div class="progress-fill" id="sprintProgress" style="width: 0%;"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Today Plan Widget -->
-      <div class="widget-card" id="todayPlanWidget" data-widget-id="today-plan">
-        <h3>Today Plan</h3>
-        <div class="widget-content">
-          <div class="today-plan-list" id="todayPlanList">
-            <div class="workload-empty">Load tasks to plan your day</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Autorun Widget -->
-      <div class="widget-card" id="autorunWidget" data-widget-id="autorun">
-        <h3>Autorun</h3>
-        <div class="widget-content">
-          <label class="autorun-switch">
-            <input type="checkbox" id="autorunOn" role="switch" aria-describedby="autorunHint">
-            <span id="autorunOnLabel">Autorun is on</span>
-          </label>
-          <div class="autorun-fields" id="autorunFields">
-            <label class="autorun-field" for="autorunMaxRuns"><span>Max runs</span><input type="number" id="autorunMaxRuns" data-key="maxRuns" min="1" step="1" inputmode="numeric"></label>
-            <label class="autorun-field" for="autorunMaxTotal"><span>Max total</span><input type="number" id="autorunMaxTotal" data-key="maxTotal" min="1" step="1" inputmode="numeric" aria-describedby="autorunHint"></label>
-            <label class="autorun-field" for="autorunPaceStop"><span>Pace stop (0-1)</span><input type="number" id="autorunPaceStop" data-key="paceStop" min="0" max="1" step="0.05" inputmode="decimal"></label>
-            <label class="autorun-field" for="autorunReviewCap"><span>Review cap</span><input type="number" id="autorunReviewCap" data-key="reviewCap" min="0" step="1" inputmode="numeric"></label>
-            <label class="autorun-field" for="autorunMaxStarts"><span>Max starts</span><input type="number" id="autorunMaxStarts" data-key="maxStarts" min="1" step="1" inputmode="numeric"></label>
-            <label class="autorun-field" for="autorunFinishedIdle"><span>Finished idle (min)</span><input type="number" id="autorunFinishedIdle" data-key="finishedIdleMin" min="1" step="1" inputmode="numeric"></label>
-          </div>
-          <div class="autorun-actions">
-            <button type="button" class="overview-edit-btn" id="autorunSave">Save</button>
-            <span class="autorun-status" id="autorunStatus" role="status" aria-live="polite"></span>
-          </div>
-          <p class="autorun-hint" id="autorunHint">Autorun starts Claude sessions from Ready + Auto epics. Max runs = its own sessions; Max total also counts sessions you run by hand.</p>
-        </div>
-      </div>
-
-      <!-- Task Summary Widget -->
-      <div class="widget-card" data-widget-id="task-summary">
-        <h3>Task Summary</h3>
-        <div class="widget-content" id="taskSummaryContent">
-          <div class="task-summary-grid">
-            <div class="summary-stat stat-cell-inprogress" data-filter="in-progress">
-              <div class="stat-number" id="statInProgress">-</div>
-              <div class="stat-label">In Progress</div>
-            </div>
-            <div class="summary-stat stat-cell-todo" data-filter="todo">
-              <div class="stat-number" id="statTodo">-</div>
-              <div class="stat-label">Todo</div>
-            </div>
-            <div class="summary-stat stat-cell-done" data-filter="done">
-              <div class="stat-number" id="statDone">-</div>
-              <div class="stat-label">Done</div>
-            </div>
-            <div class="summary-stat stat-cell-blocked" data-filter="blocked">
-              <div class="stat-number" id="statBlocked">-</div>
-              <div class="stat-label">Blocked</div>
-            </div>
-            <div class="summary-stat stat-cell-estimate" title="Total estimate for In Progress + Todo">
-              <div class="stat-number" id="statEstimateTotal">-</div>
-              <div class="stat-label">Estimate</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Focus Agenda Widget -->
-      <div class="widget-card" id="focusWidget" data-widget-id="focus">
-        <h3>Focus Agenda</h3>
-        <div class="widget-content">
-          <div class="focus-list" id="focusList">
-            <div class="focus-empty">Load tasks to see focus items</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- By Project Widget -->
-      <div class="widget-card" id="projectsWidget" data-widget-id="projects">
-        <h3>By Project</h3>
-        <div class="widget-content">
-          <div class="workload-list" id="projectsList">
-            <div class="workload-empty">Load tasks to see projects</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Capacity Widget -->
-      <div class="widget-card" id="capacityWidget" data-widget-id="capacity">
-        <h3>Capacity</h3>
-        <div class="widget-content" id="capacityContent">
-          <div class="workload-empty">Load tasks to see capacity</div>
-        </div>
-      </div>
-
-      <!-- Calendar Widget -->
-      <div class="widget-card widget-card-wide" id="calendarWidget" data-widget-id="calendar">
-        <h3>Calendar</h3>
-        <div class="widget-content">
-          <div class="calendar-header" id="calendarMonth">
-            <button type="button" class="calendar-nav-btn" id="calendarPrev" aria-label="Previous month">&lsaquo;</button>
-            <span class="calendar-month-label" id="calendarMonthLabel"></span>
-            <button type="button" class="calendar-nav-btn" id="calendarNext" aria-label="Next month">&rsaquo;</button>
-          </div>
-          <div class="calendar-grid" id="calendarGrid"></div>
-        </div>
-      </div>
-
-      <!-- Habits Widget -->
-      <div class="widget-card" id="habitsWidget" data-widget-id="habits">
-        <h3>Habits</h3>
-        <div class="widget-content">
-          <div class="habits-list" id="habitsList">
-            <div class="workload-empty">No recurring habits</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Stale / Waiting Widget -->
-      <div class="widget-card" id="staleWaitingWidget" data-widget-id="stale-waiting">
-        <h3>Stale / Waiting</h3>
-        <div class="widget-content">
-          <div class="stale-waiting-list" id="staleWaitingList">
-            <div class="workload-empty">All clear</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Dependencies Widget -->
-      <div class="widget-card" id="depsWidget" data-widget-id="deps">
-        <h3>Dependencies</h3>
-        <div class="widget-content">
-          <div class="deps-list" id="depsList">
-            <div class="deps-empty">Load tasks to see dependencies</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Quick Links Widget -->
-      <div class="widget-card" data-widget-id="quick-links">
-        <h3>Quick Links</h3>
-        <div class="widget-content">
-          <div class="quick-links-list" id="quickLinksList">
-            <div class="quick-links-empty">Configure quick links in config.json</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Ideas Widget -->
-      <div class="widget-card" data-widget-id="ideas">
-        <h3>Ideas</h3>
-        <div class="widget-content">
-          <div class="topics-list" id="ideasList"></div>
-          <div class="topic-input-group">
-            <input type="text" id="ideaInput" class="topic-input" placeholder="Park an idea…">
-            <button class="topic-add-btn" id="ideaAddBtn">Add</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Upcoming Deadlines Widget -->
-      <div class="widget-card" data-widget-id="deadlines">
-        <h3>Upcoming Deadlines</h3>
-        <div class="widget-content" id="deadlinesContent">
-          <div class="deadlines-list" id="deadlinesList">
-            <div class="deadline-empty">Load tasks to see deadlines</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Weekly Review Widget -->
-      <div class="widget-card" data-widget-id="review">
-        <h3>Weekly Review</h3>
-        <div class="widget-content" id="reviewContent"></div>
-      </div>
-
-      <!-- Done Journal Widget -->
-      <div class="widget-card" data-widget-id="done-journal">
-        <h3>Done Journal</h3>
-        <div class="widget-content">
-          <div class="done-journal-list" id="doneJournalList">
-            <div class="workload-empty">No recent completions</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <!-- TASKS TAB PANEL -->
   <div class="tab-panel" id="tasksPanel" role="tabpanel" aria-labelledby="tasksTabBtn">
@@ -424,7 +218,7 @@
   </div>
 
   <!-- HOME TAB PANEL (js/home-view.js builds the four zones; features register in js/home-registry.js) -->
-  <div class="tab-panel" id="homePanel" role="tabpanel" aria-labelledby="homeTabBtn">
+  <div class="tab-panel active" id="homePanel" role="tabpanel" aria-labelledby="homeTabBtn">
     <div class="hm-root" id="homeMain"></div>
   </div>
 
@@ -679,6 +473,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Running now on every page (js/home-view.js mountSharedChrome, PRO171) -->
+  <div class="app-chrome hm-strip app-strip" id="appStrip" role="region" aria-label="Running now"></div>
 
   <div class="status-bar" id="status"></div>
 

@@ -14,12 +14,30 @@ function mockWindow(pathname) {
   };
 }
 
-test('parseRoute: overview default', async () => {
+test('parseRoute: the bare address opens Home (the old Overview tab is gone, PRO172)', async () => {
   mockWindow('/dashboard/');
   const { parseRoute, buildPath } = await import('../../dashboard/js/routing.js');
   const route = parseRoute();
-  assert.equal(route.tab, 'overview');
-  assert.equal(buildPath(route), '/dashboard/');
+  assert.equal(route.tab, 'home');
+  assert.equal(route.homeView, undefined); // Home fills the view it remembers
+  assert.equal(buildPath(route), '/dashboard/home');
+});
+
+test('parseRoute: /dashboard/overview lands on Home > Overview, keeping the place, project and ticket (PRO172)', async () => {
+  global.window = {
+    location: { pathname: '/dashboard/overview', search: '?where=oven&hproject=bakery&ticket=T7' },
+    history: { replaceState() {}, pushState() {} },
+    addEventListener() {},
+  };
+  const { parseRoute, buildPath, buildSearchForRoute } = await import('../../dashboard/js/routing.js');
+  const route = parseRoute();
+  assert.equal(route.tab, 'home');
+  assert.equal(route.homeView, 'overview');
+  assert.equal(route.where, 'oven');
+  assert.equal(route.homeProject, 'bakery');
+  assert.equal(route.taskId, 'T7');
+  assert.equal(buildPath(route), '/dashboard/home/overview');
+  assert.equal(buildSearchForRoute(route), '?where=oven&hproject=bakery&ticket=T7');
 });
 
 test('parseRoute: tasks with task id', async () => {
@@ -74,8 +92,8 @@ test('registerRoutableTab: an external (iframe-mode) tab id becomes routable', a
   mockWindow('/dashboard/ext-status-page-0');
   const { parseRoute, registerRoutableTab } = await import('../../dashboard/js/routing.js');
 
-  // Before registration, an unknown tab id falls back to overview.
-  assert.equal(parseRoute().tab, 'overview');
+  // Before registration, an unknown tab id falls back to Home.
+  assert.equal(parseRoute().tab, 'home');
 
   registerRoutableTab('ext-status-page-0');
   assert.equal(parseRoute().tab, 'ext-status-page-0');

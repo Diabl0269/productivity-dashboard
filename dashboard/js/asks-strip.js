@@ -1,6 +1,6 @@
 // asks-strip.js — decisions for Tal (PRO73, PRO86): one card per question, shown in Home > Lanes'
-// "For you" list next to the epics to review (run-plan-review.js mixes them, oldest first), in the
-// Overview widget, and as the count in the tab title, favicon and Home tab.
+// "For you" list next to the epics to review (run-plan-review.js mixes them, oldest first), and as the
+// count in the tab title, favicon and Home tab.
 // Cards come from shared/asks.js (own asks, older Left questions, tickets whose waitingOn names Tal),
 // only while the work is open; the same question on several tickets is one card. A card shows the
 // ticket title, the question, its media (the review card's evidence renderer), the option buttons,
@@ -23,7 +23,7 @@ import { readDefaultFolder } from './claude-launch.js';
 import { openProjectButton, playVideoButton, audioPlayer, checkStill, evidenceUrl, showEvidenceToast } from './check-evidence.js';
 
 // The text box that is open per surface: { handle, mode: 'answer' | 'park' }; drafts survive re-renders.
-const typing = new Map(); // surface ('home' | 'overview' | 'checks') -> { handle, mode }
+const typing = new Map(); // surface ('home' | 'checks') -> { handle, mode }
 const drafts = new Map();
 // Open Details folds (card handles), so a re-render keeps them open.
 const detailsOpen = new Set();
@@ -465,28 +465,11 @@ export function renderResolvedAsks(state, task) {
   return wrap;
 }
 
-/** The Overview widget's list of decision cards, or null when nothing waits. */
-export function renderAsksStrip(state, { redraw } = {}) {
+/** Count the decisions waiting (tab title, favicon, Home tab, app badge) and look up merged PRs; called on every tasks render. */
+export function refreshAsks(state) {
   const cards = asksFromState(state);
   updateAsksBadge(cards.length);
-  checkMergedPrs(state, cards, redraw);
-  if (!cards.length) return null;
-  const block = el('section', 'rp-asks rp-asks-bare');
-  block.setAttribute('aria-label', `Decisions for you (${cards.length})`);
-  const list = el('ol', 'rp-review-list rp-asks-list');
-  cards.forEach(card => list.appendChild(renderAskCard(state, card, redraw, 'overview')));
-  block.appendChild(list);
-  return block;
-}
-
-/** Fill the Overview widget and the badges (called on every tasks render). */
-export function refreshAsks(state) {
-  const host = document.getElementById('asksOverview');
-  if (!host) { updateAsksBadge(asksFromState(state).length); return; }
-  const redraw = () => refreshAsks(state);
-  host.textContent = '';
-  const strip = renderAsksStrip(state, { redraw });
-  host.appendChild(strip || el('div', 'workload-empty', 'Nothing waits on you.'));
+  checkMergedPrs(state, cards, () => refreshAsks(state));
 }
 
 // ----- Badges: tab title "(N) ...", favicon dot with N, Plan tab count, installed-app badge -----

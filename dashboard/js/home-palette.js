@@ -289,7 +289,7 @@ function install() {
     if (e.key === 'Escape' && st.open) { e.preventDefault(); e.stopPropagation(); close(); return; }
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
       if (st.open) { e.preventDefault(); e.stopPropagation(); close(); return; }
-      if (activeMainTab !== 'home' || somethingOnTop() || isHelpOpen()) return;
+      if (somethingOnTop() || isHelpOpen()) return; // every page (PRO171)
       e.preventDefault();
       e.stopPropagation();
       openPalette();

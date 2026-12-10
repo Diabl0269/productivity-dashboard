@@ -76,9 +76,9 @@ async (page) => {
   ok(await page.getAttribute('#mcRefresh', 'aria-busy') === 'true', 'refresh busy');
   await page.waitForSelector('.mc-note.ok');
 
-  // Hotkey: Control+8 (Metrics is the last tab) from another tab.
+  // Hotkey: Control+7 (Metrics is the 7th tab since the Overview tab went) from another tab.
   await page.click('#tasksTabBtn');
-  await page.keyboard.press('Control+8');
+  await page.keyboard.press('Control+7');
   await page.waitForSelector('#metricsPanel.active');
 
   // Narrow viewport: no horizontal page scroll.

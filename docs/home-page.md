@@ -31,10 +31,14 @@ Arrows move inside the view switch and the inspector tabs.
 
 The **inspector** on the right has tabs: Notes (open notes of the place, `N` writes one), Work (the place's
 epics), Tickets (its open tickets by state) and How it works (the place's handbook page). The **top bar** holds
-the project switcher, the selected place (its name; the parent too when there is room; `×` clears it), the
-view switch, search (`⌘K`), Note (`N`) and the usage chip (this week's cost; click for the details). The
-**strip** at the bottom says what is for you, any health problem (click: How it runs, problems only) and what
-is running (click: the running panel). Under 1500 px wide the usage chip drops its reset time, under 1200 px
+the project switcher, the selected place (its name; the parent too when there is room; `×` clears it) and the
+view switch. Search (`⌘K`), Add note (`N`) and the usage chip (this week's cost; click for the details) sit in
+the dashboard header on **every page**, and so does the running strip (click: the running panel) at the very
+bottom (PRO171); each is built once at startup (`mountSharedChrome` in `home-view.js`), never again on Home.
+`⌘K` works on every page; `N` writes a note on every page except Tasks, where it keeps adding a ticket
+(`noteKeyOpens` in `shared/home-keymap.js`). A note keeps the page it was written on (`page`, "from Tasks" in the Notes
+tab). Picking a place, view or inspector tab in the palette from another page goes to Home first. Home's own
+**strip** says what is for you and any health problem (click: How it runs, problems only). Under 1500 px wide the usage chip drops its reset time, under 1200 px
 the search button shows only its icon; nothing clips.
 
 ### Which tickets a project shows
@@ -62,9 +66,9 @@ modal) or the palette or this sheet is open, or outside the Home tab. `Mod` is C
 | Keys | What it does |
 | --- | --- |
 | **Find** | |
-| `⌘K` (`Ctrl+K`) | Open the palette: places, tickets, views and commands |
+| `⌘K` (`Ctrl+K`) | Open the palette: places, tickets, views and commands (on every page) |
 | `/` | Open the palette (a view with a search box of its own keeps this key) |
-| `n` | Write a note with no ticket (handled by the Note button) |
+| `n` | Write a note with no ticket, on every page except Tasks, where n adds a ticket (handled by the Note button) |
 | **Views** | |
 | `1` | Go to Overview |
 | `2` | Go to Map |
@@ -181,6 +185,21 @@ Keys starting with `$` (like `$comment`) are ignored. Any other unknown key is r
 
 - **`queues`**: optional lists kept in a markdown file that the Overview shows as a card of their own (no
   `queues`, no card). See "Queues: a markdown list on the Overview" below.
+
+### The Autorun card (PRO172)
+
+Home > Overview has an **Autorun** card (`dashboard/js/home-autorun-card.js`) that replaces the old Overview tab's widget
+(the tab is gone; `/dashboard/overview` opens Home > Overview). It holds every autorun setting in plain words, and none
+of them has a Save button. The on/off switch (`POST /api/autorun { off }`, the `autorun.off` file) saves when you flip it; a number saves when you
+leave the field or press Enter, Esc puts the saved number back, and a bad number is flagged in place with the rule in
+words (`plainError` in `shared/autorun-settings.js`, the same rules the server applies). Up front: sessions autorun runs at once
+(`maxRuns`), sessions in total (`maxTotal`, empty = no limit), the percent of the weekly budget at which autorun stops
+starting runs (`paceStop`, shown as a percent, stored as a fraction) and the review pile that pauses it (`reviewCap`).
+Under **More settings**: new runs per check (`maxStarts`) and the minutes before a finished, idle session counts as done
+(`finishedIdleMin`). When `autorun.json` has an `apiMode` section, the card's second column holds the API-credit settings
+(the API switch `enabled`, the weekly cap, each account's budget, the reserve counted per run) so both kinds are set in one
+place; the **Runs on API credits** card lists the runs. The tracker's other Overview widgets (sprints, calendar, habits,
+ideas, quick links) were removed with the tab.
 
 ### Queues: a markdown list on the Overview
 
@@ -428,8 +447,9 @@ registerHomeView({
 - `registerInspectorTab({ id, label, render(root, ctx) })`: a tab of the inspector. It is drawn
   again when the selection or the tasks change.
 - `registerTopBarItem({ id, slot, render(root, ctx) })`: `slot` is `search`, `palette`, `note` or
-  `usage`.
-- `registerStripItem({ id, render(root, ctx) })`: an item of the lower strip.
+  `usage`. These show in the dashboard header on every page, not inside Home.
+- `registerStripItem({ id, render(root, ctx) })`: an item of Home's lower strip. An id listed in
+  `SHARED_STRIP_IDS` (`running`) is shown in the app shell's strip on every page instead.
 - `registerHomeCommand({ id, title, hint?, keys?, group, run(ctx), when?(ctx), keywords? })`: a palette
   command. `keys` (`"n"`, `"g x"`, `"Mod+J"`) also binds the key and lists it on `?`; a key already taken
   is refused with a console warning. `when(ctx)` hides the command while it does not apply.
@@ -488,15 +508,15 @@ failure). `PUT /api/home/queue?project=<slug>` takes `{ id, etag, op, ... }`: `m
 `undo` is a token for the last write only (held in memory, valid while the file is exactly what that write left).
 A stale etag is 409, an unknown queue or item 404, a bad op or value 400.
 
-`GET /api/home/api-credits` returns the Overview "API credits" card (AGE290; rules in `shared/api-credits.js`): the
+`GET /api/home/api-credits` returns the model of the Overview's "Runs on API credits" card and the API-credit section of its Autorun card (AGE290, PRO172; rules in `shared/api-credits.js`): the switch (`enabled`), the reserve per run, the
 weekly cap and account budgets from `$CH_HOME/autorun.json` `apiMode`, their sum, what autorun last read (the ledger's
 `weeklyCapUsd` and `at`), and one row per run autorun started on API credits: tickets, account, start, and a state of working,
 finished or ended (the `status` the dispatcher writes on each ledger run every tick from `claude agents --json`: busy, idle,
 not listed; a ledger without it falls back to the `epic-runs.json` record, else a transcript written in the last 20 minutes);
 the card's count is the working runs, cost from
 `metrics/sessions.jsonl` (else the $5 reserve autorun counts) and `claude attach <id>`. It reads the autorun state folder
-(`AUTORUN_STATE_DIR`, default `~/.local/share/agentsynth-autorun`). `PUT` with `{ capUsd?, budgets?: { <account>: usd } }`
-changes only those values (non-negative, cents, every other key kept; the card sends only what changed, because a
+(`AUTORUN_STATE_DIR`, default `~/.local/share/agentsynth-autorun`). `PUT` with `{ enabled?, capUsd?, reserveUsd?, budgets?: { <account>: usd } }`
+changes only those values (non-negative, cents, every other key kept; the Autorun card sends one value as you leave its field, because a
 changed budget clears an account's out-of-credit mark). No `apiMode` in the file: no card. Autorun reads the file on
 every tick.
 

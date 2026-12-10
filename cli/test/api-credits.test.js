@@ -13,8 +13,8 @@ const AUTORUN = {
   apiMode: {
     enabled: true, requireApproval: true, apiWeeklyCapUsd: 150, maxConcurrent: 2,
     accounts: [
-      { name: 'efronnytal', keychainService: 'agentsynth-autorun-api-efronnytal', budgetUsd: 99.89 },
-      { name: 'gaya', keychainService: 'agentsynth-autorun-api-gaya', budgetUsd: 100 },
+      { name: 'account-one', keychainService: 'agentsynth-autorun-api-account-one', budgetUsd: 99.89 },
+      { name: 'account-two', keychainService: 'agentsynth-autorun-api-account-two', budgetUsd: 100 },
     ],
   },
 };
@@ -42,11 +42,11 @@ test('edit: validates non-negative numbers and known accounts', () => {
 });
 
 test('edit: only the cap and named budgets change; every other key is kept', () => {
-  const out = applyCreditsEdit(AUTORUN, { capUsd: 120, budgets: { gaya: 80 } });
+  const out = applyCreditsEdit(AUTORUN, { capUsd: 120, budgets: { 'account-two': 80 } });
   assert.equal(out.apiMode.apiWeeklyCapUsd, 120);
   assert.equal(out.apiMode.accounts[1].budgetUsd, 80);
   assert.equal(out.apiMode.accounts[0].budgetUsd, 99.89);
-  assert.equal(out.apiMode.accounts[1].keychainService, 'agentsynth-autorun-api-gaya');
+  assert.equal(out.apiMode.accounts[1].keychainService, 'agentsynth-autorun-api-account-two');
   assert.equal(out.apiMode.requireApproval, true);
   assert.equal(out.maxRuns, 6);
   assert.equal(out.laneCap, 2);
@@ -58,8 +58,8 @@ test('edit: only the cap and named budgets change; every other key is kept', () 
 test('runs: tickets, live from autorun records first, spend from metrics or the reserve', () => {
   const now = Date.parse('2026-11-29T12:00:00Z');
   const ledger = { runs: [
-    { id: 'aaaa1111', epic: 'AGE1', account: 'gaya', name: 'Autorun AGE1', startedAt: now - 3600e3, sessionId: 's-1' },
-    { id: 'bbbb2222', epic: 'FRO2', account: 'efronnytal', startedAt: now - 7200e3, sessionId: 's-2' },
+    { id: 'aaaa1111', epic: 'AGE1', account: 'account-two', name: 'Autorun AGE1', startedAt: now - 3600e3, sessionId: 's-1' },
+    { id: 'bbbb2222', epic: 'FRO2', account: 'account-one', startedAt: now - 7200e3, sessionId: 's-2' },
     { id: 'cccc3333', epic: 'FRO3', startedAt: now - 100e3, sessionId: 's-3' },
   ] };
   const records = { AGE1: { id: 'aaaa1111', sessionId: 's-1', children: ['AGE5'] }, FRO2: { id: 'bbbb2222', children: ['FRO7'], endedAt: now - 600e3 } };
@@ -102,7 +102,7 @@ test('runs: the ledger status decides working, finished or ended; no status fall
 
 test('model: autorun read the cap; a dry account; the cap matches the budgets', () => {
   const ledger = { runs: [], at: '2026-11-29T10:11:59.246Z', weeklyCapUsd: 150, spentWeekUsd: 12.5, weekLeftUsd: 137.5,
-    accounts: [{ name: 'efronnytal', budgetUsd: 99.89, spentUsd: 12.5, leftUsd: 87.39 }, { name: 'gaya', budgetUsd: 100, spentUsd: 0, leftUsd: 0, dry: true }] };
+    accounts: [{ name: 'account-one', budgetUsd: 99.89, spentUsd: 12.5, leftUsd: 87.39 }, { name: 'account-two', budgetUsd: 100, spentUsd: 0, leftUsd: 0, dry: true }] };
   const m = creditsModel({ autorunRaw: AUTORUN, ledger });
   assert.equal(m.autorunRead.current, true);
   assert.equal(m.capMatchesBudgets, false);
@@ -121,7 +121,7 @@ function setup() {
   fs.mkdirSync(path.join(projectsDir, 'p'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'metrics'));
   fs.writeFileSync(path.join(dir, 'autorun.json'), JSON.stringify(AUTORUN));
-  fs.writeFileSync(path.join(stateDir, 'api-mode.json'), JSON.stringify({ runs: [{ id: 'aaaa1111', epic: 'AGE1', account: 'gaya', startedAt: Date.now() - 60e3, sessionId: 'sess-1' }] }));
+  fs.writeFileSync(path.join(stateDir, 'api-mode.json'), JSON.stringify({ runs: [{ id: 'aaaa1111', epic: 'AGE1', account: 'account-two', startedAt: Date.now() - 60e3, sessionId: 'sess-1' }] }));
   fs.writeFileSync(path.join(dir, 'metrics', 'sessions.jsonl'), `${JSON.stringify({ sessionId: 'other', costUSD: 9 })}\n${JSON.stringify({ sessionId: 'sess-1', costUSD: 1.5 })}\n{cut`);
   fs.writeFileSync(path.join(projectsDir, 'p', 'sess-1.jsonl'), '{}\n');
   return { dir, stateDir, projectsDir };
@@ -161,7 +161,24 @@ test('route: PUT writes autorun.json keeping every other key; bad input changes 
   await assert.rejects(put({ budgets: { nobody: 1 } }, deps), e => e.status === 400);
   await assert.rejects(put({ capUsd: 5 }, deps, 'text/plain'), e => e.status === 415);
   assert.equal(fs.readFileSync(file, 'utf8'), before);
-  await put({ budgets: { gaya: 120 } }, deps);
+  await put({ budgets: { 'account-two': 120 } }, deps);
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).apiMode.accounts[1].budgetUsd, 120);
   assert.equal(fs.readdirSync(dir).filter(f => f.endsWith('.tmp')).length, 0);
+});
+
+test('edit: the API switch and the reserve per run (PRO172) change only their own keys', () => {
+  const c = creditsConfig(AUTORUN);
+  assert.deepEqual(validateCreditsEdit({ enabled: false }, c), { ok: true, patch: { enabled: false, budgets: {} } });
+  assert.equal(validateCreditsEdit({ enabled: 'no' }, c).ok, false);
+  assert.equal(validateCreditsEdit({ reserveUsd: -1 }, c).ok, false);
+  for (const bad of [0, 1.5, 21, '2', null]) assert.equal(validateCreditsEdit({ maxConcurrent: bad }, c).ok, false, `maxConcurrent ${bad}`);
+  assert.equal(validateCreditsEdit({ maxConcurrent: 3 }, c).ok, true);
+  const out = applyCreditsEdit(AUTORUN, { enabled: false, reserveUsd: 7.5, maxConcurrent: 3, budgets: {} });
+  assert.equal(out.apiMode.maxConcurrent, 3);
+  assert.equal(out.apiMode.requireApproval, true, 'the approval gate is never touched');
+  assert.equal(out.apiMode.enabled, false);
+  assert.equal(out.apiMode.unmatchedReserveUsd, 7.5);
+  assert.equal(out.apiMode.apiWeeklyCapUsd, 150);
+  assert.deepEqual(out.apiMode.accounts, AUTORUN.apiMode.accounts);
+  assert.equal(creditsModel({ autorunRaw: out, ledger: {}, records: {}, batches: {}, costs: new Map(), transcriptAt: new Map() }).reserveUsd, 7.5);
 });

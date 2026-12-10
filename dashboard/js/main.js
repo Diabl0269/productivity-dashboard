@@ -3,7 +3,6 @@
 import { initTheme } from './theme.js';
 import { initStateListeners } from './state.js';
 import { getHandle, verifyPermission } from './persistence.js';
-import { initOverview, refreshOverviewTaskWidgets } from './overview.js';
 import { initTasks, loadTaskFromHandle, loadTaskFromHttp, startTasksHttpWatching } from './tasks-main.js';
 import { initTaskDetail } from './task-detail.js';
 import { initTaskCreate } from './task-create.js';
@@ -34,7 +33,7 @@ import {
 } from './global-memory.js';
 import { homeRouteState, applyHomeRoute, restoreHomeRoute } from './home-state.js';
 
-// Load dashboard config (gitignored — personal quick links, sprints, etc.)
+// Load dashboard config (gitignored — external tabs, WIP limits, Home maps, etc.)
 async function loadConfig() {
   try {
     const res = await fetch('../config.json');
@@ -43,30 +42,12 @@ async function loadConfig() {
   window.dashboardConfig = window.dashboardConfig || {};
 }
 
-function renderQuickLinks() {
-  const container = document.getElementById('quickLinksList');
-  if (!container) return;
-  const links = (window.dashboardConfig && window.dashboardConfig.quickLinks) || [];
-  if (links.length === 0) {
-    container.innerHTML = '<div class="quick-links-empty">Configure quick links in config.json</div>';
-    return;
-  }
-  container.innerHTML = links.map(link => `
-    <a href="${link.url}" target="_blank" class="quick-link">
-      <span class="quick-link-icon">${link.icon}</span>
-      <span>${link.label}</span>
-    </a>
-  `).join('');
-}
-
-// Initialize all modules — config must load first for sprints/links
+// Initialize all modules — config must load first
 await loadConfig();
-renderQuickLinks();
 initExternalTabs();
 initTheme();
-applyDisplayPrefs(); // before Overview so sprint widget starts hidden if preferred
+applyDisplayPrefs();
 initStateListeners();
-initOverview();
 initTasks();
 initMemory();
 initGlobalMemory();
@@ -108,6 +89,9 @@ initRouting({
 
 initUrlFiltersEarly();
 
+// PRO171: search and commands, Add note, usage and the running strip are in the app shell, on every page.
+import('./home-view.js').then(m => m.mountSharedChrome(document.getElementById('appTools'), document.getElementById('appStrip'))).catch(e => console.error('Shared bar failed to load:', e));
+
 // Auto-restore file handles, fall back to HTTP fetch
 let tasksLoaded = false;
 let memoryLoaded = false;
@@ -122,10 +106,6 @@ try {
   const taskHandle = await withTimeout(getHandle('taskFile'), 'taskFile handle');
   if (taskHandle && await withTimeout(verifyPermission(taskHandle, true), 'taskFile permission')) {
     await withTimeout(loadTaskFromHandle(taskHandle), 'taskFile read');
-    const taskState = window.taskState;
-    if (taskState && taskState.tasks) {
-      refreshOverviewTaskWidgets({ tasks: taskState.tasks });
-    }
     tasksLoaded = true;
   }
 } catch (e) { console.log('Auto-restore tasks skipped:', e.message); }
@@ -146,7 +126,6 @@ async function tryLoadTasksViaHttp() {
     const result = await loadTasksViaHttp();
     if (!result) return false;
     loadTaskFromHttp(result.parsed);
-    refreshOverviewTaskWidgets(result.parsed);
     startTasksHttpWatching();
     tasksLoaded = true;
     console.log('Tasks loaded via HTTP');
