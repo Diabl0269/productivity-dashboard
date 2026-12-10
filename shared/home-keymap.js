@@ -15,7 +15,7 @@ export const GO_KEYS = [
   { letter: 'r', view: 'how-it-runs', label: 'How it runs' },
 ];
 
-export const KEY_GROUPS = ['Find', 'Views', 'Places', 'Close', 'Help', 'In the palette', 'Dashboard'];
+export const KEY_GROUPS = ['Find', 'Views', 'Places', 'Map', 'Close', 'Help', 'In the palette', 'Dashboard'];
 
 /** Keys that belong to the page itself (views and registered commands add theirs in keyTable). */
 export const BUILTIN_KEYS = [
@@ -25,6 +25,8 @@ export const BUILTIN_KEYS = [
   { id: 'prev-place', keys: ['['], label: 'Select the previous place on the same level', group: 'Places', scope: 'page' },
   { id: 'next-place', keys: [']'], label: 'Select the next place on the same level', group: 'Places', scope: 'page' },
   { id: 'up-place', keys: ['u'], label: 'Select the place one level up', group: 'Places', scope: 'page' },
+  { id: 'map-arrows', keys: ['.', ','], label: 'On the Map, with a box focused: step through its arrows (each is read out)', group: 'Map', scope: 'page' },
+  { id: 'map-follow', keys: ['f'], label: 'On the Map: follow the arrow you stopped on to the box at its other end', group: 'Map', scope: 'page' },
   { id: 'escape', keys: ['Esc'], label: 'Close the topmost thing; with nothing open, clear the selected place', group: 'Close', scope: 'page' },
   { id: 'help', keys: ['?'], label: 'Show this sheet of keys', group: 'Help', scope: 'page' },
   { id: 'zones', keys: ['Tab'], label: 'Move to the next zone (a list keeps one Tab stop; arrows move inside it)', group: 'Help', scope: 'page' },

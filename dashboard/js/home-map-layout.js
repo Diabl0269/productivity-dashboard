@@ -214,3 +214,13 @@ export function nearestBox(boxes, fromId, dir) {
   }
   return best ? best.id : null;
 }
+
+/**
+ * AGE411: an arrow key steps to a box this one is connected to when one lies in that direction (the nearest of them),
+ * else to the nearest box there is, so every box stays reachable.
+ */
+export function stepBox(boxes, fromId, dir, linkedIds) {
+  const linked = new Set(linkedIds || []);
+  const among = boxes.filter(b => b.id === fromId || linked.has(b.id));
+  return (linked.size && nearestBox(among, fromId, dir)) || nearestBox(boxes, fromId, dir);
+}

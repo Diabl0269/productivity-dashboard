@@ -1,9 +1,11 @@
 // home-map-keys.js — keys and the tooltip of the Home map (PRO39).
 // Keys: the map is one Tab stop (roving tabindex on its boxes); arrows move to the nearest box in that direction
-// (by geometry), Enter/Space select (and zoom in), Esc/Backspace zoom out one level, Home goes to the top.
+// (the boxes it is connected to first, then by geometry), Enter/Space select (and zoom in), Esc/Backspace zoom out one
+// level, Home goes to the top. AGE411: . and , step through the focused box's arrows (lit and read out), f follows
+// the current one to the box at its other end.
 // Tooltip: one at a time, after a short hover or on key focus; it fades in and out (120 ms) and says the numbers in words.
 
-import { nearestBox } from './home-map-layout.js';
+import { stepBox } from './home-map-layout.js';
 
 const DIRS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
 
@@ -16,7 +18,8 @@ function el(tag, className, text) {
 
 /**
  * @param {HTMLElement} stage
- * @param {{ layout: () => object, focusBox: (id: string) => void, out: () => boolean, top: () => boolean }} h
+ * @param {{ layout: () => object, linked: (id: string) => string[], focusBox: (id: string) => void, out: () => boolean, top: () => boolean,
+ *   stepArrow: (id: string, by: number) => void, followArrow: (id: string) => void }} h
  */
 export function installMapKeys(stage, h) {
   stage.addEventListener('keydown', (e) => {
@@ -26,8 +29,13 @@ export function installMapKeys(stage, h) {
     if (dir) {
       if (!hit) return;
       e.preventDefault();
-      const next = nearestBox(h.layout()?.boxes || [], hit.dataset.box, dir);
+      const next = stepBox(h.layout()?.boxes || [], hit.dataset.box, dir, h.linked(hit.dataset.box));
       if (next) h.focusBox(next);
+      return;
+    }
+    if (hit && !e.shiftKey && (e.key === '.' || e.key === ',' || e.key === 'f')) {
+      e.preventDefault();
+      if (e.key === 'f') h.followArrow(hit.dataset.box); else h.stepArrow(hit.dataset.box, e.key === '.' ? 1 : -1);
       return;
     }
     if (e.key === 'Escape' || e.key === 'Backspace') {

@@ -19,6 +19,7 @@ import { restKey, restArea } from '../../shared/home-map-stats.js';
 import { onRunning, startRunning } from './home-running-data.js';
 import { onHealth, getRuns, loadRuns } from './home-health-data.js';
 import { activeMainTab } from './state.js';
+import { readShowWork, writeShowWork, makeShowWorkSwitch } from './home-map-showwork.js';
 import './home-map-work.js';
 
 const instances = new WeakMap(); // view root -> instance
@@ -74,7 +75,17 @@ function build(root, ctx) {
   const live = el('span', 'hm-sr');
   live.setAttribute('aria-live', 'polite');
   const offSlot = el('div', 'hmm-offslot');
-  bar.append(crumbs, live, offSlot);
+  inst.showWork = readShowWork();
+  view.classList.toggle('hmm-nowork', !inst.showWork);
+  const workSwitch = makeShowWorkSwitch(inst.showWork, (on) => {
+    inst.showWork = on;
+    writeShowWork(on);
+    view.classList.toggle('hmm-nowork', !on);
+    inst.live.textContent = on ? 'Work status shown' : 'Work status hidden';
+    inst.tip.hide();
+    paint(inst);
+  });
+  bar.append(crumbs, live, offSlot, workSwitch);
   const wrap = el('div', 'hmm-wrap');
   const stage = el('div', 'hmm-stage');
   stage.setAttribute('role', 'group');
@@ -99,7 +110,10 @@ function build(root, ctx) {
 
   installMapKeys(stage, {
     layout: () => inst.layout,
+    linked: id => inst.refs?.boxes.get(id)?.talkIds || [],
     focusBox: id => focusBox(inst, id),
+    stepArrow: (id, by) => stepArrow(inst, id, by),
+    followArrow: id => followArrow(inst, id),
     out: () => zoomOut(inst),
     top: () => { if (inst.zoom === null && !selectedId(ctx)) return false; ctx.clearSelection(); return true; },
   });
@@ -187,8 +201,30 @@ function restBox(inst, zoom) {
   return { id: restKey(zoom), name: 'Whole area', what: `Epics placed on ${area.name} itself, on none of its parts.` };
 }
 
+/** AGE411: . and , walk the arrows of the focused box: the current one is lit, the rest dimmed, and it is read out. */
+function stepArrow(inst, id, by) {
+  const mine = (inst.refs?.arrows || []).filter(a => a.a === id || a.b === id);
+  if (!mine.length) { inst.live.textContent = 'No arrows on this box'; return; }
+  const prev = inst.arrow && inst.arrow.box === id ? inst.arrow.i : by > 0 ? -1 : 0;
+  const i = (prev + by + mine.length) % mine.length;
+  inst.arrow = { box: id, i, arrow: mine[i] };
+  highlight(inst.refs, id, mine[i]);
+  inst.live.textContent = `Arrow ${i + 1} of ${mine.length}: ${mine[i].words}. Press f to follow it`;
+}
+
+/** f: focus the box at the other end of the arrow . or , stopped on. */
+function followArrow(inst, id) {
+  const cur = inst.arrow && inst.arrow.box === id ? inst.arrow.arrow : null;
+  if (!cur) { inst.live.textContent = 'Press . or , to pick an arrow first'; return; }
+  const other = cur.a === id ? cur.b : cur.a;
+  inst.arrow = null;
+  if (!inst.refs?.boxes.has(other)) return;
+  focusBox(inst, other);
+}
+
 function setTabStop(inst, id) {
   inst.tabStop = id;
+  if (inst.arrow && inst.arrow.box !== id) { inst.arrow = null; if (inst.refs) inst.refs.litId = undefined; }
   for (const [bid, r] of inst.refs?.boxes || []) r.hit.tabIndex = bid === id ? 0 : -1;
 }
 
@@ -245,7 +281,7 @@ function zoomOut(inst) {
 function paint(inst) {
   if (!inst.refs) return;
   try {
-    paintLayer(inst.refs, inst.ctx, selectedId(inst.ctx));
+    paintLayer(inst.refs, inst.ctx, selectedId(inst.ctx), inst.showWork);
     highlight(inst.refs, inst.hover || selectedId(inst.ctx)); // AGE409: the box under the pointer or key, else the selected one
     inst.offMap?.paint();
   } catch (e) {
