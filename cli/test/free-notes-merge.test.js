@@ -121,6 +121,7 @@ test('autosave: a 409 from a CLI free note merges and saves both notes', async (
   const remoteText = JSON.stringify(remote, null, 2) + '\n';
   const posts = [];
   globalThis.fetch = async (url, init) => {
+    if (url === '/api/tickets') return { status: 404, ok: false, json: async () => ({}) }; // whole-tracker save path (PRO166)
     posts.push(JSON.parse(init.body));
     if (posts.length === 1) return { status: 409, ok: false, json: async () => ({ error: 'conflict', current: remoteText }) };
     return { status: 200, ok: true, json: async () => ({ ok: true }) };

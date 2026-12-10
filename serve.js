@@ -286,6 +286,13 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // PRO166: save only the tickets that changed (server/tickets-route.js, shared/tasks-ticket-save.js).
+  if (req.method === 'POST' && url.pathname === '/api/tickets') {
+    const { handleTicketsSave } = await import('./server/tickets-route.js');
+    await handleTicketsSave(req, res, { dataRoot: DATA_ROOT, corsHeaders, readBody });
+    return;
+  }
+
   // Save file endpoint
   if (req.method === 'POST' && url.pathname === '/api/save') {
     try {
@@ -299,6 +306,13 @@ const server = http.createServer(async (req, res) => {
       if (relPath === 'tasks.json') {
         const tf = await loadTasksFilesLib();
         const doc = JSON.parse(body.content);
+        // PRO166: an archive stub (PRO168) holds only a ticket's one-line entry; saving it whole would erase the rest.
+        const { hasStubTicket } = await import('./shared/tasks-ticket-save.js');
+        if (hasStubTicket(doc)) {
+          res.writeHead(400, { ...corsHeaders, 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'the tracker holds archive tickets that are not fully loaded; refusing to save it whole' }));
+          return;
+        }
         // The conflict check and the write happen under the same lock `ch` takes, so a `ch`
         // save cannot slip in between them.
         const conflict = tf.withTasksLock(DATA_ROOT, () => {

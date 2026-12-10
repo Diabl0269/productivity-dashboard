@@ -127,7 +127,7 @@ function mergeHistory(l, c) {
 const UNIONED = new Set(['reviewNotes', 'checks', 'history', 'asks', 'resolvedAsks', 'decisions']);
 
 /** Both sides changed the ticket: start from current, bring in what only local changed. */
-function mergeTicket(b, l, c) {
+export function mergeTicket(b, l, c) {
   const base = b || {};
   const m = clone(c);
   const keys = new Set([...Object.keys(l), ...Object.keys(base)]);
@@ -189,21 +189,29 @@ function mergeMeta(b, l, c) {
   return m;
 }
 
+/**
+ * Top-level keys other than `sections` (meta, ticketTypes, version): local wins when only it changed a key,
+ * `meta` changed on both sides merges key by key, anything else keeps current. Writes into `into` (a copy
+ * of current) and returns it. Shared with the per-ticket save (PRO166, shared/tasks-ticket-save.js).
+ */
+export function mergeTopLevel(base, local, current, into) {
+  for (const k of new Set([...Object.keys(local || {}), ...Object.keys(base || {})])) {
+    if (k === 'sections') continue;
+    if (same(local?.[k], base?.[k])) continue;
+    if (!same(current?.[k], base?.[k])) {
+      if (k === 'meta') into.meta = mergeMeta(base?.meta, local?.meta, current?.meta);
+      continue;
+    }
+    if (local[k] === undefined) delete into[k]; else into[k] = clone(local[k]);
+  }
+  return into;
+}
+
 export function mergeTasksDocs(base, local, current) {
   const B = indexDoc(base); const L = indexDoc(local); const C = indexDoc(current);
   const merged = clone(current);
 
-  // Top-level keys other than sections.
-  const topKeys = new Set([...Object.keys(local || {}), ...Object.keys(base || {})]);
-  for (const k of topKeys) {
-    if (k === 'sections') continue;
-    if (same(local?.[k], base?.[k])) continue;
-    if (!same(current?.[k], base?.[k])) {
-      if (k === 'meta') merged.meta = mergeMeta(base?.meta, local?.meta, current?.meta);
-      continue;
-    }
-    if (local[k] === undefined) delete merged[k]; else merged[k] = clone(local[k]);
-  }
+  mergeTopLevel(base, local, current, merged);
   // Sections only local has (a section added in the dashboard).
   for (const s of local?.sections || []) {
     if (!merged.sections.some(x => x.id === s.id) && !(base?.sections || []).some(x => x.id === s.id)) {

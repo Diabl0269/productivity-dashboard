@@ -5,6 +5,7 @@ import { serializeTasksJson, loadTasksJson } from './tasks-json.js';
 import { showStatus, showSaved, showStatusAction } from './state.js';
 import { httpSave, getLastTaskContent, setLastTaskContent } from './http-loader.js';
 import { mergeTasksDocs } from '../../shared/tasks-merge.js';
+import { saveChangedTickets } from './tasks-ticket-io.js';
 
 // Late-bind imports to avoid circular deps at module evaluation time
 let getState = null;
@@ -98,14 +99,19 @@ export async function autoSave() {
   let seqAtStart = changeSeq;
   let merged = false;
   try {
-    let content = serializeTasksJson(state.sections, state.tasks, state.ticketTypes, state.meta);
-    if (state.taskFileHandle) {
+    // PRO166: over HTTP, send only the changed tickets; the whole-tracker save below is the fallback.
+    const perTicket = state.taskFileHandle ? { done: false } : await saveChangedTickets(state);
+    if (perTicket.done) {
+      if (perTicket.merged) { merged = true; getRenderTasks()(); }
+    } else if (state.taskFileHandle) {
+      const content = serializeTasksJson(state.sections, state.tasks, state.ticketTypes, state.meta);
       const writable = await state.taskFileHandle.createWritable();
       await writable.write(content);
       await writable.close();
       const file = await state.taskFileHandle.getFile();
       lastModified = file.lastModified;
     } else {
+      let content = serializeTasksJson(state.sections, state.tasks, state.ticketTypes, state.meta);
       for (let attempt = 0; ; attempt++) {
         try {
           await httpSave('tasks.json', content, { baseContent: getLastTaskContent() });

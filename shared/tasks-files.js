@@ -22,6 +22,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 export const SINGLE_FILE = 'tasks.json';
 export const SPLIT_DIR = 'tasks.d';
@@ -214,6 +215,62 @@ export function writeTasksDoc(root, doc, { text } = {}) {
   fs.mkdirSync(root, { recursive: true });
   writeIfChanged(singlePath(root), text ?? stringifyDoc(doc));
   return { written: 1, removed: 0, tickets: null };
+}
+
+// ---- per-ticket save (PRO166) -------------------------------------------------------------
+// The dashboard saves only the tickets it changed (shared/tasks-ticket-save.js). These read fresh
+// copies (never the read cache's objects, which the GET path shares) and write in writeSplit's order:
+// changed ticket files first, then the index, then the files of removed tickets.
+
+/**
+ * The stored index plus a ticket lookup, as fresh objects the caller may change.
+ * @returns {{ layout: 'split'|'single', index: object, getTicket: (id) => object|null }}
+ */
+export function readTicketStore(root) {
+  const layout = tasksLayout(root);
+  if (layout === 'split') {
+    return {
+      layout,
+      index: readJsonFile(indexPath(root)),
+      getTicket: (id) => {
+        if (!TICKET_ID.test(id)) return null;
+        try { return readJsonFile(ticketPath(root, id)); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+      },
+    };
+  }
+  if (layout === 'single') {
+    const { index, tickets } = splitDoc(readJsonFile(singlePath(root)));
+    return { layout, index, getTicket: (id) => tickets.get(id) || null, tickets };
+  }
+  throw new Error(`not found: ${singlePath(root)} (and no ${SPLIT_DIR}/${INDEX_FILE})`);
+}
+
+/**
+ * Write what applyTicketSave decided. Split: each written ticket's file, the index, then removed
+ * tickets' files. Single file: the whole document, rebuilt from the store (the old whole-doc write).
+ */
+export function writeTicketStore(root, store, { index, writes, deletes }) {
+  if (store.layout === 'single') {
+    const doc = assembleDoc(index, (id) => writes.get(id) || store.tickets.get(id));
+    writeIfChanged(singlePath(root), stringifyDoc(doc));
+    return { written: writes.size, removed: deletes.length };
+  }
+  let written = 0;
+  for (const [id, task] of writes) {
+    if (writeIfChanged(ticketPath(root, id), stringifyDoc(task))) written++;
+  }
+  writeIfChanged(indexPath(root), stringifyDoc(index));
+  let removed = 0;
+  for (const id of deletes) {
+    try { fs.rmSync(ticketPath(root, id)); removed++; } catch { /* already gone */ }
+  }
+  return { written, removed };
+}
+
+/** The tasks document's ETag, as GET /tasks.json sends it (the gzip representation has its own). */
+export function tasksEtag(root, { gzip = false } = {}) {
+  const hash = crypto.createHash('sha1').update(String(tasksSignature(root))).digest('hex');
+  return '"' + hash + (gzip ? '-gz' : '') + '"';
 }
 
 // ---- write lock (PRO38) ----------------------------------------------------------------
