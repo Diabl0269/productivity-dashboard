@@ -1,11 +1,13 @@
 // home-map-draw.js — draws one level of the Home map (PRO39) from home-map-layout.js, and keeps its numbers
 // current in place: a refresh only changes text and colours, never a box's place or size.
 //
-//   buildLayer(layout, config, handlers) -> refs { el, layout, boxes: Map(id -> box refs), hits: [] }
+//   buildLayer(layout, config, handlers) -> refs { el, layout, boxes: Map(id -> box refs), arrows }
+//   highlight(refs, id)                  -> lights a box and what it talks to, dims the rest (AGE409)
 //   paintLayer(refs, ctx, selectedId)    -> counts, running dots, stale marks, page marks, epic lines, selection
 //   statsWords(stats), shortLabel(...)    -> the numbers in words (tooltip, screen reader)
 
-import { GAP, LINE as EPIC_LINE, chainOf } from './home-map-layout.js';
+import { LINE as EPIC_LINE } from './home-map-layout.js';
+import { buildCables } from './home-map-cables.js';
 import { getBoxHealth } from './home-health-data.js';
 import { boxHealthWords } from '../../shared/home-box-health.js';
 import { mapStats, boxEpics, readinessById, epicRun, pageState } from './home-map-data.js';
@@ -78,7 +80,7 @@ function px(node, r, origin = { x: 0, y: 0 }) {
 }
 
 function buildBox(b, kind, handlers) {
-  const box = el('div', `hmm-box hmm-k-${kind}${kind === 'area' || !b.kids ? ' hmm-leaf' : ''}${b.box.rest ? ' hmm-rest' : ''}`);
+  const box = el('div', `hmm-box hmm-k-${kind}${kind === 'area' || !b.kids ? ' hmm-leaf' : ''}${b.box.rest ? ' hmm-rest' : ''}${b.chip ? ' hmm-chip' : ''}`);
   box.dataset.id = b.id;
   px(box, b.rect);
   const hit = el('button', 'hmm-hit');
@@ -101,6 +103,9 @@ function buildBox(b, kind, handlers) {
   const refs = { el: box, hit, name, book, health, run, runN: run.lastChild, b, minis: new Map(), stats: null, what: null, lines: null };
   if (b.showWhat) box.appendChild(refs.what = el('div', 'hmm-what', b.box.what));
   box.appendChild(refs.stats = el('div', 'hmm-stats'));
+  if (kind === 'system' && b.kids && !b.chip) {
+    box.appendChild(el('div', 'hmm-foot', `${plural(b.kids, 'area')} inside · click to open`));
+  }
   for (const m of b.minis) {
     const mini = el('button', `hmm-mini${m.rect.h >= 40 ? ' hmm-mini-tall' : ''}`);
     mini.type = 'button';
@@ -133,79 +138,54 @@ function buildBox(b, kind, handlers) {
   return refs;
 }
 
-/** Cables between two boxes of this level that sit side by side: a short bridge across the gap. */
-function drawCables(layer, layout, config) {
-  const depth = { system: 0, group: 1, area: 2 }[layout.kind];
-  const byId = new Map(layout.boxes.map(b => [b.id, b]));
-  const visible = (id) => {
-    const c = chainOf(config, id);
-    return c.length > depth && (layout.zoom === null || c.some(x => x.id === layout.zoom)) ? c[depth].id : null;
-  };
-  const pairs = new Map();
-  const talks = new Map(); // box id -> Set of names it connects to at this level
-  for (const cable of config?.cables || []) {
-    const a = visible(cable.from);
-    const b = visible(cable.to);
-    if (!a || !b || a === b || !byId.has(a) || !byId.has(b)) continue;
-    const key = [a, b].sort().join('|');
-    if (!pairs.has(key)) pairs.set(key, { a, b, labels: [] });
-    const names = [chainOf(config, cable.from).pop()?.name, chainOf(config, cable.to).pop()?.name];
-    pairs.get(key).labels.push(`${names[0]} → ${names[1]}${cable.label ? ` (${cable.label})` : ''}`);
-    for (const [x, y] of [[a, b], [b, a]]) {
-      if (!talks.has(x)) talks.set(x, new Set());
-      talks.get(x).add(byId.get(y).box.name);
+/** The id of the drawn box that holds `id` (a box of this level, or one of its minis); null when it is not here. */
+function ownerOf(refs, id) {
+  if (!id) return null;
+  if (refs.boxes.has(id)) return id;
+  for (const [bid, r] of refs.boxes) if (r.minis.has(id)) return bid;
+  return null;
+}
+
+/**
+ * AGE409: light a box and the boxes it talks to, dim the rest (id = null clears it). `id` may be a mini; the
+ * box that holds it counts. A box with no arrows lights alone.
+ */
+export function highlight(refs, id) {
+  if (!refs) return;
+  const owner = ownerOf(refs, id);
+  if (refs.litId === owner) return;
+  refs.litId = owner;
+  const near = new Set(owner ? [owner, ...(refs.boxes.get(owner)?.talkIds || [])] : []);
+  refs.el.classList.toggle('hmm-focus', !!owner);
+  for (const [bid, r] of refs.boxes) {
+    r.el.classList.toggle('hmm-lit', near.has(bid));
+    r.el.classList.toggle('hmm-dim', !!owner && !near.has(bid));
+  }
+  for (const arrow of refs.arrows) {
+    const on = !!owner && (arrow.a === owner || arrow.b === owner);
+    for (const e of arrow.els) {
+      e.classList.toggle('hmm-lit', on);
+      e.classList.toggle('hmm-dim', !!owner && !on);
     }
   }
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('class', 'hmm-cables');
-  svg.setAttribute('width', layout.W);
-  svg.setAttribute('height', layout.H);
-  svg.setAttribute('aria-hidden', 'true');
-  for (const { a, b, labels } of pairs.values()) {
-    const ra = byId.get(a).rect;
-    const rb = byId.get(b).rect;
-    const [l, r] = ra.x <= rb.x ? [ra, rb] : [rb, ra];
-    const [t, d] = ra.y <= rb.y ? [ra, rb] : [rb, ra];
-    const hOverlap = Math.min(t.x + t.w, d.x + d.w) - Math.max(t.x, d.x);
-    const vOverlap = Math.min(l.y + l.h, r.y + r.h) - Math.max(l.y, r.y);
-    let line = null;
-    if (r.x - (l.x + l.w) >= 0 && r.x - (l.x + l.w) <= GAP + 2 && vOverlap >= 24) {
-      const y = Math.round(Math.max(l.y, r.y) + vOverlap / 2);
-      line = [l.x + l.w - 4, y, r.x + 4, y];
-    } else if (d.y - (t.y + t.h) >= 0 && d.y - (t.y + t.h) <= GAP + 2 && hOverlap >= 24) {
-      const x = Math.round(Math.max(t.x, d.x) + hOverlap / 2);
-      line = [x, t.y + t.h - 4, x, d.y + 4];
-    }
-    if (!line) continue; // not side by side: said in the tooltip instead of a line across other boxes
-    const g = document.createElementNS(SVG, 'g');
-    const path = document.createElementNS(SVG, 'line');
-    path.setAttribute('x1', line[0]); path.setAttribute('y1', line[1]);
-    path.setAttribute('x2', line[2]); path.setAttribute('y2', line[3]);
-    g.appendChild(path);
-    for (const [cx, cy] of [[line[0], line[1]], [line[2], line[3]]]) {
-      const c = document.createElementNS(SVG, 'circle');
-      c.setAttribute('cx', cx); c.setAttribute('cy', cy); c.setAttribute('r', 3);
-      g.appendChild(c);
-    }
-    g.dataset.labels = labels.join('\n');
-    svg.appendChild(g);
-  }
-  layer.appendChild(svg);
-  return talks;
 }
 
 export function buildLayer(layout, config, handlers) {
   const layer = el('div', 'hmm-layer');
   layer.dataset.kind = layout.kind;
-  const talks = drawCables(layer, layout, config);
+  const { svg, labels, arrows, talks } = buildCables(layout, config);
+  layer.appendChild(svg);
   const boxes = new Map();
   for (const b of layout.boxes) {
     const refs = buildBox(b, layout.kind, handlers);
-    refs.talks = [...(talks.get(b.id) || [])];
+    const links = talks.get(b.id) || [];
+    refs.talks = links.map(t => (t.label ? `${t.name} (${t.label})` : t.name));
+    refs.talkIds = links.map(t => t.id);
     boxes.set(b.id, refs);
     layer.appendChild(refs.el);
   }
-  return { el: layer, layout, boxes };
+  for (const label of labels) layer.appendChild(label); // above the boxes, so a label that overhangs a gap stays readable
+  return { el: layer, layout, boxes, arrows, litId: null };
 }
 
 function setText(node, text) { if (node && node.textContent !== text) node.textContent = text; }

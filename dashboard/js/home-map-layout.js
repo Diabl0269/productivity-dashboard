@@ -6,8 +6,9 @@
 //
 //   zoomFor(config, boxId|null)           -> the box whose children the map shows for that selection (null = system)
 //   layoutLevel(config, zoomId, W, H, { rest }) -> { zoom, kind, boxes: [{ id, box, rect, showWhat, body, minis, more }] }
-//      kind 'system': the groups, each with its areas as small tiles ("minis")
-//      kind 'group':  a group's areas, large, each with its parts as minis
+//      kind 'system': the groups as a few large boxes with wide gaps for labelled arrows (AGE408); a group with
+//                     `chip` is one small chip under them. Areas show when you click a group.
+//      kind 'group':  a group's areas, large, each with its parts as minis; an area with `fold` is a chip (AGE406)
 //      kind 'area':   an area's parts, large (leaves: their body lists open epics)
 //   nearestBox(boxes, fromId, dir)        -> id of the nearest box in that direction ('left'|'right'|'up'|'down')
 //   rectsFor(layout)                      -> Map(id -> rect) for main boxes and minis (cables, zoom anchors)
@@ -19,6 +20,8 @@ const HEAD = 62; // name row + stats row
 const WHAT = 20; // the one-line `what`
 const INSET = 12;
 export const LINE = 21; // one open-epic line
+export const CHIP_H = 40; // a chip: a box folded away from the main grid
+const FOOT = 24; // the "click to open" line at the foot of a top-level box
 
 const kidsOf = box => box?.areas || box?.parts || [];
 
@@ -112,9 +115,12 @@ export function grid(n, rect, { gap = MINI_GAP, minW = 92, minH = 26, maxH = Inf
 
 const KIND = ['system', 'group', 'area'];
 
+/** The gap between top-level boxes: wide enough for an arrow and its label. */
+export function systemGap(W) { return Math.max(70, Math.min(170, Math.round(W * 0.13))); }
+
 /** Main boxes of a level: a treemap of groups (weighted by their areas) at the top, a grid below. */
 function mainRects(kind, boxes, stage) {
-  if (kind === 'system') return treemap(boxes.map(b => Math.max(1, kidsOf(b).length)), stage);
+  if (kind === 'system') return treemap(boxes.map(b => Math.max(1, kidsOf(b).length)), stage, systemGap(stage.w));
   const leaf = kind === 'area';
   const g = grid(boxes.length, stage, { gap: GAP, minW: 150, minH: leaf ? 96 : 120, aspect: leaf ? 1.7 : 1.25 });
   if (!g.more) return g.rects;
@@ -127,18 +133,32 @@ export function layoutLevel(config, zoomId, W, H, { rest = null } = {}) {
   const zoom = chain.length ? chain[chain.length - 1] : null;
   const kind = KIND[chain.length] || 'area';
   // At the area level, `rest` ({ id, name, what }) adds one more leaf for the area's own epics (on none of its parts).
-  const list = [...(zoom ? kidsOf(zoom) : (config?.groups || [])), ...(kind === 'area' && rest ? [{ ...rest, rest: true }] : [])];
-  const stage = { x: PAD, y: PAD, w: Math.max(0, W - 2 * PAD), h: Math.max(0, H - 2 * PAD) };
+  const all = [...(zoom ? kidsOf(zoom) : (config?.groups || [])), ...(kind === 'area' && rest ? [{ ...rest, rest: true }] : [])];
+  // Chips (a group with `chip` at the top, an area with `fold` inside a group) leave the main grid for a strip
+  // along the bottom; when nothing else would be left, they stay in the grid.
+  const isChip = b => (kind === 'system' && b.chip) || (kind === 'group' && b.fold);
+  const chips = all.some(b => !isChip(b)) ? all.filter(isChip) : [];
+  const list = all.filter(b => !chips.includes(b));
+  const full = { x: PAD, y: PAD, w: Math.max(0, W - 2 * PAD), h: Math.max(0, H - 2 * PAD) };
+  const strip = chips.length > 0 && full.h > CHIP_H + 200;
+  const stage = strip ? { ...full, h: full.h - CHIP_H - GAP } : full;
   const rects = mainRects(kind, list, stage);
+  const chipW = Math.min(280, Math.floor((full.w - (chips.length - 1) * GAP) / Math.max(1, chips.length)));
+  const chipBoxes = chips.map((box, i) => ({
+    id: box.id, box, chip: true,
+    rect: { x: full.x + i * (chipW + GAP), y: full.y + full.h - CHIP_H, w: chipW, h: CHIP_H },
+    showWhat: false, body: null, minis: [], more: 0, moreRect: null, lines: null, kids: kidsOf(box).length,
+  }));
   const boxes = list.map((box, i) => {
     const rect = rects[i];
     const showWhat = !!box.what && rect.w >= 200 && rect.h >= HEAD + WHAT + (kind === 'area' ? 24 : 40);
     const top = HEAD + (showWhat ? WHAT : 0);
-    const body = { x: rect.x + INSET, y: rect.y + top, w: Math.max(0, rect.w - 2 * INSET), h: Math.max(0, rect.h - top - INSET) };
+    const foot = kind === 'system' && kidsOf(box).length ? FOOT : 0;
+    const body = { x: rect.x + INSET, y: rect.y + top, w: Math.max(0, rect.w - 2 * INSET), h: Math.max(0, rect.h - top - INSET - foot) };
     let minis = [];
     let more = 0;
     let moreRect = null;
-    const kids = kind === 'area' ? [] : kidsOf(box);
+    const kids = kind === 'area' || kind === 'system' ? [] : kidsOf(box); // the top level shows no areas: click a group (AGE408)
     if (kids.length) {
       const g = grid(kids.length, body, kind === 'system'
         ? { minW: 96, minH: 30, maxH: 52, aspect: 2.6 }
@@ -156,7 +176,7 @@ export function layoutLevel(config, zoomId, W, H, { rest = null } = {}) {
     }
     return { id: box.id, box, rect, showWhat, body, minis, more, moreRect, lines, kids: kidsOf(box).length };
   });
-  return { zoom: zoom ? zoom.id : null, kind, W, H, boxes };
+  return { zoom: zoom ? zoom.id : null, kind, W, H, boxes: [...boxes, ...chipBoxes] };
 }
 
 export function rectsFor(layout) {

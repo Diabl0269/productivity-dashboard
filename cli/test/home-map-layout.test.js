@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeHomeConfig } from '../../shared/home-config.js';
 import {
-  layoutLevel, zoomFor, treemap, grid, nearestBox, rectsFor, PAD,
+  layoutLevel, zoomFor, treemap, grid, nearestBox, rectsFor, PAD, CHIP_H, systemGap,
 } from '../../dashboard/js/home-map-layout.js';
 
 const parts = (prefix, n) => Array.from({ length: n }, (_, i) => ({ id: `${prefix}-p${i}`, name: `${prefix} part ${i}` }));
@@ -56,7 +56,8 @@ test('every level at 700, 1100 and 1500 wide: inside the view, no overlaps, conf
     assert.deepEqual(top.boxes.map(b => b.id), ['shop', 'kitchen', 'office']);
     sane(top, W, H);
     const shop = top.boxes.find(b => b.id === 'shop');
-    assert.deepEqual(shop.minis.map(m => m.id), ['counter', 'web', 'display'], 'the system level shows each group\'s areas');
+    assert.deepEqual(shop.minis, [], 'the top level shows no areas: click a group to open them (AGE408)');
+    assert.equal(shop.kids, 3, 'but still says how many it holds');
     const group = layoutLevel(config, 'shop', W, H);
     assert.equal(group.kind, 'group');
     sane(group, W, H);
@@ -132,7 +133,9 @@ test('a box lists open epics in its body (leaf) or under its minis when two line
 
 test('rectsFor holds main boxes and minis (zoom anchors)', () => {
   const rects = rectsFor(layoutLevel(config, null, 1200, 700));
-  assert.ok(rects.has('shop') && rects.has('counter') && !rects.has('counter-p0'));
+  assert.ok(rects.has('shop') && !rects.has('counter'), 'the top level has groups only (AGE408)');
+  const group = rectsFor(layoutLevel(config, 'shop', 1200, 700));
+  assert.ok(group.has('counter') && group.has('counter-p0'));
 });
 
 test('a config with services, cables and boxes everywhere does not change the layout rules', () => {
@@ -145,4 +148,72 @@ test('a config with services, cables and boxes everywhere does not change the la
   const l = layoutLevel(withExtras, 'g', 900, 500);
   sane(l, 900, 500);
   assert.equal(l.boxes.length, 2);
+});
+
+// AGE406 / AGE408: a group with `chip` and an area with `fold` leave the grid for a chip along the bottom.
+const { config: chipped } = normalizeHomeConfig({
+  version: 1,
+  groups: [
+    { id: 'app', name: 'Your app', areas: [
+      { id: 'a1', name: 'One', parts: parts('a1', 2) },
+      { id: 'a2', name: 'Two' },
+      { id: 'misc', name: 'Everything else', fold: true, parts: parts('misc', 5) },
+      { id: 'empty', name: 'Empty', fold: true },
+    ] },
+    { id: 'web', name: 'Website', areas: [{ id: 'w1', name: 'Home page' }] },
+    { id: 'ops', name: 'Running the company', chip: true, areas: [{ id: 'o1', name: 'Tools' }] },
+  ],
+});
+
+test('a `chip` group is one chip under the top-level boxes, after them in the box list', () => {
+  for (const [W, H] of [[900, 520], [1500, 760]]) {
+    const top = layoutLevel(chipped, null, W, H);
+    sane(top, W, H);
+    assert.deepEqual(top.boxes.map(b => b.id), ['app', 'web', 'ops']);
+    const chip = top.boxes[2];
+    assert.equal(chip.chip, true);
+    assert.equal(chip.rect.h, CHIP_H);
+    assert.ok(top.boxes.slice(0, 2).every(b => !b.chip && b.rect.y + b.rect.h <= chip.rect.y), 'the boxes sit above the chip');
+    assert.ok(top.boxes.slice(0, 2).every(b => b.minis.length === 0));
+  }
+});
+
+test('the top-level gap grows with the view so a label fits between boxes', () => {
+  assert.equal(systemGap(300), 70);
+  assert.equal(systemGap(2000), 170);
+  const top = layoutLevel(chipped, null, 1200, 700);
+  const [a, b] = top.boxes;
+  assert.ok(b.rect.x - (a.rect.x + a.rect.w) >= 70 || b.rect.y - (a.rect.y + a.rect.h) >= 70, 'the two boxes are a gap apart');
+});
+
+test('a `fold` area is a chip inside its group; zooming into it still shows its parts', () => {
+  const group = layoutLevel(chipped, 'app', 1200, 700);
+  sane(group, 1200, 700);
+  assert.deepEqual(group.boxes.map(b => b.id), ['a1', 'a2', 'misc', 'empty']);
+  assert.deepEqual(group.boxes.filter(b => b.chip).map(b => b.id), ['misc', 'empty']);
+  assert.equal(group.boxes.find(b => b.id === 'misc').kids, 5);
+  assert.equal(zoomFor(chipped, 'misc'), 'misc');
+  assert.equal(layoutLevel(chipped, 'misc', 1200, 700).boxes.length, 5);
+});
+
+test('chips stay in the grid when every box is a chip, and when the view is too short for a strip', () => {
+  const { config: allChips } = normalizeHomeConfig({ version: 1, groups: [{ id: 'g', name: 'G', chip: true, areas: [] }] });
+  const top = layoutLevel(allChips, null, 900, 500);
+  assert.equal(top.boxes.length, 1);
+  assert.ok(!top.boxes[0].chip, 'nothing else to sit under: an ordinary box');
+  const short = layoutLevel(chipped, null, 900, 200);
+  assert.equal(short.boxes.length, 3);
+  assert.ok(short.boxes.every(b => b.rect.w > 0 && b.rect.h > 0));
+});
+
+test('the config keeps `chip`, `fold` and a cable `summary` through normalisation', () => {
+  assert.equal(chipped.groups[2].chip, true);
+  assert.equal(chipped.groups[0].areas[2].fold, true);
+  assert.equal('chip' in chipped.groups[0], false, 'absent unless set');
+  const { config: c, errors } = normalizeHomeConfig({
+    version: 1, groups: [{ id: 'g', name: 'G', areas: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }] }],
+    cables: [{ from: 'a', to: 'b', label: 'asks', summary: 'asks it' }],
+  });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(c.cables[0], { from: 'a', to: 'b', path: null, label: 'asks', summary: 'asks it' });
 });
