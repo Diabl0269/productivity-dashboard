@@ -259,13 +259,17 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       // The ETag is a hash of the file stamps, so an unchanged poll costs stats plus a 304, not a 10 MB body.
+      // PRO167: the change counter is read before the text, so the body is at least as new as the counter the
+      // client then polls /api/tasks/changes from (a repeat of a change is harmless, a missed one is not).
+      const rev = tf.tasksLayout(DATA_ROOT) === 'split' ? tf.tasksRev(DATA_ROOT).rev : null;
       const { sig, text } = tf.readTasksTextWithSignature(DATA_ROOT);
+      const revHeader = rev !== null ? { 'X-Tasks-Rev': String(rev) } : {};
       const hash = require('crypto').createHash('sha1').update(String(sig)).digest('hex');
       // PRO165: a client that accepts gzip gets the compact document compressed (19 MB -> ~5 MB).
       // It is a different representation, so it has its own ETag; the buffer is built once per change.
       const gzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
       const etag = '"' + hash + (gzip ? '-gz' : '') + '"';
-      const vary = { Vary: 'Accept-Encoding' };
+      const vary = { Vary: 'Accept-Encoding', ...revHeader };
       if (req.headers['if-none-match'] === etag) {
         res.writeHead(304, { ...corsHeaders, ...vary, ETag: etag, 'Cache-Control': 'no-store' });
         res.end();
@@ -279,6 +283,31 @@ const server = http.createServer(async (req, res) => {
       }
       res.writeHead(200, { ...corsHeaders, ...vary, 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ETag: etag });
       res.end(text);
+    } catch (e) {
+      res.writeHead(500, { ...corsHeaders, 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: e.message }));
+    }
+    return;
+  }
+
+  // PRO167: what changed after revision `since`, so a poll costs a few tickets, not the whole tracker.
+  if (req.method === 'GET' && url.pathname === '/api/tasks/changes') {
+    try {
+      const tf = await loadTasksFilesLib();
+      if (tf.tasksLayout(DATA_ROOT) === 'none') {
+        res.writeHead(404, { ...corsHeaders, 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'tasks.json not found' }));
+        return;
+      }
+      const raw = url.searchParams.get('since');
+      const since = raw !== null && /^\d+$/.test(raw) ? Number(raw) : NaN;
+      // Tags first, then the tickets: the tags may be older than the tickets, never newer.
+      const etag = tf.tasksEtag(DATA_ROOT);
+      const etagGz = tf.tasksEtag(DATA_ROOT, { gzip: true });
+      const out = tf.tasksChangesSince(DATA_ROOT, since);
+      if (!out.reset && (out.changed.length || out.removed.length || out.index)) Object.assign(out, { etag, etagGz });
+      res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(out));
     } catch (e) {
       res.writeHead(500, { ...corsHeaders, 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: e.message }));
