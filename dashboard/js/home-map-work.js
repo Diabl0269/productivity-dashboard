@@ -8,6 +8,8 @@ import { registerInspectorTab, getHomeConfig } from './home-state.js';
 import { onRunning, getRunning } from './home-running-data.js';
 import { boxEpics, mapStats, readinessById, epicRun } from './home-map-data.js';
 import { statsWords } from './home-map-draw.js';
+import { getBoxHealth, onHealth } from './home-health-data.js';
+import { boxHealthWords } from '../../shared/home-box-health.js';
 import { chainOf } from './home-map-layout.js';
 import { plainReasonLine } from '../../shared/epic-ready.js';
 import { ROOT } from '../../shared/home-map-stats.js';
@@ -81,6 +83,7 @@ function create(ctx) {
   const inst = { ctx, root, title, sum, list, done, doneBtn, rows: new Map(), doneRows: new Map(), open: new Set(), showDone: false, showWaiting: null };
   doneBtn.addEventListener('click', () => { inst.showDone = !inst.showDone; sync(inst); });
   const off = onRunning(() => { if (root.isConnected) sync(inst); else off(); });
+  const offHealth = onHealth(() => { if (root.isConnected) sync(inst); else offHealth(); });
   return inst;
 }
 
@@ -269,7 +272,8 @@ function sync(inst) {
   const name = boxId ? chainOf(config, boxId).pop()?.name : (config.title || 'Everything');
   setText(inst.title, name || 'Everything');
   const s = mapStats(ctx).get(boxId || ROOT);
-  setText(inst.sum, s ? statsWords(s).slice(0, 2).join(' ') : '');
+  const bh = getBoxHealth(config).get(boxId || ROOT);
+  setText(inst.sum, s ? [...statsWords(s).slice(0, 2), bh ? boxHealthWords(bh) : ''].filter(Boolean).join(' ') : '');
   syncList(inst.list, inst.rows, out, inst);
   if (!openCount && !inst.list.querySelector('.hmw-empty')) {
     inst.list.appendChild(el('li', 'hmw-empty hm-muted', boxId ? 'No open epics here.' : 'No open epics on this map.'));

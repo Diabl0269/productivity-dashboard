@@ -135,7 +135,7 @@
 
 /* ── Automations and services ── */
 .hr-section { display: flex; flex-direction: column; gap: 8px; }
-.hr-section-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.hr-section-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .hr-summary { font-size: 12.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .hr-filter { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; color: var(--text-secondary); }
 .hr-filter input { margin: 0; accent-color: var(--accent); width: 15px; height: 15px; }
@@ -169,11 +169,12 @@
 .hr-state-failed { color: var(--hr-failed); background: color-mix(in srgb, var(--hr-failed) 12%, transparent); }
 .hr-state-waiting { color: var(--text-secondary); background: var(--surface-3); }
 .hr-state-off { color: var(--text-secondary); background: var(--surface-3); }
+.hr-state-unmonitored { color: var(--text-secondary); background: var(--surface-3); border-style: dashed; min-width: 92px; }
 .hr-state-unknown { color: var(--text-tertiary); border-style: dashed; }
 .hr-state-checking { color: var(--hr-checking); animation: hr-pulse 1.2s ease-in-out infinite; }
 @keyframes hr-pulse { 50% { opacity: .45; } }
 .hr-console { padding: 3px 9px; }
-.hr-fold-btn { width: 26px; height: 26px; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; color: var(--text-secondary); }
+.hr-fold-btn { align-self: center; flex: none; width: 26px; height: 26px; padding: 0 !important; display: inline-flex; align-items: center; justify-content: center; color: var(--text-secondary); }
 .hr-fold-btn svg { transition: transform 160ms ease; }
 .hr-fold-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
 .hr-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 180ms var(--stagger-ease); }
@@ -268,3 +269,21 @@
 .hr-ai-label { position: absolute; transform: translate(-50%, -135%); font-size: 11.5px; font-style: italic; color: var(--text-secondary); white-space: nowrap; padding: 0 3px; }
 .hr-ai-label-end { transform: translate(-100%, -150%); }
 @media (max-width: 1100px) { .hr-ai { gap: 14px 40px; } }
+
+/* ── AGE196: sections fold, one collapse-all button, "not monitored" reasons ── */
+.hr-title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.hr-fold-all { margin-left: auto; }
+.hr-fold-row { display: flex; align-items: center; gap: 8px; }
+h4.hr-fold-row { margin: 8px 0 4px; }
+.hr-fold-row > .hr-h3, .hr-fold-row > .hr-group-title { margin: 0; }
+h4.hr-group-title.hr-fold-row { margin: 8px 0 4px; }
+.hr-section-head.hr-fold-row { gap: 12px; }
+.hr-group { display: block; }
+.hr-sec-fold-in { padding: 0; gap: 8px; transition: overflow 0s; }
+.hr-sec-fold[data-open="true"] > .hr-sec-fold-in { padding: 0; overflow: visible; transition: overflow 0s 180ms; }
+.hr-group > .hr-sec-fold > .hr-sec-fold-in { gap: 0; }
+.hr-row-reason { font-size: 12px; color: var(--text-tertiary); overflow-wrap: anywhere; }
+.hr-row-reason[hidden] { display: none; }
+.hr-removable { margin: 0; padding: 10px 14px; font-size: 13px; color: var(--text-secondary); background: var(--surface-2); border: 1px dashed var(--border); border-radius: 10px; }
+.hr-removable summary { cursor: pointer; font-weight: 600; color: var(--text-primary); }
+.hr-removable ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }

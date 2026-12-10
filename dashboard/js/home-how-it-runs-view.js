@@ -12,6 +12,7 @@ import { buildFlow } from './home-lifecycle.js';
 import { buildAiPath } from './home-ai-path.js';
 import { buildRuns } from './home-runs-list.js';
 import { createAutomationEditor } from './home-automation-editor.js';
+import { createFoldSet, makeFoldable } from './home-folds.js';
 import { loadRuns, getRuns, onHealth, getHealth, healthLine, askProblems, takeProblemsAsk } from './home-health-data.js';
 
 function el(tag, className, text) {
@@ -68,9 +69,15 @@ const mounted = new WeakMap(); // view root -> { flow, runs, offs[] }
 function render(root, ctx) {
   root.classList.add('hr-view');
   const head = el('div', 'hr-head'); // not <header>: base.css makes every header sticky
-  head.append(
-    el('h2', 'hr-title', 'How it runs'),
-  );
+  const folds = createFoldSet();
+  const allBtn = el('button', 'hr-btn hr-fold-all', 'Collapse all');
+  allBtn.type = 'button';
+  allBtn.dataset.hmKey = 'fold-all';
+  const syncAll = () => { allBtn.textContent = folds.allLabel(); };
+  allBtn.addEventListener('click', () => { folds.toggleAll(); syncAll(); });
+  const titleRow = el('div', 'hr-title-row');
+  titleRow.append(el('h2', 'hr-title', 'How it runs'), allBtn);
+  head.append(titleRow);
   root.appendChild(head);
   const flowHost = el('div', 'hr-block');
   const aiHost = el('div', 'hr-block');
@@ -83,7 +90,21 @@ function render(root, ctx) {
     placeNote: () => placeNote(ctx),
   });
   const ai = buildAiPath(aiHost, ctx);
-  const runs = buildRuns(runsHost, ctx, { serviceScope: () => placeBoxIds(ctx) });
+  const runs = buildRuns(runsHost, ctx, { serviceScope: () => placeBoxIds(ctx), folds, onFold: syncAll });
+  // AGE196: the two blocks above fold too (title -> arrow row, the rest -> the fold).
+  for (const [host, label, key] of [[flowHost, 'the life of a note', 'flow'], [aiHost, 'where an AI answer comes from', 'ai']]) {
+    const wrap = host.firstElementChild;
+    const titleEl = wrap?.querySelector('.hr-h3');
+    if (!wrap || !titleEl) continue;
+    if (titleEl.parentElement === wrap) makeFoldable(wrap, { label, set: folds, key, titleEl, onToggle: syncAll });
+    else { // the title sits in a column with a legend: it gets its own row above that column
+      const row = el('div', 'hr-fold-row');
+      wrap.insertBefore(row, wrap.firstChild);
+      row.appendChild(titleEl);
+      makeFoldable(wrap, { label, set: folds, key, row, onToggle: syncAll });
+    }
+  }
+  syncAll();
   const editor = createAutomationEditor(ctx);
   const rec = { flow, ai, runs, offs: [], editor };
   mounted.set(root, rec);

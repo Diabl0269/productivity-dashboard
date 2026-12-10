@@ -1,0 +1,53 @@
+/**
+ * AGE196: the health dot of a map box. Pure (no DOM). Every automation and service names the boxes it belongs to
+ * (`usedBy`); a part's dot is the worst state among them, and an area or group rolls up the parts inside it.
+ *
+ *   boxHealth(config, automations, services) -> Map(box id -> { state, counts, names })
+ *
+ * `state` is 'failed' | 'off' | 'late' | 'ok'. A box with nothing monitored (only "not monitored", "unknown",
+ * "checking" or "waiting" rows) gets no entry, so the map shows no dot instead of a false green.
+ */
+import { healthState } from './home-config-runs.js';
+
+const WORST = ['failed', 'off', 'late', 'ok']; // most urgent first
+const COUNTED = new Set(WORST);
+
+/** Ids of a box and every box above it (part -> area -> group). */
+function ancestry(config) {
+  const up = new Map();
+  for (const g of config?.groups || []) {
+    up.set(g.id, [g.id]);
+    for (const a of g.areas || []) {
+      up.set(a.id, [a.id, g.id]);
+      for (const p of a.parts || []) up.set(p.id, [p.id, a.id, g.id]);
+    }
+  }
+  return up;
+}
+
+export function boxHealth(config, automations = [], services = []) {
+  const up = ancestry(config);
+  const out = new Map();
+  for (const e of [...(automations || []), ...(services || [])]) {
+    const state = healthState(e.result);
+    if (!COUNTED.has(state)) continue;
+    const seen = new Set();
+    for (const own of e.usedBy || []) for (const id of up.get(own) || []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      let rec = out.get(id);
+      if (!rec) out.set(id, rec = { state: 'ok', counts: { failed: 0, off: 0, late: 0, ok: 0 }, names: [] });
+      rec.counts[state] += 1;
+      if (state !== 'ok') rec.names.push(`${e.name}: ${state}`);
+    }
+  }
+  for (const rec of out.values()) rec.state = WORST.find(k => rec.counts[k]) || 'ok';
+  return out;
+}
+
+/** "2 failed, 5 ok" plus the names of the ones that need a look, for a tooltip. */
+export function boxHealthWords(rec) {
+  if (!rec) return '';
+  const parts = WORST.filter(k => rec.counts[k]).map(k => `${rec.counts[k]} ${k}`);
+  return `Automations and services: ${parts.join(', ')}.${rec.names.length ? ` Needs a look: ${rec.names.slice(0, 4).join('; ')}${rec.names.length > 4 ? '…' : ''}.` : ''}`;
+}

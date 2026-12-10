@@ -8,6 +8,7 @@ import { healthState, HEALTH_STATES, relTime, GROUP_ORDER } from '../../shared/h
 import { inferRunHarness, hasDesktopApp } from '../../shared/harnesses.js';
 import { getRuns, onHealth, getHealth, loadRuns } from './home-health-data.js';
 import { editAutomation, editAutomationDefaults } from './home-state.js';
+import { makeFoldable } from './home-folds.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -25,6 +26,7 @@ const STATE_HELP = {
   waiting: 'It runs on time but holds its work for the reason shown, until the time shown.',
   failed: 'Its last run failed.',
   off: 'It is not loaded, so it will not run.',
+  unmonitored: 'Deliberately not watched: the reason is shown on the row. This is a choice in the config, not a missing reading.',
   unknown: 'The tracker cannot tell from what the config points at.',
   checking: 'Still being read; it fills in by itself.',
 };
@@ -40,7 +42,8 @@ function makeRow(kind, entry, ctx) {
   const name = el('span', 'hr-row-name', entry.name);
   name.tabIndex = -1;
   const what = el('span', 'hr-row-what');
-  main.append(name, what);
+  const reasonLine = el('span', 'hr-row-reason');
+  main.append(name, what, reasonLine);
   const account = kind === 'services' ? el('span', 'hr-row-account') : null;
   if (account) main.append(account);
   const trig = el('span', 'hr-row-trigger');
@@ -334,9 +337,13 @@ function makeRow(kind, entry, ctx) {
       ? (e.usedBy?.length ? `used by ${e.usedBy.map(id => boxName(ctx, id)).join(', ')}` : '')
       : (e.trigger || ''));
     const lastText = relTime(res.lastRun, now);
-    const noLive = !res.sources?.length || res.sources.every(s => s.type === 'none');
+    const noLive = !res.sources?.length;
     setText(last, runningNow ? 'running now…' : lastText ? `${kind === 'services' ? 'last run' : 'ran'} ${lastText}`
-      : state === 'checking' ? 'checking…' : noLive ? 'no live status' : res.ok === true ? 'answering now' : 'never seen');
+      : state === 'checking' ? 'checking…' : state === 'unmonitored' ? 'not monitored' : noLive ? 'no live status' : res.note ? res.note : res.ok === true ? 'answering now' : 'never seen');
+    // AGE196: "not monitored" always says why, in words, on the row itself.
+    const why = state === 'unmonitored' ? `Not monitored: ${res.reason || 'the config does not say why'}` : '';
+    setText(reasonLine, why);
+    reasonLine.hidden = !why;
     setText(next, res.waiting ? `waiting: ${res.waiting.text}` : res.nextRun ? `next ${relTime(res.nextRun, now)}` : '');
     const tipText = `${e.name}: ${e.what || 'no description in the config'}${e.trigger ? ` Runs: ${e.trigger}.` : ''} ${STATE_HELP[state]}`;
     setText(tip, tipText);
@@ -420,16 +427,21 @@ export function buildRuns(host, ctx, src) {
     const none = el('p', 'hr-empty-problems', kind === 'automations' ? 'No automation is late, failed or off.' : 'No service is failing or off.');
     sec.append(head, introP, empty, groups, none);
     host.appendChild(sec);
-    sections[kind] = { sec, summary, empty, groups, none, rows: new Map(), groupEls: new Map() };
+    makeFoldable(sec, { label: title.toLowerCase(), set: src.folds, key: kind, row: head, onToggle: src.onFold });
+    const merge = kind === 'automations' ? el('details', 'hr-removable') : null;
+    if (merge) { merge.hidden = true; groups.after(merge); }
+    sections[kind] = { sec, summary, empty, groups, none, merge, rows: new Map(), groupEls: new Map() };
   }
 
   function groupEl(s, name) {
     if (s.groupEls.has(name)) return s.groupEls.get(name);
     const g = el('div', 'hr-group');
     const h = el('h4', 'hr-group-title', name);
-    if (s === sections.services) h.hidden = true; // one group, already named by the section heading
     const ul = el('ul', 'hr-rows');
     g.append(h, ul);
+    // AGE196: each group folds too; the services' one group is already named by the section heading.
+    if (s === sections.services) h.hidden = true;
+    else makeFoldable(g, { label: name.toLowerCase(), set: src.folds, key: `group-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, row: h, onToggle: src.onFold });
     const rank = n => (GROUP_ORDER.includes(n) ? GROUP_ORDER.indexOf(n) : GROUP_ORDER.length);
     const after = [...s.groupEls.entries()].find(([n]) => rank(n) > rank(name));
     s.groups.insertBefore(g, after ? after[1].g : null);
@@ -480,7 +492,7 @@ export function buildRuns(host, ctx, src) {
       for (const [name, g] of s.groupEls) {
         const any = [...g.ul.children].some(li => li.dataset.hidden !== 'true');
         g.g.dataset.hidden = String(!any);
-        if (!g.ul.children.length) { g.g.remove(); s.groupEls.delete(name); }
+        if (!g.ul.children.length) { g.g.dataset.gone = '1'; g.g.remove(); s.groupEls.delete(name); }
       }
       s.none.hidden = !(list.length && !visible && problemsOnly);
       const h = getHealth()[kind];
@@ -488,6 +500,22 @@ export function buildRuns(host, ctx, src) {
       setText(s.summary, list.length ? parts.join(' · ') : '');
     }
     filter.checked = problemsOnly;
+    paintMerge(sections.automations.merge, ctx.config()?.couldMerge || [], runs.automations || []);
+  }
+
+  /** AGE196: "Could be removed or merged": Claude's list of jobs that look redundant. Report only; nothing here removes a job. */
+  function paintMerge(node, notes, rows) {
+    const sig = JSON.stringify(notes);
+    node.hidden = !notes.length;
+    if (!notes.length || node.dataset.sig === sig) return;
+    node.dataset.sig = sig;
+    node.textContent = '';
+    const names = new Map([...(rows || []), ...(getRuns().services || [])].map(r => [r.id, r.name]));
+    node.appendChild(el('summary', '', `Could be removed or merged (${notes.length})`));
+    const ul = el('ul');
+    for (const n of notes) ul.appendChild(el('li', '', `${n.ids.map(id => names.get(id) || id).join(', ')}: ${n.why}`));
+    node.appendChild(ul);
+    node.appendChild(el('p', 'hr-muted', 'A suggestion only: nothing is removed until you say so.'));
   }
 
   /** Show one automation: leave "Only problems" if it hides the row, scroll to it, open its fold and flash it. */

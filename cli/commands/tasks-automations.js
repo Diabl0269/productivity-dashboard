@@ -1,7 +1,7 @@
 /**
  * cli/commands/tasks-automations.js (PRO122, PRO123)
  * `ch tasks automations [--project <slug>] [--json]`: every automation and outside service of a project's
- * home.config.json with its state (ok, late, failed, off, unknown), last run, next run and the detail behind
+ * home.config.json with its state (ok, late, failed, off, not monitored, unknown), last run, next run and the detail behind
  * it. Read-only: the readers live in cli/lib/automation-status.js; the config is found through the tracker
  * config.json "home" map, like GET /api/home. Without --project the first configured project is used.
  */
@@ -11,7 +11,7 @@ import { print, jsonOut, die } from '../lib/output.js';
 import { dataRoot } from '../lib/io.js';
 import { loadProjectHomeConfig } from '../../server/home/project-config.js';
 import { readEntryStatus } from '../lib/automation-status.js';
-import { healthState, relTime, GROUP_ORDER } from '../../shared/home-config-runs.js';
+import { healthState, HEALTH_STATES, relTime, GROUP_ORDER } from '../../shared/home-config-runs.js';
 
 const pad = (s, n) => String(s).padEnd(n);
 
@@ -29,8 +29,8 @@ export function automationLines(automations, services, now = Date.now()) {
     const res = r.result;
     const last = relTime(res.lastRun, now) || '-';
     const next = res.nextRun ? `  next ${relTime(res.nextRun, now)}` : '';
-    lines.push(`  ${pad(healthState(res), 8)} ${pad(r.name, 28)} last ${pad(last, 12)}${next}`);
-    if (res.detail) lines.push(`           ${res.detail}`);
+    lines.push(`  ${pad(HEALTH_STATES[healthState(res)].label, 13)} ${pad(r.name, 28)} last ${pad(last, 12)}${next}`);
+    if (res.detail) lines.push(`                ${res.detail}`);
   };
   if (!automations.length) lines.push('No automations in this project\'s home.config.json (add "automations": [...]; see docs/home-page.md).');
   for (const [group, rows] of grouped(automations)) {

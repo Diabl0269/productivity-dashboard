@@ -164,7 +164,7 @@ function bakeryHome(extra = {}) {
       { id: 'oven-log', name: 'Oven log', what: 'Logs the oven', kind: 'launchd', status: { type: 'log-tail', path: 'oven.log', failPattern: 'ERROR' } },
       { id: 'by-hand', name: 'Stock count', what: 'Counted by hand', kind: 'skill' },
     ],
-    services: [{ id: 'none', name: 'Payments', what: 'Card payments', console: 'https://pay.example/', status: { type: 'none' } }],
+    services: [{ id: 'none', name: 'Payments', what: 'Card payments', console: 'https://pay.example/', status: { type: 'none', monitored: false, reason: 'no live status by design' } }],
     ...extra,
   };
   const file = path.join(dir, 'home.config.json');
@@ -256,11 +256,11 @@ test('ch tasks automations prints every row with its state, and --json gives the
   assert.match(text.stdout, /Inside another job:\n {2}ok +Oven tick/);
   assert.match(text.stdout, /failed +Oven log/);
   assert.match(text.stdout, /unknown +Stock count/);
-  assert.match(text.stdout, /Services:\n {2}unknown +Payments/);
+  assert.match(text.stdout, /Services:\n {2}not monitored +Payments/);
   const json = JSON.parse(run('--json').stdout);
   assert.equal(json.project, 'bakery');
   assert.deepEqual(json.automations.map(a => a.state), ['ok', 'failed', 'unknown']);
-  assert.equal(json.services[0].state, 'unknown');
+  assert.equal(json.services[0].state, 'unmonitored');
   const none = spawnSync(process.execPath, [path.join(REPO_ROOT, 'cli/index.js'), 'tasks', 'automations'], { encoding: 'utf8', env: { ...process.env, CH_HOME: tmp() } });
   assert.notEqual(none.status, 0);
   assert.match(none.stderr, /no home config/);

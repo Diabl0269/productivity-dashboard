@@ -187,3 +187,10 @@
   .hmm-dot::after { animation: none !important; display: none; }
   .hmm-off-panel, .hmm-tip, .hmw-kids, .hmw-caret::before { transition: none !important; }
 }
+
+/* AGE196: health dot of a box (its automations and services): green ok, amber late, red failed or off */
+.hmm-health { flex: none; width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--rp-c-ready); }
+.hmm-health[data-state="late"] { background: var(--rp-c-partial); }
+.hmm-health[data-state="failed"], .hmm-health[data-state="off"] { background: var(--status-blocked); }
+.hmm-health[hidden] { display: none; }
+.hmm-head .hmm-health { margin-left: 2px; }
