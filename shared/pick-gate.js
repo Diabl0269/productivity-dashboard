@@ -23,3 +23,14 @@ export function isPickGate(task) {
   if (/^\s*co-task\s*:/i.test(String(task?.title || ''))) return true;
   return (task?.labels || []).some(l => /^co-task$/i.test(String(l).trim()));
 }
+
+/**
+ * A finished ticket's "pick" check on an epic: unticked, not handed to anyone, asks "which" and
+ * "reply/answer with". Same two patterns as the FRO2678 lint in shared/review.js (not imported:
+ * review.js imports epic-ready, which imports this file).
+ */
+export function isReplyPickCheck(check) {
+  if (!check || check.checked || check.handedTo) return false;
+  const text = String(check.text || '');
+  return /\bwhich\b/i.test(text) && /\b(?:reply|answer) with\b/i.test(text);
+}
