@@ -42,15 +42,15 @@ async (page) => {
     ok(Math.abs(await top() - lanesTop) <= 2, `${how}: scroll is ${await top()}, left at ${lanesTop}`);
   };
 
-  await page.locator('#runPlanTabBtn').click();
+  await page.locator('#tasksTabBtn').click();
   await page.locator('#homeTabBtn').click();
   await checkLanes('tab bar and back');
   await page.reload();
   await checkLanes('reload');
-  await page.goto(`${base}/dashboard/plan`);
+  await page.goto(`${base}/dashboard/tasks`);
   await page.goto(`${base}/dashboard/home`);
   await checkLanes('bare /dashboard/home');
-  await page.goto(`${base}/dashboard/plan`);
+  await page.goto(`${base}/dashboard/tasks`);
   await page.locator('#homeTabBtn').click();
   await checkLanes('opened elsewhere, then the Home tab');
 

@@ -199,8 +199,8 @@ test('a merge ask closes itself once its PR merges, and only then', () => {
 
 test('asksNotice wording', () => {
   assert.equal(asksNotice(0), '');
-  assert.equal(asksNotice(1), '1 ask for Tal is on the Plan page');
-  assert.equal(asksNotice(3), '3 asks for Tal are on the Plan page');
+  assert.equal(asksNotice(1), '1 ask for Tal is in Home > Lanes');
+  assert.equal(asksNotice(3), '3 asks for Tal are in Home > Lanes');
 });
 
 // ---------------------------------------------------------------------------
@@ -217,7 +217,7 @@ test('CLI: ask -> asks -> answer / dismiss round-trip, decision on the ticket', 
   t.after(() => { if (prevState === undefined) delete process.env.AUTORUN_STATE_DIR; else process.env.AUTORUN_STATE_DIR = prevState; });
   let r = runCli(['tasks', 'ask', 'T1', 'Keep the old layout?', '--details', DL, '--ask-by', '2026-03-10'], dir);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /1 ask for Tal is on the Plan page/);
+  assert.match(r.stdout, /1 ask for Tal is in Home > Lanes/);
   r = runCli(['tasks', 'ask', 'T2', 'Second question?', '--details', D], dir);
   assert.equal(r.status, 0, r.stderr);
 
@@ -246,19 +246,19 @@ test('CLI: ask -> asks -> answer / dismiss round-trip, decision on the ticket', 
   assert.equal(runCli(['tasks', 'lint'], dir).status, 0);
 });
 
-test('CLI: review --ask carries asks (repeatable) and prints the Plan page count; done prints it too', () => {
+test('CLI: review --ask carries asks (repeatable) and prints the Home > Lanes count; done prints it too', () => {
   const dir = makeTmpDir();
   let r = runCli(['tasks', 'review', 'T3', '--shipped', 'added A', '--check', 'Look at A',
     '--ask', 'Ship it to everyone?', '--ask-details', D, '--ask', 'Rename the button?', '--ask-details', D, '--ask-by', '2026-03-09'], dir);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /2 asks for Tal are on the Plan page/);
+  assert.match(r.stdout, /2 asks for Tal are in Home > Lanes/);
   const t3 = readTask(dir, 'T3');
   assert.deepEqual(t3.asks.map(a => [a.n, a.text, a.by, a.state]), [
     [1, 'Ship it to everyone?', '2026-03-09', 'open'], [2, 'Rename the button?', '2026-03-09', 'open'],
   ]);
   r = runCli(['tasks', 'done', 'T1'], dir);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /2 asks for Tal are on the Plan page/);
+  assert.match(r.stdout, /2 asks for Tal are in Home > Lanes/);
   assert.notEqual(runCli(['tasks', 'review', 'T4', '--shipped', 'x', '--check', 'y', '--ask-by', '2026-03-09'], dir).status, 0, '--ask-by needs --ask');
   // Done keeps the asks open.
   r = runCli(['tasks', 'asks', '--json'], dir);

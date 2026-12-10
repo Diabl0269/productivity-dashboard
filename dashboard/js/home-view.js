@@ -15,7 +15,7 @@
 
 import './home-registry.js';
 import {
-  homeViews, homeView, getHomeView, getSelection, setSelection, clearSelection, getHomeConfig,
+  homeViews, homeView, getHomeView, getSelection, isAllProjects, setSelection, clearSelection, getHomeConfig,
   getHomeData, getProject, setHomeData, setHomeLoading, isHomeLoading, subscribe, notify,
   setHomeUrlSync, stripItemList, rememberedProject,
 } from './home-state.js';
@@ -55,6 +55,7 @@ function makeCtx(owner) {
     state: () => taskState,
     doc: () => (docCache ||= stateToDoc(taskState)),
     selection: getSelection,
+    allProjects: isAllProjects,
     setSelection,
     clearSelection,
     config: getHomeConfig,

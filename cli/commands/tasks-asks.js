@@ -216,7 +216,7 @@ export async function cmdAnswer(argv) {
   for (const cid of out.closed) print(out.closedByChecks.includes(cid) ? `closed ${cid}: every check ticked` : `closed ${cid}: its last ask was answered; the notes run files the answer`);
   for (const t of out.ticked) print(`ticked ${t.id} check: ${t.text}`);
   for (const f of out.filed) print(`filed follow-up ${f.id} from ${f.handle} (the ticket was done)`);
-  if (out.unrouted.length) printErr(`answer: ${out.unrouted.join(', ')} needs an area before it can be filed (Plan page Notes, or ch tasks notes send)`);
+  if (out.unrouted.length) printErr(`answer: ${out.unrouted.join(', ')} needs an area before it can be filed (Home > Lanes Notes, or ch tasks notes send)`);
   if (left) print(asksNotice(left));
 }
 

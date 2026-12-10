@@ -2,7 +2,7 @@
 import { stripTicketParams } from '../../shared/home-ticket-params.js';
 
 const MAIN_TABS = new Set([
-  'overview', 'tasks', 'search', 'projects', 'plan', 'checks', 'metrics', 'memory', 'settings', 'home', 'automations',
+  'overview', 'tasks', 'search', 'projects', 'checks', 'metrics', 'memory', 'settings', 'home', 'automations',
 ]);
 
 // Home tab query keys (home-state.js owns them): the selected box and the project whose map it is.
@@ -65,9 +65,10 @@ export function parseRoute() {
 
   const rawTab = segments[0] || 'overview';
   // Legacy: /dashboard/global-memory → /dashboard/memory/global
-  // Legacy: /dashboard/runplan → /dashboard/plan
+  // PRO170: the Plan tab is gone; /dashboard/plan and the legacy /dashboard/runplan open Home > Lanes, all projects.
+  const planGone = rawTab === 'plan' || rawTab === 'runplan';
   const tab = rawTab === 'global-memory' ? 'memory'
-    : rawTab === 'runplan' ? 'plan'
+    : planGone ? 'home'
       : rawTab === 'automations' ? 'home'
         : rawTab;
   const route = { tab: MAIN_TABS.has(tab) ? tab : 'overview' };
@@ -97,7 +98,8 @@ export function parseRoute() {
   } else if (route.tab === 'settings' && segments[1]) {
     route.settingsSubtab = decodeURIComponent(segments[1]);
   } else if (route.tab === 'home') {
-    Object.assign(route, parseHomeRoute(rawTab === 'automations' ? ['home', 'how-it-runs'] : segments));
+    Object.assign(route, parseHomeRoute(rawTab === 'automations' ? ['home', 'how-it-runs'] : planGone ? ['home', 'lanes'] : segments));
+    if (planGone && !route.where) route.allProjects = true; // Plan was never narrowed to a project or place
   }
 
   return route;

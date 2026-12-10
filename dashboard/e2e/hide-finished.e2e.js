@@ -2,7 +2,7 @@
 // against the real serve.js on a synthetic CH_HOME (the unit tests alone missed AGE306 in the browser).
 //   D=$(mktemp -d); node dashboard/e2e/hide-finished-fixture.js $D
 //   CH_HOME=$D PORT=3144 node serve.js &
-//   playwright-cli open http://127.0.0.1:3144/dashboard/plan
+//   playwright-cli open http://127.0.0.1:3144/dashboard/home/lanes
 //   playwright-cli run-code --filename=dashboard/e2e/hide-finished.e2e.js    (throws on failure)
 async (page) => {
   const ok = (cond, msg) => { if (!cond) throw new Error(`hide-finished e2e: ${msg}`); };
@@ -36,7 +36,7 @@ async (page) => {
     ok(!(await shownText()).includes('Ticket H-PLAIN'), `${where}: switched on again, H-PLAIN is hidden`);
   };
 
-  await open('http://127.0.0.1:3144/dashboard/plan');
+  await open('http://127.0.0.1:3144/dashboard/home/lanes');
   await check('Plan');
   // One setting: what Plan saved is what Home > Lanes reads.
   await open('http://127.0.0.1:3144/dashboard/home/lanes?hproject=bakery');

@@ -40,6 +40,19 @@ test('parseRoute: tasks list view', async () => {
   assert.equal(buildPath(route), '/dashboard/tasks/list');
 });
 
+test('parseRoute: plan and legacy runplan open Home Lanes with every project (PRO170)', async () => {
+  const { parseRoute, buildPath } = await import('../../dashboard/js/routing.js');
+  for (const path of ['/dashboard/plan', '/dashboard/runplan']) {
+    mockWindow(path);
+    global.window.location.search = '';
+    const route = parseRoute();
+    assert.equal(route.tab, 'home', path);
+    assert.equal(route.homeView, 'lanes', path);
+    assert.equal(route.allProjects, true, path);
+    assert.equal(buildPath(route), '/dashboard/home/lanes', path);
+  }
+});
+
 test('parseRoute: automations alias opens Home How it runs', async () => {
   mockWindow('/dashboard/automations');
   const { parseRoute, buildPath } = await import('../../dashboard/js/routing.js');

@@ -682,7 +682,7 @@ export function checkProjectGateProblem(items) {
   const bare = [];
   (items || []).forEach((c, i) => { if (c && !c.project && !c.noProject) bare.push({ n: i + 1, text: c.text }); });
   if (!bare.length) return soundCheckNoProjectProblem(items) || soundCheckNeedsProjectProblem(items) || twoSidedCheckProblem(items);
-  return `${bare.length} check(s) have neither a project nor a reason, and Tal opens every check from the Plan page:\n`
+  return `${bare.length} check(s) have neither a project nor a reason, and Tal opens every check from Home > Lanes:\n`
     + bare.map(b => `  - check ${b.n}: "${b.text}"`).join('\n')
     + '\nAttach the saved project the check was rendered from (--check-project N=<path>, N = the check number above), '
     + 'or say why there is none (--check-no-project N=<reason>, 3-200 chars, e.g. "reads a setting, no project involved"). '

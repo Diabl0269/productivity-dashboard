@@ -549,10 +549,10 @@ export function countAsks(doc) {
   return groupAsks(openAsks(doc)).length;
 }
 
-/** "N asks for Tal are on the Plan page", or '' when there are none. */
+/** "N asks for Tal are in Home > Lanes", or '' when there are none. */
 export function asksNotice(n) {
   if (!n) return '';
-  return `${n} ask${n === 1 ? '' : 's'} for Tal ${n === 1 ? 'is' : 'are'} on the Plan page`;
+  return `${n} ask${n === 1 ? '' : 's'} for Tal ${n === 1 ? 'is' : 'are'} in Home > Lanes`;
 }
 
 /** The rows answered together with ticket `id`'s ask `key` (its card), or just that one. */

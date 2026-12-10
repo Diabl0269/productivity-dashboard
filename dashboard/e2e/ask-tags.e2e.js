@@ -1,14 +1,14 @@
 // The For you tags and filter chips (AGE220), against the real serve.js on a synthetic CH_HOME.
 //   D=$(mktemp -d); node dashboard/e2e/ask-tags-fixture.js $D
 //   CH_HOME=$D PORT=3143 node serve.js &
-//   playwright-cli open http://localhost:3143/dashboard/plan
+//   playwright-cli open http://localhost:3143/dashboard/home/lanes
 //   playwright-cli run-code --filename=dashboard/e2e/ask-tags.e2e.js    (throws on failure)
 async (page) => {
   const ok = (cond, msg) => { if (!cond) throw new Error(`ask-tags e2e: ${msg}`); };
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.setViewportSize({ width: 1100, height: 900 });
-  await page.goto('http://localhost:3143/dashboard/plan');
+  await page.goto('http://localhost:3143/dashboard/home/lanes');
   await page.evaluate(() => { try { localStorage.removeItem('forYou.tag'); } catch { /* ignore */ } });
   await page.reload();
   const card = (h) => page.locator(`.rp-for-you li[data-ask="${h}"]`);

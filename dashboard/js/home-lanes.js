@@ -34,6 +34,7 @@ let forcedIds = null; // the last ?hmEpics= set, until Clear
 function placeScope(ctx) {
   forcedIds = epicsFromSearch(window.location.search) || forcedIds;
   if (forcedIds) return { set: forcedIds, place: 'the linked epics', forced: true };
+  if (ctx.allProjects?.()) return null; // PRO170: opened from the old Plan address: every project, no place
   const set = selectedEpicIds(ctx) || null;
   if (set) return { set, place: selectedPlaceName(ctx) || 'the selected place', forced: false };
   // No place: the Home project's tickets (shared/home-scope.js, the rule of every Home view); no "Showing" line.
@@ -220,7 +221,7 @@ function draw(root, ctx, page, { animate = false } = {}) {
   wrap.appendChild(ready);
 
   const auto = section('auto', 'Auto queue');
-  auto.appendChild(nextStartLine(`${ctx.project?.() || ''}|${scope?.place || ''}`, shows));
+  auto.appendChild(nextStartLine(`${ctx.allProjects?.() ? '*' : ctx.project?.() || ''}|${scope?.place || ''}`, shows));
   auto.appendChild(renderPlanAutoQueue(page, whole.readiness || [], shows));
   wrap.appendChild(auto);
 

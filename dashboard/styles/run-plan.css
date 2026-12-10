@@ -14,7 +14,6 @@
 .rp-track { --c: var(--rp-c1); }
 .rp-card.rp-pick { --c: var(--rp-cpick); }
 
-#runPlanPanel { overflow: auto; min-height: 0; }
 .rp-root { max-width: 1280px; margin: 0 auto; padding: 24px 20px 48px; display: flex; flex-direction: column; gap: 18px; color: var(--text-primary); }
 .rp-empty, .rp-done-note { margin: 0; font-size: 13px; color: var(--text-secondary); }
 

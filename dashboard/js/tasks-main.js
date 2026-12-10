@@ -7,6 +7,8 @@ import { renderBoard, setBoardCallbacks } from './tasks-board.js';
 import { renderList, setListCallbacks } from './tasks-list.js';
 import { setTaskDetailCallbacks, syncTaskDetailAfterReload } from './task-detail.js';
 import { setTaskCreateCallbacks } from './task-create.js';
+import { setTicketLookup } from './ticket-id-button.js';
+import { makeToast } from './run-plan-util.js';
 import { showStatus, filePathEl, setTaskInfoGetter, activeMainTab } from './state.js';
 import { saveHandle } from './persistence.js';
 import { startHttpTaskWatching, setLastTaskContent } from './http-loader.js';
@@ -24,7 +26,6 @@ import { setUndoCallbacks } from './task-undo.js';
 import { setKeyboardCallbacks, initTaskKeyboard } from './task-keyboard.js';
 import { initTaskTimer, setTimerCallbacks } from './task-timer.js';
 import { setProjectsViewCallbacks, refreshProjectsView } from './projects-view.js';
-import { setRunPlanStateGetter, refreshRunPlanView } from './run-plan-view.js';
 import { setChecksStateGetter, refreshChecksView } from './checks-view.js';
 import { refreshAsks } from './asks-strip.js';
 import { setBackupCallbacks, initTasksBackup } from './tasks-backup.js';
@@ -59,7 +60,6 @@ export function renderTasks() {
   renderFilterBar();
   refreshOverviewTaskWidgets({ tasks: taskState.tasks, meta: taskState.meta });
   refreshProjectsView();
-  refreshRunPlanView();
   refreshChecksView();
   if (document.getElementById('homePanel')?.classList.contains('active')) {
     import('./home-view.js').then(m => m.refreshHomeView()).catch(() => {}); // Home keeps focus and scroll
@@ -323,7 +323,7 @@ export function initTasks() {
   initCaptureBar();
   setTimerCallbacks({ stateFn: () => taskState, renderFn: () => renderTasks });
   setProjectsViewCallbacks({ stateFn: () => taskState, renderFn: () => renderTasks });
-  setRunPlanStateGetter(() => taskState);
+  setTicketLookup(() => taskState, makeToast('runPlanToast')); // missing-ticket toast (check-evidence.js shares the element)
   setChecksStateGetter(() => taskState);
   initTaskTimer();
   initTasksBackup();

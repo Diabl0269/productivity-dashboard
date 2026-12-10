@@ -104,11 +104,11 @@ async (page) => {
   await page.waitForFunction(() => !document.querySelector('#checksMain li[data-ck-id="C-OPEN"]'), null, { timeout: 3000 });
   ok(await page.evaluate(() => window.__ckLeft), 'the row got ck-leaving before it went');
   ok(!(await ids()).includes('C-OPEN') && (await ids()).includes('E-PART'), 'C-OPEN is gone, E-PART stays');
-  // The older tabs keep their shortcuts (Home stays Ctrl/Cmd+9); Checks is the 10th, on 0.
+  // PRO170: Home is the first tab (Ctrl/Cmd+1); Checks is the 9th, Automations the 10th (on 0).
   await page.locator('#checksMain .ck-title').click();
+  await page.keyboard.press('Control+1');
+  ok(await page.evaluate(() => document.getElementById('homePanel')?.classList.contains('active')), 'Ctrl+1 opens Home');
   await page.keyboard.press('Control+9');
-  ok(await page.evaluate(() => document.getElementById('homePanel')?.classList.contains('active')), 'Ctrl+9 still opens Home');
-  await page.keyboard.press('Control+0');
-  ok(await page.evaluate(() => document.getElementById('checksPanel')?.classList.contains('active')), 'Ctrl+0 opens Checks');
+  ok(await page.evaluate(() => document.getElementById('checksPanel')?.classList.contains('active')), 'Ctrl+9 opens Checks');
   ok(errors.length === 0, `page errors: ${errors.join('; ')}`);
 }

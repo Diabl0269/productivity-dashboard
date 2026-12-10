@@ -1,5 +1,5 @@
 // review-notes-ui.js — review-note rows shared by the ticket panel (task-detail.js) and the
-// Plan's review cards (run-plan-view.js). Tasks are dashboard-shaped (taskId, reviewNotes).
+// Home > Lanes' review cards (run-plan-review.js). Tasks are dashboard-shaped (taskId, reviewNotes).
 // Builders mutate the task's notes, then call `onChange(task)` so the caller can save and re-render.
 
 import { NOTE_KINDS, addReviewNote, editReviewNote, setNoteState } from '../../shared/review-notes.js';

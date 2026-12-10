@@ -94,6 +94,7 @@ const state = {
   home: null, // the /api/home answer for `project`: { config, errors, missing, path, projects, ... }
   automationId: null,
   automationDefaults: false,
+  allProjects: false, // PRO170: the old Plan address opened Lanes for every project; any place or project choice ends it
   loading: false,
 };
 
@@ -140,6 +141,9 @@ export function selectedBoxId() {
 
 export function hasSelection() { return !!selectedBoxId(); }
 
+/** True while Lanes shows every project (opened from /dashboard/plan), until a place or project is chosen. */
+export function isAllProjects() { return state.allProjects; }
+
 export function setView(id) {
   id = resolveHomeViewId(id);
   if (!views.has(id) || id === getHomeView()) return;
@@ -164,6 +168,7 @@ export function setSelection(where) {
   if (sameWhere(found, state.where)) return;
   state.where = Object.freeze(found);
   state.pendingWhere = null;
+  state.allProjects = false;
   remember();
   notify({ type: 'selection' });
   sync();
@@ -189,6 +194,7 @@ export function setProject(slug) {
   if (!slug || slug === state.project) return;
   if (state.project) placeByProject.set(state.project, selectedBoxId() || state.pendingWhere);
   state.project = slug;
+  state.allProjects = false;
   state.where = EMPTY_WHERE;
   state.pendingWhere = placeByProject.get(slug) || null; // resolved by setHomeData once the config is in
   state.home = null;
@@ -334,6 +340,8 @@ export function applyHomeRoute(route) {
   state.automationId = nextDefaults ? null : nextAutomation;
   state.automationDefaults = nextDefaults;
   const before = selectedBoxId();
+  const allBefore = state.allProjects;
+  state.allProjects = route.allProjects === true;
   if (route.where) {
     const found = findWhere(getHomeConfig(), route.where);
     if (found) { state.where = Object.freeze(found); state.pendingWhere = null; } else { state.where = EMPTY_WHERE; state.pendingWhere = route.where; }
@@ -344,7 +352,7 @@ export function applyHomeRoute(route) {
   if (state.project !== prevProject) notify({ type: 'project' });
   if (viewChanged) notify({ type: 'view' });
   if (automationChanged) notify({ type: 'automation' });
-  if (selectedBoxId() !== before) notify({ type: 'selection' });
+  if (selectedBoxId() !== before || state.allProjects !== allBefore) notify({ type: 'selection' });
   remember();
 }
 

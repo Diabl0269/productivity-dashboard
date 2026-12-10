@@ -317,7 +317,7 @@ export function buildFlow(host, ctx, src) {
     const data = snap[s.id] || { count: null, items: [] };
     const items = filter ? data.items.filter(r => r.state === filter) : data.items;
     panelTitle.textContent = filter ? `${s.label}: ${items.length} waiting for you` : `${s.label}: ${data.count === null ? 'unknown' : data.count}`;
-    panelSource.textContent = filter ? 'Running sessions that stopped to ask you something. Answer them on the Plan page.' : (s.source || s.what);
+    panelSource.textContent = filter ? 'Running sessions that stopped to ask you something. Answer them in Home > Lanes.' : (s.source || s.what);
     paintLinks(s);
     const sig = `${s.id}#${filter || ''}#${itemsSignature(items)}`;
     if (sig === shownSig) return;

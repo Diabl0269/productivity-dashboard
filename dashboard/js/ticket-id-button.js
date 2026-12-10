@@ -1,6 +1,6 @@
-// A ticket id as a button that opens the ticket modal (PRO108). Shared by the Plan page,
+// A ticket id as a button that opens the ticket modal (PRO108). Shared by Home's Lanes,
 // the ticket modal's check list and the ask cards. Tasks are looked up through the getter that
-// tasks-main registers (via setRunPlanStateGetter), so no caller passes state around.
+// tasks-main registers (via setTicketLookup), so no caller passes state around.
 
 import { openTaskDetail } from './task-detail.js';
 

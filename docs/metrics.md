@@ -307,7 +307,7 @@ out). `over` is true at 3 or more, then `action` says to stop opening small tick
   still running) it is a tool wait (`toolWaits`, tool name `tool` when its call was never seen pending).
   The stuck-session insight names the causes.
 
-**Cost estimate** (`estimates` and `next[].estimate` in the payload; `ch metrics estimate`, `ch tasks next`, the Plan tab, the ticket panel; `shared/cost-estimate.js`). Pure statistics, no model calls, same unit as Cost.
+**Cost estimate** (`estimates` and `next[].estimate` in the payload; `ch metrics estimate`, `ch tasks next`, Home > Lanes, the ticket panel; `shared/cost-estimate.js`). Pure statistics, no model calls, same unit as Cost.
 - **Samples**: non-epic tickets now in review or done with cost above zero, costed over the last 90 days of
   sessions (not the report window), limited to `--project` when given. A ticket's own cost is left out of its estimate.
 - **Groups and fallback**: a ticket is compared with samples sharing its model label (`none` without one),
@@ -320,7 +320,7 @@ out). `over` is true at 3 or more, then `action` says to stop opening small tick
   plus `spentUSD` so far. The p75s are summed, so the upper end is generous.
 - **Where**: `ch tasks next` (a "likely" range per ticket, nothing without session data),
   `ch metrics estimate [<id>] [--project P] [--json]` (group and n; an epic per open child and total; no id: the samples by
-  label), Plan tab (estimated cost left per epic), ticket panel (likely cost for a ticket not started, cost so far
+  label), Home > Lanes (estimated cost left per epic), ticket panel (likely cost for a ticket not started, cost so far
   after), Metrics tab Cost > Estimates. The panel and plan read `GET /api/metrics/ticket-cost?id=X` and
   `/api/metrics/estimates?ids=A,B`, lazily; no data shows nothing.
 - **Recorded at start** (PRO60): `ch tasks move <id> in-progress` stores `estimateAtStart` `{median, p75, n, group}` on that

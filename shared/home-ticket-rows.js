@@ -160,7 +160,7 @@ export function ticketRows(doc, config, readinessById, running) {
       stateWhy = plainReasonLine(r);
     } else if (t.type === 'epic' ? r?.ready : (r?.ready && r.children.find(c => c.id === t.id)?.runnable)) {
       state = 'ready';
-      stateWhy = t.type === 'epic' ? 'Ready: the Plan page can start it' : 'Free to run: its epic is Ready';
+      stateWhy = t.type === 'epic' ? 'Ready: Home > Lanes can start it' : 'Free to run: its epic is Ready';
     } else {
       state = 'waiting';
       const child = r?.children?.find(c => c.id === t.id);
@@ -169,7 +169,7 @@ export function ticketRows(doc, config, readinessById, running) {
       else if (r && !r.ready) stateWhy = `Its epic ${epic.id} is not ready: ${plainReasonLine(r)}`;
       else if (openBlockers.length) stateWhy = whyText(`blocked by ${openBlockers.join(', ')}`);
       else if (t.blocked) stateWhy = whyText('marked blocked');
-      else stateWhy = 'Not under an open epic, so the Plan page does not queue it';
+      else stateWhy = 'Not under an open epic, so Home > Lanes does not queue it';
     }
 
     const pr = prOf(t, run);

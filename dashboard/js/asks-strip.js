@@ -1,6 +1,6 @@
-// asks-strip.js — decisions for Tal (PRO73, PRO86): one card per question, shown in the Plan page's
-// "For you" list next to the epics to review (run-plan-view.js mixes them, oldest first), in the
-// Overview widget, and as the count in the tab title, favicon and Plan tab.
+// asks-strip.js — decisions for Tal (PRO73, PRO86): one card per question, shown in Home > Lanes'
+// "For you" list next to the epics to review (run-plan-review.js mixes them, oldest first), in the
+// Overview widget, and as the count in the tab title, favicon and Home tab.
 // Cards come from shared/asks.js (own asks, older Left questions, tickets whose waitingOn names Tal),
 // only while the work is open; the same question on several tickets is one card. A card shows the
 // ticket title, the question, its media (the review card's evidence renderer), the option buttons,
@@ -23,13 +23,13 @@ import { readDefaultFolder } from './claude-launch.js';
 import { openProjectButton, playVideoButton, audioPlayer, checkStill, evidenceUrl, showEvidenceToast } from './check-evidence.js';
 
 // The text box that is open per surface: { handle, mode: 'answer' | 'park' }; drafts survive re-renders.
-const typing = new Map(); // surface ('plan' | 'overview') -> { handle, mode }
+const typing = new Map(); // surface ('home' | 'overview' | 'checks') -> { handle, mode }
 const drafts = new Map();
 // Open Details folds (card handles), so a re-render keeps them open.
 const detailsOpen = new Set();
 // Merge-ask PR links already asked of the server this page load.
 const prChecked = new Set();
-// Files a done ticket's answer note as a follow-up (set by the Plan page; see run-plan-view.js).
+// Files a done ticket's answer note as a follow-up (set by the page; see run-plan-page.js).
 let filer = null;
 // Epics with a live automatic run (GET /api/live-epics); null until known, which counts as "live" (decision only, never a note).
 let liveEpics = null;
@@ -148,7 +148,7 @@ function applyAnswer(state, card, action, reply, redraw) {
   touched.forEach(t => commitReviewChange(t));
   if (file.length) {
     if (filer) file.forEach(id => filer(id));
-    else showEvidenceToast('Answer saved as a review note on the done ticket: File review on the Plan page files it');
+    else showEvidenceToast('Answer saved as a review note on the done ticket: File review in Home > Lanes files it');
   }
   const what = action === 'park' ? 'Parked: moved to backlog' : action === 'dismiss' ? 'Dismissed' : file.length ? 'Answered: filed as a follow-up' : 'Answered: decision saved';
   showEvidenceToast(`${what} (${card.ids.join(', ')})`);
@@ -272,7 +272,7 @@ function settlesBlock(state, card) {
 }
 
 /** The Details fold (rp-fold, animated): the ticket description, for a card with no details of its own. */
-function detailsFold(state, card, surface = 'plan') {
+function detailsFold(state, card, surface = 'home') {
   if (card.details) return { button: null, fold: null }; // PRO91: the ask's own details show inline, not behind a fold
   const text = findTicket(state, card.ids[0])?.task.description || '';
   if (!text.trim()) return { button: null, fold: null };
@@ -281,7 +281,7 @@ function detailsFold(state, card, surface = 'plan') {
   const btn = el('button', 'rp-btn rp-fold-btn');
   btn.type = 'button';
   const fold = el('div', 'rp-fold');
-  fold.id = `${surface === 'plan' ? '' : `${surface}-`}rpAskDetails-${handle.replace(/[^A-Za-z0-9_-]/g, '_')}`; // unique per surface
+  fold.id = `${surface}-rpAskDetails-${handle.replace(/[^A-Za-z0-9_-]/g, '_')}`; // unique per surface
   btn.setAttribute('aria-controls', fold.id);
   const inner = el('div', 'rp-fold-inner');
   inner.appendChild(el('div', 'rp-ask-details', text.trim()));
@@ -304,7 +304,7 @@ function detailsFold(state, card, surface = 'plan') {
  * One decision card as an <li> for a review-style list: id(s), ticket title, question, media,
  * option buttons + Park (+ a free answer), Details fold, Dismiss.
  */
-export function renderAskCard(state, card, redraw, surface = 'plan') {
+export function renderAskCard(state, card, redraw, surface = 'home') {
   const handle = handleOf(card);
   const t = typing.get(surface);
   const mode = t && t.handle === handle ? t.mode : null;
@@ -494,13 +494,13 @@ let baseTitle = null;
 let baseIcon = null;
 let shownCount = -1;
 
-/** Show `n` on the tab title, favicon, Plan and Home tabs and app badge (0 clears them). */
+/** Show `n` on the tab title, favicon, Home tab and app badge (0 clears them). */
 export function updateAsksBadge(n) {
   if (typeof document === 'undefined' || n === shownCount) return;
   shownCount = n;
   if (baseTitle === null) baseTitle = document.title.replace(/^\(\d+\)\s*/, '');
   document.title = n ? `(${n}) ${baseTitle}` : baseTitle;
-  for (const [id, name] of [['runPlanTabBtn', 'Plan'], ['homeTabBtn', 'Home']]) {
+  for (const [id, name] of [['homeTabBtn', 'Home']]) {
     const tab = document.getElementById(id);
     if (!tab) continue;
     let badge = tab.querySelector('.rp-tab-badge');

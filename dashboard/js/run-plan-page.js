@@ -1,5 +1,5 @@
-// run-plan-page.js — one page's plan context (ctx) and the pieces both the Plan tab (run-plan-view.js)
-// and Home's Lanes view (home-lanes.js) compose: the data step (toDoc -> computeRunPlan, asks, badge),
+// run-plan-page.js — one page's plan context (ctx) and the pieces Home's Lanes view (home-lanes.js)
+// (and the Checks page) compose: the data step (toDoc -> computeRunPlan, asks, badge),
 // the Auto queue and Ready blocks wired to this page's save and focus, and focus return after an Auto flip.
 //
 // ctx: { root, doc, readinessById, redraw, toast, openTicket, findTicket, getState, surface, scopes,
@@ -27,7 +27,7 @@ import { findTicketIn } from './run-plan-util.js';
  *           redraw?: () => void, surface?: string, keyPrefix?: string, idPrefix?: string,
  *           scopes?: { ready?: string, lane?: string } }} opts
  *   keyPrefix / idPrefix keep this page's fold state (localStorage) and fold element ids apart from
- *   another page's; the Plan tab passes none, so its keys and ids are the historic ones.
+ *   another page's; no prefix keeps the historic keys and ids.
  */
 export function createPlanCtx(opts) {
   const ctx = {
@@ -35,7 +35,7 @@ export function createPlanCtx(opts) {
     toast: opts.toast,
     openTicket: opts.openTicket,
     redraw: opts.redraw || (() => {}),
-    surface: opts.surface || 'plan',
+    surface: opts.surface || 'home',
     scopes: { ready: '.rp-ready', lane: '.rp-tracks', ...(opts.scopes || {}) },
     folds: { keyPrefix: opts.keyPrefix || '', idPrefix: opts.idPrefix || '' },
     root: null,
