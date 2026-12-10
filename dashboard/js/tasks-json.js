@@ -261,6 +261,67 @@ export function normalizeTasksMeta(meta) {
 }
 
 /**
+ * One stored ticket row -> the dashboard's in-memory ticket (`sectionId` becomes its `section`).
+ * PRO166: exported so a save can put a merged ticket back into the state without reloading everything.
+ */
+export function loadTicketRow(t, sectionId) {
+  return {
+    id: Date.now() + Math.random(),
+    taskId: t.id || null,
+    title: t.title || '',
+    description: readDescription(t),
+    checked: !!t.checked,
+    priority: t.priority || 'medium',
+    type: t.type || DEFAULT_TICKET_TYPE_ID,
+    parentId: t.parentId || null,
+    color: isHexColor(t.color) ? t.color : null,
+    dueDate: t.dueDate || null,
+    startDate: t.startDate || null,
+    jiraKey: t.jiraKey ? String(t.jiraKey).trim().toUpperCase() : null,
+    issueUrl: readIssueUrl(t),
+    project: (typeof t.project === 'string' && t.project.trim()) ? t.project.trim() : null,
+    energy: readEnergy(t),
+    lane: (typeof t.lane === 'string' && t.lane.trim()) ? t.lane.trim() : null,
+    autoPriority: ['high', 'normal', 'low'].includes(t.autoPriority) ? t.autoPriority : null,
+    autoRank: (typeof t.autoRank === 'number' && Number.isFinite(t.autoRank)) ? t.autoRank : null,
+    model: readModel(t),
+    custom: readCustomFromJson(t),
+    snoozeUntil: (typeof t.snoozeUntil === 'string' && DATE_RE.test(t.snoozeUntil)) ? t.snoozeUntil : null,
+    blocked: !!t.blocked,
+    waitingOn: t.waitingOn || null,
+    labels: readLabels(t),
+    links: readLinks(t),
+    blockedBy: readBlockedBy(t),
+    assignee: t.assignee || null,
+    estimateMinutes: (typeof t.estimateMinutes === 'number' && t.estimateMinutes > 0)
+      ? Math.round(t.estimateMinutes) : null,
+    loggedMinutes: (typeof t.loggedMinutes === 'number' && t.loggedMinutes > 0)
+      ? Math.round(t.loggedMinutes) : null,
+    timeEntries: readTimeEntries(t),
+    decisions: readDecisions(t),
+    recurrence: readRecurrence(t),
+    notes: readNotes(t),
+    history: readHistory(t),
+    originalId: (typeof t.originalId === 'string' && t.originalId.trim()) ? t.originalId.trim() : null,
+    created: t.created || null,
+    updated: t.updated || null,
+    subtasks: Array.isArray(t.subtasks) ? t.subtasks.map(st => ({ text: st.text || '', checked: !!st.checked })) : [],
+    checks: normalizeChecks(t.checks),
+    reviewNotes: normalizeReviewNotes(t.reviewNotes),
+    reviewOf: (typeof t.reviewOf === 'string' && t.reviewOf.trim()) ? t.reviewOf.trim() : null,
+    result: isPlainObject(t.result) ? t.result : null,
+    noChecksReason: (typeof t.noChecksReason === 'string' && t.noChecksReason.trim()) ? t.noChecksReason.trim() : null,
+    reviewEvidence: Array.isArray(t.reviewEvidence) ? t.reviewEvidence.filter(x => typeof x === 'string' && x) : [],
+    forcedReview: isPlainObject(t.forcedReview) ? t.forcedReview : null,
+    heldPr: isPlainObject(t.heldPr) ? t.heldPr : null,
+    ...cleanAsks(t),
+    // PRO168: an archived ticket loaded as a one-line entry. Kept so a save never treats it as the full ticket.
+    stub: t.stub === true,
+    section: sectionId,
+  };
+}
+
+/**
  * Load tasks from tasks.json text content.
  *
  * Input format (tasks.json):
@@ -278,61 +339,93 @@ export function loadTasksJson(text) {
 
   for (const sec of (data.sections || [])) {
     sections.push({ id: sec.id, name: sec.name });
-    tasks[sec.id] = (sec.tasks || []).map(t => ({
-      id: Date.now() + Math.random(),
-      taskId: t.id || null,
-      title: t.title || '',
-      description: readDescription(t),
-      checked: !!t.checked,
-      priority: t.priority || 'medium',
-      type: t.type || DEFAULT_TICKET_TYPE_ID,
-      parentId: t.parentId || null,
-      color: isHexColor(t.color) ? t.color : null,
-      dueDate: t.dueDate || null,
-      startDate: t.startDate || null,
-      jiraKey: t.jiraKey ? String(t.jiraKey).trim().toUpperCase() : null,
-      issueUrl: readIssueUrl(t),
-      project: (typeof t.project === 'string' && t.project.trim()) ? t.project.trim() : null,
-      energy: readEnergy(t),
-      lane: (typeof t.lane === 'string' && t.lane.trim()) ? t.lane.trim() : null,
-      autoPriority: ['high', 'normal', 'low'].includes(t.autoPriority) ? t.autoPriority : null,
-      autoRank: (typeof t.autoRank === 'number' && Number.isFinite(t.autoRank)) ? t.autoRank : null,
-      model: readModel(t),
-      custom: readCustomFromJson(t),
-      snoozeUntil: (typeof t.snoozeUntil === 'string' && DATE_RE.test(t.snoozeUntil)) ? t.snoozeUntil : null,
-      blocked: !!t.blocked,
-      waitingOn: t.waitingOn || null,
-      labels: readLabels(t),
-      links: readLinks(t),
-      blockedBy: readBlockedBy(t),
-      assignee: t.assignee || null,
-      estimateMinutes: (typeof t.estimateMinutes === 'number' && t.estimateMinutes > 0)
-        ? Math.round(t.estimateMinutes) : null,
-      loggedMinutes: (typeof t.loggedMinutes === 'number' && t.loggedMinutes > 0)
-        ? Math.round(t.loggedMinutes) : null,
-      timeEntries: readTimeEntries(t),
-      decisions: readDecisions(t),
-      recurrence: readRecurrence(t),
-      notes: readNotes(t),
-      history: readHistory(t),
-      originalId: (typeof t.originalId === 'string' && t.originalId.trim()) ? t.originalId.trim() : null,
-      created: t.created || null,
-      updated: t.updated || null,
-      subtasks: Array.isArray(t.subtasks) ? t.subtasks.map(st => ({ text: st.text || '', checked: !!st.checked })) : [],
-      checks: normalizeChecks(t.checks),
-      reviewNotes: normalizeReviewNotes(t.reviewNotes),
-      reviewOf: (typeof t.reviewOf === 'string' && t.reviewOf.trim()) ? t.reviewOf.trim() : null,
-      result: isPlainObject(t.result) ? t.result : null,
-      noChecksReason: (typeof t.noChecksReason === 'string' && t.noChecksReason.trim()) ? t.noChecksReason.trim() : null,
-      reviewEvidence: Array.isArray(t.reviewEvidence) ? t.reviewEvidence.filter(x => typeof x === 'string' && x) : [],
-      forcedReview: isPlainObject(t.forcedReview) ? t.forcedReview : null,
-      heldPr: isPlainObject(t.heldPr) ? t.heldPr : null,
-      ...cleanAsks(t),
-      section: sec.id,
-    }));
+    tasks[sec.id] = (sec.tasks || []).map(t => loadTicketRow(t, sec.id));
   }
 
   return { sections, tasks, ticketTypes, meta };
+}
+
+/**
+ * One in-memory ticket -> its stored row (the shape every dashboard save writes).
+ * PRO166: exported so a save can compare and send single tickets.
+ */
+export function serializeTicketRow(t) {
+  const row = {
+    id: t.taskId || null,
+    title: t.title,
+    checked: !!t.checked,
+    priority: t.priority || 'medium',
+    type: t.type || DEFAULT_TICKET_TYPE_ID,
+    created: t.created || null,
+    updated: t.updated || null,
+    subtasks: (t.subtasks || []).map(st => ({ text: st.text, checked: !!st.checked })),
+  };
+  const checks = normalizeChecks(t.checks);
+  if (checks.length) row.checks = checks;
+  const reviewNotes = normalizeReviewNotes(t.reviewNotes);
+  if (reviewNotes.length) row.reviewNotes = reviewNotes;
+  if (typeof t.reviewOf === 'string' && t.reviewOf.trim()) row.reviewOf = t.reviewOf.trim();
+  if (isPlainObject(t.result)) row.result = t.result;
+  if (typeof t.noChecksReason === 'string' && t.noChecksReason.trim()) row.noChecksReason = t.noChecksReason.trim();
+  if (Array.isArray(t.reviewEvidence) && t.reviewEvidence.length) row.reviewEvidence = t.reviewEvidence;
+  if (isPlainObject(t.forcedReview)) row.forcedReview = t.forcedReview;
+  if (isPlainObject(t.heldPr)) row.heldPr = t.heldPr;
+  const { asks, resolvedAsks } = cleanAsks(t);
+  if (asks.length) row.asks = asks;
+  if (resolvedAsks.length) row.resolvedAsks = resolvedAsks;
+  const desc = (t.description || '').trim();
+  if (desc) row.description = desc;
+  if (t.parentId) row.parentId = t.parentId;
+  if (isHexColor(t.color)) row.color = t.color;
+  if (t.dueDate) row.dueDate = t.dueDate;
+  if (t.startDate) row.startDate = t.startDate;
+  if (t.jiraKey) row.jiraKey = String(t.jiraKey).trim().toUpperCase();
+  if (t.issueUrl) row.issueUrl = String(t.issueUrl).trim();
+  if (t.project) row.project = String(t.project).trim();
+  if (t.energy && ENERGY_VALUES.has(t.energy)) row.energy = t.energy;
+  if (typeof t.lane === 'string' && t.lane.trim()) row.lane = t.lane.trim();
+  if (['high', 'normal', 'low'].includes(t.autoPriority)) row.autoPriority = t.autoPriority;
+  if (typeof t.autoRank === 'number' && Number.isFinite(t.autoRank)) row.autoRank = t.autoRank;
+  const model = normalizeModel(t.model);
+  if (model) row.model = model;
+  const custom = serializeCustomToJson(t);
+  if (custom) row.custom = custom;
+  if (t.snoozeUntil) row.snoozeUntil = t.snoozeUntil;
+  if (t.blocked) row.blocked = true;
+  if (t.waitingOn) row.waitingOn = t.waitingOn;
+  const labels = Array.isArray(t.labels) ? t.labels.filter(Boolean) : [];
+  if (labels.length) row.labels = labels;
+  const links = readLinks(t);
+  if (links.length) row.links = links;
+  const blockedBy = readBlockedBy(t);
+  if (blockedBy.length) row.blockedBy = blockedBy;
+  if (t.assignee) row.assignee = t.assignee;
+  if (typeof t.estimateMinutes === 'number' && t.estimateMinutes > 0) {
+    row.estimateMinutes = Math.round(t.estimateMinutes);
+  }
+  if (typeof t.loggedMinutes === 'number' && t.loggedMinutes > 0) {
+    row.loggedMinutes = Math.round(t.loggedMinutes);
+  }
+  const timeEntries = readTimeEntries(t);
+  if (timeEntries.length) row.timeEntries = timeEntries;
+  const decisions = readDecisions(t);
+  if (decisions.length) row.decisions = decisions;
+  const recurrence = readRecurrence(t);
+  if (recurrence) row.recurrence = recurrence;
+  const notes = readNotes(t);
+  if (notes.length) row.notes = notes.slice(-100);
+  const history = readHistory(t);
+  if (history.length) row.history = history.slice(-50);
+  if (typeof t.originalId === 'string' && t.originalId.trim()) {
+    row.originalId = t.originalId.trim();
+  }
+  if (t.stub === true) row.stub = true;
+  return row;
+}
+
+/** The stored top-level keys other than `sections`, in the order every save writes them. */
+export function serializeTopLevel(ticketTypes, meta) {
+  return { version: 1, ticketTypes: normalizeTicketTypes(ticketTypes), meta: normalizeTasksMeta(meta) };
 }
 
 /**
@@ -344,84 +437,11 @@ export function loadTasksJson(text) {
  */
 export function serializeTasksJson(sections, tasks, ticketTypes, meta) {
   const out = {
-    version: 1,
-    ticketTypes: normalizeTicketTypes(ticketTypes),
-    meta: normalizeTasksMeta(meta),
+    ...serializeTopLevel(ticketTypes, meta),
     sections: sections.map(sec => ({
       id: sec.id,
       name: sec.name,
-      tasks: (tasks[sec.id] || []).map(t => {
-        const row = {
-          id: t.taskId || null,
-          title: t.title,
-          checked: !!t.checked,
-          priority: t.priority || 'medium',
-          type: t.type || DEFAULT_TICKET_TYPE_ID,
-          created: t.created || null,
-          updated: t.updated || null,
-          subtasks: (t.subtasks || []).map(st => ({ text: st.text, checked: !!st.checked })),
-        };
-        const checks = normalizeChecks(t.checks);
-        if (checks.length) row.checks = checks;
-        const reviewNotes = normalizeReviewNotes(t.reviewNotes);
-        if (reviewNotes.length) row.reviewNotes = reviewNotes;
-        if (typeof t.reviewOf === 'string' && t.reviewOf.trim()) row.reviewOf = t.reviewOf.trim();
-        if (isPlainObject(t.result)) row.result = t.result;
-        if (typeof t.noChecksReason === 'string' && t.noChecksReason.trim()) row.noChecksReason = t.noChecksReason.trim();
-        if (Array.isArray(t.reviewEvidence) && t.reviewEvidence.length) row.reviewEvidence = t.reviewEvidence;
-        if (isPlainObject(t.forcedReview)) row.forcedReview = t.forcedReview;
-        if (isPlainObject(t.heldPr)) row.heldPr = t.heldPr;
-        const { asks, resolvedAsks } = cleanAsks(t);
-        if (asks.length) row.asks = asks;
-        if (resolvedAsks.length) row.resolvedAsks = resolvedAsks;
-        const desc = (t.description || '').trim();
-        if (desc) row.description = desc;
-        if (t.parentId) row.parentId = t.parentId;
-        if (isHexColor(t.color)) row.color = t.color;
-        if (t.dueDate) row.dueDate = t.dueDate;
-        if (t.startDate) row.startDate = t.startDate;
-        if (t.jiraKey) row.jiraKey = String(t.jiraKey).trim().toUpperCase();
-        if (t.issueUrl) row.issueUrl = String(t.issueUrl).trim();
-        if (t.project) row.project = String(t.project).trim();
-        if (t.energy && ENERGY_VALUES.has(t.energy)) row.energy = t.energy;
-        if (typeof t.lane === 'string' && t.lane.trim()) row.lane = t.lane.trim();
-        if (['high', 'normal', 'low'].includes(t.autoPriority)) row.autoPriority = t.autoPriority;
-        if (typeof t.autoRank === 'number' && Number.isFinite(t.autoRank)) row.autoRank = t.autoRank;
-        const model = normalizeModel(t.model);
-        if (model) row.model = model;
-        const custom = serializeCustomToJson(t);
-        if (custom) row.custom = custom;
-        if (t.snoozeUntil) row.snoozeUntil = t.snoozeUntil;
-        if (t.blocked) row.blocked = true;
-        if (t.waitingOn) row.waitingOn = t.waitingOn;
-        const labels = Array.isArray(t.labels) ? t.labels.filter(Boolean) : [];
-        if (labels.length) row.labels = labels;
-        const links = readLinks(t);
-        if (links.length) row.links = links;
-        const blockedBy = readBlockedBy(t);
-        if (blockedBy.length) row.blockedBy = blockedBy;
-        if (t.assignee) row.assignee = t.assignee;
-        if (typeof t.estimateMinutes === 'number' && t.estimateMinutes > 0) {
-          row.estimateMinutes = Math.round(t.estimateMinutes);
-        }
-        if (typeof t.loggedMinutes === 'number' && t.loggedMinutes > 0) {
-          row.loggedMinutes = Math.round(t.loggedMinutes);
-        }
-        const timeEntries = readTimeEntries(t);
-        if (timeEntries.length) row.timeEntries = timeEntries;
-        const decisions = readDecisions(t);
-        if (decisions.length) row.decisions = decisions;
-        const recurrence = readRecurrence(t);
-        if (recurrence) row.recurrence = recurrence;
-        const notes = readNotes(t);
-        if (notes.length) row.notes = notes.slice(-100);
-        const history = readHistory(t);
-        if (history.length) row.history = history.slice(-50);
-        if (typeof t.originalId === 'string' && t.originalId.trim()) {
-          row.originalId = t.originalId.trim();
-        }
-        return row;
-      }),
+      tasks: (tasks[sec.id] || []).map(serializeTicketRow),
     })),
   };
   return JSON.stringify(out, null, 2) + '\n';

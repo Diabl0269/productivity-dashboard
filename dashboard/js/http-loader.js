@@ -18,6 +18,15 @@ export function setLastTaskContent(content) {
   lastTaskContent = content;
 }
 
+/** The ETag of the last full body (PRO166: a clean per-ticket save moves it to the store's new tag). */
+export function getLastTaskEtag() {
+  return lastTaskEtag;
+}
+
+export function setLastTaskEtag(etag) {
+  lastTaskEtag = etag;
+}
+
 /**
  * Load tasks.json via HTTP fetch
  */
@@ -176,4 +185,43 @@ export async function httpSave(filePath, content, { baseContent, timeoutMs = SAV
     const err = await res.json().catch(() => ({ error: res.statusText }));
     throw new Error(err.error || 'Save failed');
   }
+}
+
+/**
+ * PRO166: save only the changed tickets (POST /api/tickets, payload in shared/tasks-ticket-save.js).
+ * Throws with `code: 'unsupported'` when the server predates the route (it answers 404/405 until it is
+ * restarted), `code: 'conflict'` (with `conflicts`) when something changed elsewhere that only the
+ * whole-tracker save can merge, and a plain error otherwise.
+ */
+export async function httpSaveTickets(payload, { timeoutMs = SAVE_TIMEOUT_MS } = {}) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  let res;
+  try {
+    res = await fetch('/api/tickets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: ctl.signal
+    });
+  } catch (e) {
+    if (ctl.signal.aborted) throw new Error(`the server did not answer within ${Math.round(timeoutMs / 1000)}s`);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (res.status === 404 || res.status === 405) {
+    const err = new Error('this server has no per-ticket save yet');
+    err.code = 'unsupported';
+    throw err;
+  }
+  const data = await res.json().catch(() => ({ error: res.statusText }));
+  if (res.status === 409) {
+    const err = new Error('conflict');
+    err.code = 'conflict';
+    err.conflicts = data.conflicts || [];
+    throw err;
+  }
+  if (!res.ok) throw new Error(data.error || 'Save failed');
+  return data;
 }

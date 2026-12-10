@@ -38,6 +38,7 @@ test('409 on save: merge with the current file, retry, and save both sides\' edi
 
   const posts = [];
   globalThis.fetch = async (url, init) => {
+    if (url === '/api/tickets') return { status: 404, ok: false, json: async () => ({}) }; // whole-tracker save path (PRO166)
     const body = JSON.parse(init.body);
     posts.push(body);
     if (posts.length === 1) return { status: 409, ok: false, json: async () => ({ error: 'conflict', current: remoteText }) };
@@ -73,7 +74,7 @@ test('409 on every attempt: stops after a few retries and keeps the edits flagge
   http.setLastTaskContent(baseText);
   io.setIOCallbacks({ stateFn: () => st, renderFn: () => () => {}, parseFn: () => loadTasksJson });
   let calls = 0;
-  globalThis.fetch = async () => { calls++; return { status: 409, ok: false, json: async () => ({ error: 'conflict', current: baseText }) }; };
+  globalThis.fetch = async (url) => { if (url === '/api/tickets') return { status: 404, ok: false, json: async () => ({}) }; calls++; return { status: 409, ok: false, json: async () => ({ error: 'conflict', current: baseText }) }; };
   st.tasks.todo[0].title = 'edited';
   io.markChanged(st.tasks.todo[0]);
   await sleep(900);
