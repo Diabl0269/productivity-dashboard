@@ -10,6 +10,7 @@
  */
 
 export const DEFAULT_RESERVE_USD = 5;
+export const DEFAULT_MAX_CONCURRENT = 2; // api-mode.mjs API_DEFAULTS.maxConcurrent
 export const DEFAULT_WEEKLY_CAP_USD = 150; // api-mode.mjs API_DEFAULTS.apiWeeklyCapUsd
 export const RUN_STATES = ['working', 'finished', 'ended']; // the ledger's per-run `status` (AGE292)
 export const LIVE_MINUTES = 20; // a transcript written this recently counts as live (shared/running.js uses the same)
@@ -38,6 +39,8 @@ export function creditsConfig(autorunRaw) {
     accounts,
     sumUsd: cents(accounts.reduce((n, a) => n + a.budgetUsd, 0)),
     reserveUsd: num(api.unmatchedReserveUsd, DEFAULT_RESERVE_USD),
+    maxConcurrent: num(api.maxConcurrent, DEFAULT_MAX_CONCURRENT), // api-mode.mjs API_DEFAULTS.maxConcurrent
+    requireApproval: api.requireApproval !== false, // read-only here: it is the safety gate (api-approval.mjs)
   };
 }
 
@@ -49,13 +52,22 @@ function money(v, what) {
 }
 
 /**
- * Validate an edit `{ capUsd?, budgets?: { <account name>: usd } }` against the current config.
+ * Validate an edit `{ enabled?, capUsd?, reserveUsd?, maxConcurrent?, budgets?: { <account name>: usd } }` against the current config.
  * Returns { ok: true, patch: { capUsd?, budgets } } (values in cents) or { ok: false, error }.
  */
 export function validateCreditsEdit(body, cfg) {
   if (!isObj(body)) return { ok: false, error: 'Send { capUsd?, budgets? }.' };
   if (!cfg?.present) return { ok: false, error: 'autorun.json has no apiMode section, so there is no API cap to edit.' };
   const patch = { budgets: {} };
+  if (body.enabled !== undefined) {
+    if (typeof body.enabled !== 'boolean') return { ok: false, error: 'enabled must be true or false.' };
+    patch.enabled = body.enabled;
+  }
+  if (body.reserveUsd !== undefined) {
+    const err = money(body.reserveUsd, 'The reserve per run');
+    if (err) return { ok: false, error: err };
+    patch.reserveUsd = cents(body.reserveUsd);
+  }
   if (body.capUsd !== undefined) {
     const err = money(body.capUsd, 'The weekly cap');
     if (err) return { ok: false, error: err };
@@ -70,13 +82,20 @@ export function validateCreditsEdit(body, cfg) {
       patch.budgets[name] = cents(v);
     }
   }
-  if (patch.capUsd === undefined && !Object.keys(patch.budgets).length) return { ok: false, error: 'Nothing to change.' };
+  if (body.maxConcurrent !== undefined) {
+    if (!Number.isInteger(body.maxConcurrent) || body.maxConcurrent < 1 || body.maxConcurrent > 20) return { ok: false, error: 'API runs at once must be a whole number from 1 to 20.' };
+    patch.maxConcurrent = body.maxConcurrent;
+  }
+  if (patch.capUsd === undefined && patch.enabled === undefined && patch.reserveUsd === undefined && patch.maxConcurrent === undefined && !Object.keys(patch.budgets).length) return { ok: false, error: 'Nothing to change.' };
   return { ok: true, patch };
 }
 
-/** New autorun.json contents: `raw` with only the cap and the named budgets changed; every other key kept as it was. */
+/** New autorun.json contents: `raw` with only the switch, cap, reserve and the named budgets changed; every other key kept as it was. */
 export function applyCreditsEdit(raw, patch) {
   const api = { ...raw.apiMode };
+  if (patch.enabled !== undefined) api.enabled = patch.enabled;
+  if (patch.reserveUsd !== undefined) api.unmatchedReserveUsd = patch.reserveUsd;
+  if (patch.maxConcurrent !== undefined) api.maxConcurrent = patch.maxConcurrent;
   if (patch.capUsd !== undefined) api.apiWeeklyCapUsd = patch.capUsd;
   if (Array.isArray(api.accounts) && Object.keys(patch.budgets || {}).length) {
     api.accounts = api.accounts.map(a => (isObj(a) && Object.prototype.hasOwnProperty.call(patch.budgets, a.name) ? { ...a, budgetUsd: patch.budgets[a.name] } : a));
@@ -158,6 +177,9 @@ export function creditsModel({ autorunRaw, ledger, records, batches, costs, tran
     present: cfg.present,
     enabled: cfg.enabled,
     capUsd: cfg.capUsd,
+    reserveUsd: cfg.reserveUsd ?? DEFAULT_RESERVE_USD,
+    maxConcurrent: cfg.maxConcurrent ?? DEFAULT_MAX_CONCURRENT,
+    requireApproval: cfg.requireApproval !== false,
     sumUsd: cfg.sumUsd,
     capMatchesBudgets: cfg.present && cfg.capUsd === cfg.sumUsd,
     accounts,

@@ -4,7 +4,7 @@
  *       $CH_HOME/autorun.json `apiMode`, what autorun last read, and every run the dispatcher started on API credits
  *       (its ledger api-mode.json, run records epic-runs.json and batches runs.json in the autorun state folder),
  *       each with its spend from the tracker's metrics (metrics/sessions.jsonl) and live or ended.
- *   PUT /api/home/api-credits { capUsd?, budgets?: { <account>: usd } } -> the same answer after saving.
+ *   PUT /api/home/api-credits { enabled?, capUsd?, reserveUsd?, maxConcurrent?, budgets?: { <account>: usd } } -> the same answer after saving.
  *       Only those values change in autorun.json (atomic write, read again right before it); every other key is kept.
  * A missing file is an empty part, never an error. Autorun reads autorun.json fresh on each tick.
  */
@@ -78,7 +78,7 @@ const putRoute = {
       throw fail(e.status || 400, e.status ? e.message : 'The request is not valid JSON.');
     }
     const file = path.join(deps.dataRoot, 'autorun.json');
-    const raw = readJson(file); // read right before writing: the Overview Autorun card writes the same file
+    const raw = readJson(file); // read right before writing: the Autorun card's /api/autorun writes the same file
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw fail(409, 'autorun.json is missing or not valid JSON; fix it by hand first.');
     const checked = validateCreditsEdit(body, creditsConfig(raw));
     if (!checked.ok) throw fail(400, checked.error);

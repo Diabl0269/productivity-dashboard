@@ -923,7 +923,6 @@ body.show-shortcuts .tab-shortcut {
 
 /* ── Mid ── */
 @media (max-width: 1100px) {
-  .overview-grid { grid-template-columns: 1fr; }
   .memory-sidebar { width: 180px; min-width: 180px; }
 }
 

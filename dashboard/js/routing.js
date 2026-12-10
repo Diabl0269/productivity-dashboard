@@ -2,7 +2,7 @@
 import { stripTicketParams } from '../../shared/home-ticket-params.js';
 
 const MAIN_TABS = new Set([
-  'overview', 'tasks', 'search', 'projects', 'checks', 'metrics', 'memory', 'settings', 'home', 'automations',
+  'tasks', 'search', 'projects', 'checks', 'metrics', 'memory', 'settings', 'home', 'automations',
 ]);
 
 // Home tab query keys (home-state.js owns them): the selected box and the project whose map it is.
@@ -63,15 +63,17 @@ export function parseRoute() {
   rest = rest.replace(/^\/+|\/+$/g, '');
   const segments = rest ? rest.split('/').filter(Boolean) : [];
 
-  const rawTab = segments[0] || 'overview';
+  const rawTab = segments[0] || 'home';
   // Legacy: /dashboard/global-memory → /dashboard/memory/global
   // PRO170: the Plan tab is gone; /dashboard/plan and the legacy /dashboard/runplan open Home > Lanes, all projects.
+  // PRO172: so is the Overview tab; /dashboard/overview opens Home > Overview. The bare address and any unknown tab open Home.
   const planGone = rawTab === 'plan' || rawTab === 'runplan';
+  const overviewGone = rawTab === 'overview';
   const tab = rawTab === 'global-memory' ? 'memory'
-    : planGone ? 'home'
+    : planGone || overviewGone ? 'home'
       : rawTab === 'automations' ? 'home'
         : rawTab;
-  const route = { tab: MAIN_TABS.has(tab) ? tab : 'overview' };
+  const route = { tab: MAIN_TABS.has(tab) ? tab : 'home' };
 
   if (route.tab === 'tasks') {
     if (segments[1] === 'list') route.taskView = 'list';
@@ -98,7 +100,7 @@ export function parseRoute() {
   } else if (route.tab === 'settings' && segments[1]) {
     route.settingsSubtab = decodeURIComponent(segments[1]);
   } else if (route.tab === 'home') {
-    Object.assign(route, parseHomeRoute(rawTab === 'automations' ? ['home', 'how-it-runs'] : planGone ? ['home', 'lanes'] : segments));
+    Object.assign(route, parseHomeRoute(rawTab === 'automations' ? ['home', 'how-it-runs'] : planGone ? ['home', 'lanes'] : overviewGone ? ['home', 'overview'] : segments));
     if (planGone && !route.where) route.allProjects = true; // Plan was never narrowed to a project or place
   }
 
@@ -122,10 +124,10 @@ function parseHomeRoute(segments) {
 /** Build a pathname from a route object (no query/hash). */
 export function buildPath(route) {
   const base = getBasePath();
-  const tab = route.tab || 'overview';
+  const tab = route.tab || 'home';
   const parts = [];
 
-  if (tab !== 'overview') parts.push(tab);
+  parts.push(tab);
 
   if (tab === 'tasks') {
     if (route.taskId) parts.push(encodeURIComponent(route.taskId));
@@ -172,7 +174,7 @@ export function buildSearchForRoute(route) {
 /** Read live UI state and produce a route object. */
 export function routeFromState() {
   const { activeMainTab } = deps;
-  const route = { tab: activeMainTab?.() || 'overview' };
+  const route = { tab: activeMainTab?.() || 'home' };
 
   if (deps.isTaskDetailOpen?.()) {
     const id = deps.getOpenTaskId?.();
@@ -232,7 +234,7 @@ export function applyRoute(route) {
   if (!deps.switchMainTab) return;
   applyingRoute = true;
   try {
-    const tab = route.tab || 'overview';
+    const tab = route.tab || 'home';
     if (tab === 'home') deps.applyHomeRoute?.(route); // before the switch, so the tab opens on the asked view
     deps.switchMainTab(tab, { fromRoute: true });
 
@@ -323,7 +325,7 @@ export function initRouting(callbacks) {
   window.addEventListener('popstate', () => {
     applyRoute(parseRoute());
     deps.applyFiltersFromUrl?.();
-    const tab = deps.getActiveMainTab?.() || 'overview';
+    const tab = deps.getActiveMainTab?.() || 'home';
     if (tab === 'tasks') deps.refreshTaskViews?.();
   });
 

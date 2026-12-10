@@ -19,7 +19,6 @@ import { reapplySearch } from './search.js';
 import { normalizeTicketTypes, DEFAULT_TICKET_TYPE_ID } from './ticket-types.js';
 import { setSettingsCallbacks, renderSettingsTicketTypes } from './settings.js';
 import { setFilterCallbacks, renderFilterBar, initTaskFilters } from './task-filters.js';
-import { refreshOverviewTaskWidgets } from './overview.js';
 import { initSavedViews } from './saved-views.js';
 import { initTaskTemplates } from './task-templates.js';
 import { setSelectionCallbacks, initBulkSelection } from './task-selection.js';
@@ -59,7 +58,6 @@ export function renderFilteredViews() {
 export function renderTasks() {
   renderFilteredViews();
   renderFilterBar();
-  refreshOverviewTaskWidgets({ tasks: taskState.tasks, meta: taskState.meta });
   refreshProjectsView();
   refreshChecksView();
   if (document.getElementById('homePanel')?.classList.contains('active')) {
@@ -67,7 +65,7 @@ export function renderTasks() {
   } else {
     import('./home-view.js').then(m => m.refreshSharedChrome({ fresh: true })).catch(() => {}); // the shared bar and strip (PRO171)
   }
-  refreshAsks(taskState); // Overview "Decisions for you" widget + tab title / favicon count (PRO73)
+  refreshAsks(taskState); // tab title / favicon / Home tab count of decisions for you (PRO73)
   syncTaskDetailAfterReload(taskState.tasks);
 }
 

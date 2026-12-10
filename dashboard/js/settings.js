@@ -14,7 +14,6 @@ import {
   moveTicketType,
 } from './ticket-types.js';
 import { showStatus } from './state.js';
-import { applyCorporateVisibility } from './overview.js';
 import { applyPomodoroVisibility, readShowPomodoro, writeShowPomodoro } from './task-timer.js';
 import { syncUrl, isRoutingReady } from './routing.js';
 import { ALL_FIELD_IDS } from './task-field-layout.js';
@@ -87,6 +86,18 @@ function writeHideCorporate(hidden) {
     localStorage.setItem(HIDE_CORPORATE_KEY, hidden ? '1' : '0');
     localStorage.setItem(LEGACY_HIDE_SPRINTS_KEY, hidden ? '1' : '0');
   } catch { /* ignore quota / private mode */ }
+}
+
+/**
+ * Show or hide corporate UI (`[data-corporate-ui]`, legacy `[data-sprint-ui]`): Jira key fields and badges,
+ * assignee chips and filters, etc. The flags on <html> are what the stylesheets and task-fields.js read.
+ * @param {boolean} hidden
+ */
+export function applyCorporateVisibility(hidden) {
+  const flag = hidden ? 'true' : 'false';
+  document.documentElement.setAttribute('data-hide-corporate', flag);
+  document.documentElement.setAttribute('data-hide-sprints', flag); // legacy attribute, read by task-fields.js
+  document.querySelectorAll('[data-corporate-ui], [data-sprint-ui]').forEach((node) => { node.hidden = !!hidden; });
 }
 
 /** Apply stored display prefs (call early on boot). */

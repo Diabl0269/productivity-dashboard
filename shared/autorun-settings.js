@@ -1,6 +1,6 @@
 /**
  * Autorun settings (pure): the keys of $CH_HOME/autorun.json that the autorun dispatcher reads every
- * tick, their defaults, and validate/merge logic for the Overview "Autorun" card. No fs, no DOM.
+ * tick, their defaults, and validate/merge logic for the Home > Overview "Autorun" card. No fs, no DOM.
  * A missing file means all defaults; unknown keys already in the file are preserved on write.
  */
 
@@ -24,6 +24,34 @@ const RULES = {
 };
 
 export const SETTING_KEYS = Object.keys(RULES);
+
+/** What each setting is called on the dashboard's Autorun card, in plain words. */
+export const LABELS = Object.freeze({
+  maxRuns: 'Sessions autorun runs at once',
+  maxTotal: "Sessions in total, counting ones you're busy in",
+  paceStop: "Stop starting new runs when this week's spend reaches",
+  reviewCap: 'Pause when this many items wait for your review',
+  maxStarts: 'New runs per check',
+  finishedIdleMin: 'Count a finished, idle session as done after',
+});
+
+/** A saved fraction (0.85) as the percent people read (85), and back. Two decimals of a percent, no float noise. */
+export const toPercent = f => Math.round(Number(f) * 10000) / 100;
+export const toFraction = percent => Math.round(Number(percent) * 100) / 10000;
+
+/**
+ * Why `v` is not a good value for `key`, in the card's plain words (null when it is fine). `paceStop` is judged as a
+ * fraction like the server does, but worded as a percent. Same rules as validateSettings, so a field never disagrees with the server.
+ */
+export function plainError(key, v) {
+  if (!RULES[key] || checkValue(key, v) === null) return null;
+  const r = RULES[key];
+  const label = LABELS[key];
+  if (v === null || typeof v !== 'number' || !Number.isFinite(v)) return `${label} needs a number${r.nullable ? ' (or leave it empty for no limit)' : ''}.`;
+  if (r.int && !Number.isInteger(v)) return `${label} must be a whole number.`;
+  if (key === 'paceStop') return `${label} must be between 0 and 100 percent.`;
+  return `${label} must be ${r.min} or more.`;
+}
 
 function checkValue(key, v) {
   const r = RULES[key];

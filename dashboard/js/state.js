@@ -3,10 +3,10 @@
 import { onTabSwitch } from './search.js';
 import { syncUrl, isRoutingReady } from './routing.js';
 
-export let activeMainTab = 'overview'; // overview | tasks | search | projects | checks | memory | settings | metrics | home | automations
+export let activeMainTab = 'home'; // tasks | search | projects | checks | memory | settings | metrics | home | automations
 
 const MAIN_TAB_ORDER = [
-  'home', 'overview', 'tasks', 'search', 'projects', 'memory', 'settings', 'metrics', 'checks', 'automations',
+  'home', 'tasks', 'search', 'projects', 'memory', 'settings', 'metrics', 'checks', 'automations',
 ];
 
 // Externally-configured tabs (config.json externalTabs) register themselves here so
@@ -19,7 +19,7 @@ export function registerExternalTab(id, refs) {
 }
 
 const MAIN_TAB_BTN_IDS = [
-  'homeTabBtn', 'overviewTabBtn', 'tasksTabBtn', 'searchTabBtn', 'projectsTabBtn',
+  'homeTabBtn', 'tasksTabBtn', 'searchTabBtn', 'projectsTabBtn',
   'memoryTabBtn', 'settingsTabBtn', 'metricsTabBtn', 'checksTabBtn', 'automationsTabBtn',
 ];
 
@@ -31,7 +31,7 @@ function initTabShortcutBadges() {
     if (!btn || btn.querySelector('.tab-shortcut')) return;
     const kbd = document.createElement('kbd');
     kbd.className = 'tab-shortcut';
-    kbd.textContent = `${MOD_KEY_LABEL}${(i + 1) % 10}`; // the 10th tab (Automations) is ⌘0
+    kbd.textContent = `${MOD_KEY_LABEL}${(i + 1) % 10}`;
     kbd.setAttribute('aria-hidden', 'true');
     btn.appendChild(kbd);
   });
@@ -121,7 +121,6 @@ export function setMemoryInfoGetter(fn) { getMemoryInfo = fn; }
 export function switchMainTab(tab, opts = {}) {
   activeMainTab = tab;
 
-  const overviewTabBtn = document.getElementById('overviewTabBtn');
   const tasksTabBtn = document.getElementById('tasksTabBtn');
   const searchTabBtn = document.getElementById('searchTabBtn');
   const projectsTabBtn = document.getElementById('projectsTabBtn');
@@ -129,7 +128,6 @@ export function switchMainTab(tab, opts = {}) {
   const metricsTabBtn = document.getElementById('metricsTabBtn');
   const memoryTabBtn = document.getElementById('memoryTabBtn');
   const settingsTabBtn = document.getElementById('settingsTabBtn');
-  const overviewPanel = document.getElementById('overviewPanel');
   const tasksPanel = document.getElementById('tasksPanel');
   const searchPanel = document.getElementById('searchPanel');
   const projectsPanel = document.getElementById('projectsPanel');
@@ -148,7 +146,6 @@ export function switchMainTab(tab, opts = {}) {
 
   // Toggle .active and aria-selected on tab buttons
   const tabButtons = [
-    { btn: overviewTabBtn, id: 'overview' },
     { btn: tasksTabBtn, id: 'tasks' },
     { btn: searchTabBtn, id: 'search' },
     { btn: projectsTabBtn, id: 'projects' },
@@ -166,7 +163,6 @@ export function switchMainTab(tab, opts = {}) {
     btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
   }
 
-  overviewPanel.classList.toggle('active', tab === 'overview');
   tasksPanel.classList.toggle('active', tab === 'tasks');
   if (searchPanel) searchPanel.classList.toggle('active', tab === 'search');
   if (projectsPanel) projectsPanel.classList.toggle('active', tab === 'projects');
@@ -256,7 +252,6 @@ export function initStateListeners() {
   initTabShortcutBadges();
   initShortcutReveal();
 
-  const overviewTabBtn = document.getElementById('overviewTabBtn');
   const tasksTabBtn = document.getElementById('tasksTabBtn');
   const searchTabBtn = document.getElementById('searchTabBtn');
   const projectsTabBtn = document.getElementById('projectsTabBtn');
@@ -265,7 +260,6 @@ export function initStateListeners() {
   const memoryTabBtn = document.getElementById('memoryTabBtn');
   const settingsTabBtn = document.getElementById('settingsTabBtn');
 
-  overviewTabBtn.addEventListener('click', () => switchMainTab('overview'));
   tasksTabBtn.addEventListener('click', () => switchMainTab('tasks'));
   if (searchTabBtn) searchTabBtn.addEventListener('click', () => switchMainTab('search'));
   if (projectsTabBtn) projectsTabBtn.addEventListener('click', () => switchMainTab('projects'));
@@ -280,7 +274,7 @@ export function initStateListeners() {
     if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
     if (isTypingTarget(e.target)) return;
     const k = parseInt(e.key, 10);
-    const n = k === 0 ? 10 : k; // ⌘0 is the 10th tab; the first nine keep their keys (⌘1 is Home)
+    const n = k === 0 ? 10 : k; // ⌘1 is Home; ⌘0 is a 10th tab if there ever is one
     if (n >= 1 && n <= MAIN_TAB_ORDER.length) {
       e.preventDefault();
       switchMainTab(MAIN_TAB_ORDER[n - 1]);
