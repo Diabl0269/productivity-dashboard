@@ -312,3 +312,20 @@ test('serve.js: POST /api/tickets saves one ticket; the whole-tracker save refus
     child.kill();
   }
 });
+
+test('free notes added in the tab and by `ch` meanwhile both survive the per-ticket save (PRO121 on the top path)', async () => {
+  const { addFreeNote } = await import('../../shared/review-notes.js');
+  const doc = baseDoc();
+  doc.meta = { dailyPlan: { date: null, taskIds: [], carriedIds: [] }, projects: [{ id: 'bakery', prefix: 'BKR' }] };
+  const root = makeRoot(doc);
+  const st = loadTab(readTasksText(root), tasksEtag(root));
+  const onDisk = readTasksDoc(root);
+  addFreeNote(onDisk, { text: 'from the CLI', project: 'bakery', now: '2026-10-01T10:00:00.000Z' });
+  writeTasksDoc(root, onDisk);
+  addFreeNote({ meta: st.meta }, { text: 'from the box', project: 'bakery', now: '2026-10-01T10:00:01.000Z' });
+  wireFetch(root);
+  const r = await ticketIo.saveChangedTickets(st);
+  assert.equal(r.done, true);
+  const index = JSON.parse(fs.readFileSync(indexPath(root), 'utf8'));
+  assert.deepEqual(index.meta.freeNotes.map(n => n.text).sort(), ['from the CLI', 'from the box']);
+});

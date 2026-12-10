@@ -21,16 +21,22 @@ async (page) => {
   watch(tab1, 1); watch(tab2, 2);
   const load = async (p) => {
     await p.goto(`${origin}/dashboard/`);
-    await p.waitForFunction(async () => {
+    // An async predicate to waitForFunction counts as truthy at once, so poll inside the page instead.
+    await p.evaluate(async () => {
       const m = await import('/dashboard/js/tasks-main.js');
-      return Object.values(m.taskState.tasks).flat().length > 0;
+      const h = await import('/dashboard/js/http-loader.js');
+      for (let i = 0; i < 600; i++) {
+        if (Object.values(m.taskState.tasks).flat().length > 0 && h.getLastTaskContent()) return;
+        await new Promise(r => setTimeout(r, 100));
+      }
+      throw new Error('tasks never loaded');
     });
   };
   // Warm-up: the dashboard adds its default sections (Inbox, Review...) the fixture lacks; that one
   // structural change goes through the whole-tracker save. Save it once, then load both tabs fresh.
   await load(tab1);
   await tab1.evaluate(async () => { const io = await import('/dashboard/js/tasks-io.js'); io.markChanged(null); await io.flushAutoSave(); });
-  saves.length = 0;
+  const warmUp = saves.splice(0); // empty when the store already has every default section
   await load(tab1);
   await load(tab2);
   // The edit the task-detail title field makes: change the ticket, then markChanged (debounced autosave).
@@ -60,5 +66,5 @@ async (page) => {
   ok(saves.every(s => s.bytes < 5000), `each save is a few KB: ${JSON.stringify(saves)}`);
   ok(!errors.length, `no page errors: ${errors.join('; ')}`);
   await tab2.close();
-  return JSON.stringify(saves);
+  return JSON.stringify({ warmUp, saves });
 }
