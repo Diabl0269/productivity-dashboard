@@ -17,6 +17,7 @@ import { makeOffMap } from './home-map-offmap.js';
 import { loadPages, mapStats } from './home-map-data.js';
 import { restKey, restArea } from '../../shared/home-map-stats.js';
 import { onRunning, startRunning } from './home-running-data.js';
+import { onHealth, getRuns, loadRuns } from './home-health-data.js';
 import { activeMainTab } from './state.js';
 import './home-map-work.js';
 
@@ -110,12 +111,13 @@ function build(root, ctx) {
   wireTip(inst);
 
   const offSel = ctx.subscribe((e) => { if (e.type === 'selection') follow(inst); });
-  inst.offs.push(offSel, onRunning(() => paint(inst)), loadPages(config, () => paint(inst)));
+  inst.offs.push(offSel, onRunning(() => paint(inst)), onHealth(() => paint(inst)), loadPages(config, () => paint(inst)));
   const centre = root.closest('.hm-centre');
   inst.ro = new ResizeObserver(() => resize(inst));
   inst.ro.observe(wrap);
   if (centre) inst.ro.observe(centre);
   startRunning(() => activeMainTab === 'home');
+  if (getRuns().project !== ctx.project() || getRuns().automations === null) loadRuns(ctx.project()); // AGE196: the health dots
   resize(inst);
   return inst;
 }

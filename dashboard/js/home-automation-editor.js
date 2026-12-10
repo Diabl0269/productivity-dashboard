@@ -2,6 +2,7 @@ import { shell } from './home-pages-overlay.js';
 import { effectiveRun, describeSchedule, checkSchedule, EFFORTS, HARNESSES, HARNESS_DEFAULTS, HARNESS_LABELS } from '../../shared/automation-run.js';
 import { editAutomation, editAutomationDefaults, getAutomationId, isEditingAutomationDefaults } from './home-state.js';
 import { loadRuns, getRuns } from './home-health-data.js';
+import { editControls } from '../../shared/home-run-details.js';
 
 let capsPromise = null;
 function fetchCapabilities() {
@@ -88,7 +89,8 @@ function scheduleControls(schedule) {
   }, describe() { return describeSchedule(this.read()); } };
 }
 
-function formFor(entry, ctx, close) {
+function automationForm(entry, ctx, close) {
+  const controls = editControls('automations', entry);
   const defaults = ctx.config()?.automationDefaults || {};
   const run = effectiveRun(entry, defaults);
   const form = el('form', 'hr-edit-form hae-form');
@@ -142,21 +144,28 @@ function formFor(entry, ctx, close) {
   const enabledWrap = el('label', 'hae-enabled');
   enabledWrap.append(enabled, el('span', '', 'Enabled'));
 
+  // AGE208: only a scheduled job has a schedule and run settings; a skill, hook or CI row edits its description.
   form.append(
     modelList,
     field('Automation', 'Stable id; rename it in the Home config by hand.', name),
     field('Description', 'Shown in the automation table.', description),
-    field('Schedule', 'Local calendar time used by macOS LaunchAgent.', schedule.wrap),
-    field('Harness', 'Command-line agent used for this automation.', harness),
-    field('Model', 'Optional model name supported by the selected harness.', model),
-    field('Effort', 'Reasoning effort where the selected harness supports it.', effort),
-    field('CLI executable', 'Command name, absolute path, or a path starting with ~/.', cli),
-    field('Extra arguments', 'One argument per line. Added before the prompt.', argumentsLine),
-    field('Runner', 'LaunchAgent runner script path.', runner),
-    field('Skill', 'Folder name under .agents/skills/.', skill),
-    field('Prompt', 'Optional full prompt. A skill prompt is generated when this is blank.', prompt),
-    enabledWrap,
   );
+  if (controls.runtime) {
+    form.append(
+      field('Schedule', 'Local calendar time used by macOS LaunchAgent.', schedule.wrap),
+      field('Harness', 'Command-line agent used for this automation.', harness),
+      field('Model', 'Optional model name supported by the selected harness.', model),
+      field('Effort', 'Reasoning effort where the selected harness supports it.', effort),
+      field('CLI executable', 'Command name, absolute path, or a path starting with ~/.', cli),
+      field('Extra arguments', 'One argument per line. Added before the prompt.', argumentsLine),
+      field('Runner', 'LaunchAgent runner script path.', runner),
+      field('Skill', 'Folder name under .agents/skills/.', skill),
+      field('Prompt', 'Optional full prompt. A skill prompt is generated when this is blank.', prompt),
+      enabledWrap,
+    );
+  } else {
+    form.append(el('p', 'hae-type', `This is a ${entry.kind === 'skill' ? 'skill, run by hand' : entry.kind === 'hook' ? 'hook' : entry.kind === 'ci' ? 'CI workflow' : 'row that runs inside another job'}: it has no schedule or run settings here, only its description.`));
+  }
   const error = el('p', 'hae-error');
   error.setAttribute('role', 'alert');
   error.hidden = true;
@@ -174,8 +183,8 @@ function formFor(entry, ctx, close) {
     error.hidden = true;
     save.disabled = true;
     save.textContent = 'Saving…';
-    const s = schedule.read();
-    const valid = checkSchedule(s);
+    const s = controls.runtime ? schedule.read() : null;
+    const valid = controls.runtime ? checkSchedule(s) : {};
     if (valid.error) {
       error.textContent = valid.error;
       error.hidden = false;
@@ -187,7 +196,9 @@ function formFor(entry, ctx, close) {
       const res = await fetch(`/api/home/automation?project=${encodeURIComponent(ctx.project())}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: entry.id, description: description.value, schedule: s, harness: harness.value, model: model.value || null, effort: effort.value, cli: cli.value, runner: runner.value, arguments: argumentsLine.value.split('\n').map(x => x.trim()).filter(Boolean), skill: skill.value, prompt: prompt.value || null, enabled: enabled.checked }),
+        body: JSON.stringify(controls.runtime
+          ? { id: entry.id, description: description.value, schedule: s, harness: harness.value, model: model.value || null, effort: effort.value, cli: cli.value, runner: runner.value, arguments: argumentsLine.value.split('\n').map(x => x.trim()).filter(Boolean), skill: skill.value, prompt: prompt.value || null, enabled: enabled.checked }
+          : { id: entry.id, description: description.value }),
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(out.error || `The server answered ${res.status}.`);
@@ -202,6 +213,55 @@ function formFor(entry, ctx, close) {
       save.disabled = false;
       save.textContent = 'Save changes';
     }
+  });
+  return form;
+}
+
+/** AGE208: a service edits its own facts: description, console link, account, plan, cost. No schedule. */
+function serviceForm(entry, ctx, close) {
+  const form = el('form', 'hr-edit-form hae-form');
+  form.append(el('p', 'hae-intro', `Edit this service's facts. Changes are saved to ${ctx.home()?.path || 'the project home config'}. A service has no schedule: its state is read from its status source.`));
+  const f = {
+    description: Object.assign(el('textarea'), { value: entry.what || '', maxLength: 500, rows: 2 }),
+    console: input('text', entry.console || '', { maxlength: '500', placeholder: 'https://…' }),
+    account: input('text', entry.account || '', { maxlength: '120' }),
+    plan: input('text', entry.plan || '', { maxlength: '120' }),
+    cost: input('text', entry.cost || '', { maxlength: '300' }),
+  };
+  form.append(
+    field('Service', 'Stable id; rename it in the Home config by hand.', input('text', entry.name, { readonly: 'readonly' })),
+    field('Description', 'Shown in the services table.', f.description),
+    field('Console link', 'Where you manage it (https only). Leave empty for none.', f.console),
+    field('Account', 'Which account it runs under. Never a password or key.', f.account),
+    field('Plan', 'The plan or tier.', f.plan),
+    field('Cost', 'What it costs, in words.', f.cost),
+  );
+  const error = el('p', 'hae-error');
+  error.setAttribute('role', 'alert');
+  error.hidden = true;
+  const actions = el('div', 'hae-actions');
+  const cancel = el('button', 'hp-dlg-btn', 'Cancel');
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => close());
+  const save = el('button', 'hp-dlg-btn hae-save', 'Save changes');
+  save.type = 'submit';
+  actions.append(cancel, save);
+  form.append(error, actions);
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    error.hidden = true;
+    save.disabled = true;
+    try {
+      const res = await fetch(`/api/home/service?project=${encodeURIComponent(ctx.project())}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: entry.id, description: f.description.value, console: f.console.value, account: f.account.value, plan: f.plan.value, cost: f.cost.value }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || `The server answered ${res.status}.`);
+      ctx.toast?.('Service saved.');
+      await loadRuns(ctx.project(), { force: true, fresh: true });
+      close(true);
+    } catch (err) { error.textContent = err.message; error.hidden = false; } finally { save.disabled = false; }
   });
   return form;
 }
@@ -223,7 +283,7 @@ export function openAutomationEditor(entry, ctx, { trigger } = {}) {
   s.dialog.addEventListener('close', () => {
     if (openId === entry.id) { openId = null; current = null; editAutomation(null); }
   }, { once: true });
-  s.body.appendChild(formFor(entry, ctx, close));
+  s.body.appendChild(entry.__service ? serviceForm(entry, ctx, close) : automationForm(entry, ctx, close));
   return current;
 }
 
@@ -295,7 +355,8 @@ export function createAutomationEditor(ctx) {
     if (isEditingAutomationDefaults()) return openDefaultsEditor(ctx, document.querySelector('.hr-defaults-btn'));
     const id = getAutomationId();
     if (!id) { if (current?.dialog?.open) current.close(false); return; }
-    const entry = (getRuns().automations || []).find(a => a.id === id);
+    const svc = (getRuns().services || []).find(a => a.id === id);
+    const entry = (getRuns().automations || []).find(a => a.id === id) || (svc && { ...svc, __service: true });
     if (entry) {
       const trigger = document.querySelector(`.hr-row[data-id="${CSS.escape(id)}"] .hr-edit-btn`);
       openAutomationEditor(entry, ctx, { trigger });

@@ -82,7 +82,7 @@
     {
       "id": "till-sync", "name": "Till sync", "what": "Copies the day's till sales into the order database every evening.",
       "usedBy": ["counter"], "console": "https://till.example/admin",
-      "status": { "type": "none" }
+      "status": { "type": "none", "monitored": false, "reason": "no live status by design: its admin page is the only view" }
     }
   ],
   "automations": [
@@ -107,7 +107,7 @@
     },
     {
       "id": "no-raw-flour", "name": "Allergen check", "what": "Refuses a menu change that drops an allergen line.",
-      "trigger": "before every commit", "kind": "hook", "status": { "type": "none" }
+      "trigger": "before every commit", "kind": "hook", "status": { "type": "none", "monitored": false, "reason": "a hook script; it keeps no log" }
     },
     {
       "id": "site-tests", "name": "Site tests", "what": "Runs the website tests on every pull request.",

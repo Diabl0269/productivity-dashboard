@@ -11,7 +11,11 @@
  *                Note: on a sandboxed shell launchctl answers "Operation not permitted"; the server must run outside it.
  *   gh-workflow  `gh run list --repo <r> --workflow <w> -L 1` (cached 60 s per workflow, like running-inputs.js)
  *   http         GET with a 3 s timeout: https, or http to this computer only; never a user, token or key
- *   none         nothing to read
+ *   hook-installed (AGE196) a Claude Code hook: its script exists (`path`) and some entry of the `hooks` of the settings file
+ *                (default ~/.claude/settings.json) runs it; `last fired` from `logPath` (last line, or the last line matching
+ *                `logMatch`) when the hook keeps a log
+ *   file-exists  (AGE196) a skill or file: `path` exists
+ *   none         nothing to read. With `monitored: false` and a `reason` it is a stated choice and shows "not monitored"
  *
  * Result: { lastRun: ISO|null, ok: true|false|null, late: bool, nextRun?: ISO, detail: string, off?: true,
  *   waiting?: { label, until: ISO|null, text } }.
@@ -269,14 +273,81 @@ export function readHttp(src, { timeout = HTTP_TIMEOUT_MS } = {}) {
   });
 }
 
+// ===== AGE196: hooks and files =====
+
+/** [{ event, command }] of every hook in a Claude Code settings object. */
+export function settingsHookCommands(settings) {
+  const out = [];
+  const hooks = settings && typeof settings === 'object' ? settings.hooks : null;
+  for (const [event, groups] of Object.entries(hooks && typeof hooks === 'object' ? hooks : {})) {
+    for (const g of Array.isArray(groups) ? groups : []) {
+      for (const h of Array.isArray(g?.hooks) ? g.hooks : []) if (typeof h?.command === 'string') out.push({ event, command: h.command });
+    }
+  }
+  return out;
+}
+
+export async function readHookInstalled(src, { baseDir } = {}) {
+  const script = expandPath(src.path, baseDir);
+  const name = path.basename(script);
+  if (!fs.existsSync(script)) return { lastRun: null, ok: false, late: false, detail: `the hook script ${src.path} is missing` };
+  const settingsPath = expandPath(src.settings || '~/.claude/settings.json', baseDir);
+  let settings;
+  try { settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8')); } catch (e) {
+    return { ...unknown(e.code === 'ENOENT' ? `${src.settings || '~/.claude/settings.json'} does not exist, so it cannot say whether ${name} is registered` : `${src.settings || '~/.claude/settings.json'} could not be read (${e.code || 'not valid JSON'})`), note: 'script found, registration not readable' };
+  }
+  const hit = settingsHookCommands(settings).find(h => h.command.split(/\s+/).some(t => path.basename(t) === name));
+  if (!hit) return { lastRun: null, ok: false, late: false, detail: `${name} exists but no hook in ${src.settings || '~/.claude/settings.json'} runs it` };
+  // The registered copy (the installer copies the script into ~/.claude/hooks) must exist too.
+  const token = hit.command.split(/\s+/).find(t => path.basename(t) === name);
+  const copy = expandPath(token.replace(/^\$HOME/, '~'), baseDir);
+  if (copy && !fs.existsSync(copy)) return { lastRun: null, ok: false, late: false, detail: `${hit.event} hook is registered, but its file ${token} is missing` };
+  let lastRun = null;
+  let fired = 'last fired: not recorded (this hook keeps no log)';
+  if (src.logPath) {
+    let text = '';
+    let mtime = null;
+    try { const f = expandPath(src.logPath, baseDir); text = fs.readFileSync(f, 'utf8').slice(-TAIL_BYTES); mtime = fs.statSync(f).mtimeMs; } catch { /* no log yet */ }
+    let re = null;
+    try { re = src.logMatch ? new RegExp(src.logMatch) : null; } catch { /* the whole log */ }
+    const lines = text.split(/\r?\n/).filter(l => l.trim() && (!re || re.test(l)));
+    const last = lines.length ? lines[lines.length - 1] : null;
+    const at = last ? (lastLine(last).at ?? mtime) : null;
+    if (at !== null) { lastRun = iso(at); fired = `last logged ${iso(at)}`; } else fired = `last fired: nothing in ${src.logPath} yet`;
+  }
+  return { lastRun, ok: true, late: false, note: lastRun ? undefined : 'installed, last fired not recorded', detail: `installed: script found, registered under ${hit.event}; ${fired}` };
+}
+
+export async function readFileExists(src, { baseDir } = {}) {
+  const file = expandPath(src.path, baseDir);
+  try {
+    const st = fs.statSync(file);
+    return { lastRun: null, ok: true, late: false, note: 'file present', detail: `${src.path} exists (changed ${iso(st.mtimeMs)})` };
+  } catch (e) {
+    return { lastRun: null, ok: false, late: false, detail: e.code === 'ENOENT' ? `${src.path} does not exist` : `${src.path} could not be read (${e.code || e.message})` };
+  }
+}
+
+/** A "none" source: a stated choice ("not monitored" with its reason), never "unknown". */
+export function readNone(src) {
+  const why = typeof src.reason === 'string' && src.reason.trim() ? src.reason.trim() : null;
+  return {
+    lastRun: null, ok: null, late: false, notMonitored: true,
+    detail: `no live status (not monitored): ${why || 'the config does not say why; add "monitored": false and a "reason"'}`,
+    reason: why,
+  };
+}
+
 const READERS = {
+  'hook-installed': readHookInstalled,
+  'file-exists': readFileExists,
   mtime: readMtime,
   'json-file': readJsonFile,
   'log-tail': readLogTail,
   launchctl: readLaunchctl,
   'gh-workflow': readGhWorkflow,
   http: readHttp,
-  none: async () => unknown('no live status (its status is "none"); it runs where its trigger says'),
+  none: async src => readNone(src),
 };
 
 /** One source with its own timeout; never throws. maxAgeMin decides `late`. */
@@ -305,6 +376,9 @@ export async function readStatus(src, opts = {}) {
  */
 export function joinStatus(parts, now = Date.now()) {
   if (!parts.length) return { lastRun: null, ok: null, late: false, detail: 'no status in the config', sources: [] };
+  // AGE196: "not monitored" sources are a stated choice; they only decide the state when nothing else is read.
+  const real = parts.filter(p => !p.notMonitored);
+  if (!real.length) return { lastRun: null, ok: null, late: false, notMonitored: true, reason: parts.find(p => p.reason)?.reason || null, detail: parts.map(p => p.detail).filter(Boolean).join(' · '), sources: parts };
   const lastMs = parts.map(p => toMs(p.lastRun)).filter(n => n !== null);
   const lastRun = lastMs.length ? iso(Math.max(...lastMs)) : null;
   let ok = parts.some(p => p.ok === false) ? false : parts.some(p => p.ok === true) ? true : null;
@@ -313,6 +387,8 @@ export function joinStatus(parts, now = Date.now()) {
   if (ok === null && lastRun && !late) ok = true;
   const out = { lastRun, ok, late, detail: parts.map(p => p.detail).filter(Boolean).join(' · '), sources: parts };
   if (wait) out.waiting = wait.waiting;
+  const note = parts.find(p => p.note)?.note;
+  if (note) out.note = note;
   if (parts.some(p => p.running)) out.running = true;
   if (parts.some(p => p.off)) out.off = true;
   const interval = parts.find(p => p.intervalMin)?.intervalMin;

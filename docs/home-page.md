@@ -272,12 +272,14 @@ it cannot tell (the chip is then "unknown").
 | `launchctl` | `label` | `launchctl print gui/<uid>/<label>`: loaded or not, last exit code, run interval or calendar times (the next run). The dashboard server must run outside a sandbox for this. |
 | `gh-workflow` | `repo` (`owner/name`), `workflow` (its name) | the last run through the `gh` command, cached for a minute |
 | `http` (services) | `url` | a GET with a 3 s timeout. Only `https://`, or `http://` to localhost; never an address with a user, password, `token`, `key=` or `secret` in it. The tracker never sends credentials: a service that needs a sign-in uses `none` and its console link. |
-| `none` | | nothing; the row shows what it is and its console link |
+| `hook-installed` (automations) | `path` (the hook script); `settings` (default `~/.claude/settings.json`), `logPath`, `logMatch` | the script exists and a hook of the settings file runs it (and that file exists); "last fired" from the log when the hook keeps one, else "not recorded" |
+| `file-exists` (automations) | `path` | the file (say a skill's `SKILL.md`) exists |
+| `none` | `monitored: false`, `reason` | nothing is read. The row says **not monitored** with the reason (a services' "no live status by design"), never "unknown". A test fails on a `none` without `monitored: false` and a `reason`. |
 
 Any source can add `maxAgeMin`: a last run older than that many minutes makes the chip "late". Services
 take `gh-workflow`, `http`, `json-file` or `none`. The chip is **ok** (ran, nothing failed), **late**,
 **failed** (a failed exit, a fail pattern, a red CI run, a service that does not answer), **off**
-(launchd does not know the job), **waiting** or **unknown**. With several sources, a failure wins and the newest run
+(launchd does not know the job), **waiting**, **not monitored** (a stated `none`) or **unknown** (a reader that cannot tell). With several sources, a failure wins and the newest run
 counts. **Waiting** (AGE207): a source that is on time says the job holds its work for a reason (`reasonField` with
 `waiting: true`), e.g. the autorun tick during a usage limit; the row then reads "waiting: usage limit until 14:00",
 it is not a problem, and the other sources' lateness is ignored (a late heartbeat itself is still late).
@@ -500,3 +502,13 @@ problems, stale, notices }` (or `{ none, expectedPath, template }` / `{ missing:
 `GET /api/home/page-file?project=&path=` serves an image from inside the config's folder, with
 `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox` and `nosniff`.
 In the page, `pageStateFor(boxId)` (`js/home-pages-data.js`) gives a box's state so the map can draw a book mark.
+
+### Dots, folds, details and edit controls (AGE196, AGE208)
+
+An automation or service names the map boxes it belongs to in `usedBy` (group, area or part ids). A box's dot is the worst
+state inside it (green ok, amber late, red failed or off); no dot means nothing in it is monitored. `couldMerge`:
+`[{ "ids": [...], "why": "..." }]` is shown under the automations as "Could be removed or merged" (a report only). Every
+section and group folds, with one Collapse all / Expand all button. An opened row lists every fact and the files behind it
+(status sources, docs, skill, runner, an optional `files` list). **Edit** differs by type: a scheduled job (`launchd`) has
+schedule and run settings; a skill, hook, CI or inside-the-tick row edits its description only; a service edits description,
+console link, account, plan and cost (`PUT /api/home/service`).

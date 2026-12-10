@@ -4,11 +4,13 @@
 //
 //   getRuns()      { project, automations: rows|null, services: rows|null, path, errors, loading, failed }
 //   getHealth()    { automations: { ok, late, failed, off, unknown, checking }, services: { ... }, problems: [...] }
+//   getBoxHealth(config)   Map(box id -> { state, counts, names }): the map's per-box dot (AGE196)
 //   onHealth(fn)   fn() after every change; returns unsubscribe
 //   loadRuns(project, { force })   fetch now (a project switch drops the old rows)
 //   askProblems() / takeProblemsAsk()   the strip asks the How it runs view to open on "Only problems"
 
 import { summarizeHealth } from '../../shared/home-config-runs.js';
+import { boxHealth } from '../../shared/home-box-health.js';
 
 const POLL_MS = 60e3;
 const CHECKING_RETRY_MS = 4e3;
@@ -43,6 +45,11 @@ export function getHealth() {
     problems: [...a.problems.map(p => ({ ...p, kind: 'automation' })), ...s.problems.map(p => ({ ...p, kind: 'service' }))],
     known: state.automations !== null || state.services !== null,
   };
+}
+
+/** AGE196: Map(box id -> { state, counts, names }) for the map's dots (shared/home-box-health.js). */
+export function getBoxHealth(config) {
+  return boxHealth(config, state.automations || [], state.services || []);
 }
 
 async function getJson(path, project, { fresh = false } = {}) {

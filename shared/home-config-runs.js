@@ -10,7 +10,7 @@ import { LIFECYCLE_STAGE_IDS, STAGE_LINK_KEYS } from './lifecycle.js';
 import { normRun } from './automation-run.js';
 
 export const AUTOMATION_KINDS = ['launchd', 'cron', 'hook', 'ci', 'skill', 'file', 'inside'];
-export const AUTOMATION_STATUS_TYPES = ['json-file', 'log-tail', 'launchctl', 'gh-workflow', 'mtime', 'none'];
+export const AUTOMATION_STATUS_TYPES = ['json-file', 'log-tail', 'launchctl', 'gh-workflow', 'mtime', 'hook-installed', 'file-exists', 'none'];
 export const SERVICE_STATUS_TYPES = ['gh-workflow', 'http', 'json-file', 'none'];
 
 /** The group a row lands in when the config names none. */
@@ -32,6 +32,7 @@ export const HEALTH_STATES = {
   waiting: { label: 'waiting', problem: false },
   failed: { label: 'failed', problem: true },
   off: { label: 'off', problem: true },
+  unmonitored: { label: 'not monitored', problem: false },
   unknown: { label: 'unknown', problem: false },
   checking: { label: 'checking', problem: false },
 };
@@ -40,6 +41,7 @@ export const HEALTH_STATES = {
  * 'waiting' (AGE207): it runs on time but holds its work for a stated reason (a usage limit), so it is not a problem. */
 export function healthState(result) {
   if (!result || result.checking) return 'checking';
+  if (result.notMonitored) return 'unmonitored'; // AGE196: a deliberate state with a reason, not "unknown"
   if (result.off) return 'off';
   if (result.ok === false) return 'failed';
   if (result.waiting) return 'waiting';
@@ -74,7 +76,7 @@ export function relTime(isoText, now = Date.now()) {
   return diff > 0 ? `in ${span}` : `${span} ago`;
 }
 
-export const STATUS_KEYS = ['type', 'path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'url', 'okPattern', 'failPattern', 'match', 'maxAgeMin'];
+export const STATUS_KEYS = ['type', 'path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'url', 'okPattern', 'failPattern', 'match', 'maxAgeMin', 'settings', 'logPath', 'logMatch', 'monitored', 'reason'];
 /** What each status type needs, beyond `type`. */
 const NEEDS = {
   'json-file': ['path'],
@@ -82,6 +84,8 @@ const NEEDS = {
   launchctl: ['label'],
   'gh-workflow': ['repo', 'workflow'],
   mtime: ['path'],
+  'hook-installed': ['path'],
+  'file-exists': ['path'],
   http: ['url'],
   none: [],
 };
@@ -128,13 +132,17 @@ function normStatus(raw, where, errors, types) {
   }
   unknownKeys(raw, STATUS_KEYS, where, errors);
   const out = { type: raw.type };
-  for (const key of ['path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'url']) {
+  for (const key of ['path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'url', 'settings', 'logPath', 'reason']) {
     const v = strOrNull(raw, key, where, errors);
     if (v !== null) out[key] = v;
   }
-  for (const key of ['okPattern', 'failPattern', 'match']) {
+  for (const key of ['okPattern', 'failPattern', 'match', 'logMatch']) {
     const v = regex(raw, key, where, errors);
     if (v !== null) out[key] = v;
+  }
+  if (raw.monitored !== undefined && raw.monitored !== null) {
+    if (typeof raw.monitored === 'boolean') out.monitored = raw.monitored;
+    else errors.push(`${where}: "monitored" should be true or false, got ${shown(raw.monitored)}; ignored.`);
   }
   if (raw.maxAgeMin !== undefined && raw.maxAgeMin !== null) {
     if (typeof raw.maxAgeMin === 'number' && Number.isFinite(raw.maxAgeMin) && raw.maxAgeMin > 0) out.maxAgeMin = raw.maxAgeMin;
@@ -192,7 +200,7 @@ function base(e, i, key, seen, errors) {
 }
 
 /** automations[]: { id, name, what, trigger, kind, group, status: [sources], docs }. */
-export function normAutomations(raw, errors) {
+export function normAutomations(raw, errors, boxIds = null) {
   const seen = new Set();
   return objList(raw, 'automations', '', errors).map((e, i) => {
     const b = base(e, i, 'automations', seen, errors);
@@ -205,8 +213,15 @@ export function normAutomations(raw, errors) {
     }
     const group = strOrNull(e, 'group', here, errors);
     const run = normRun(e.run, here, errors);
+    let usedBy = strList(e, 'usedBy', here, errors);
+    if (boxIds) {
+      const unknown = usedBy.filter(u => !boxIds.has(u));
+      if (unknown.length) errors.push(`${here}: "usedBy" names ${unknown.map(u => `"${u}"`).join(', ')}, which ${unknown.length === 1 ? 'is' : 'are'} not a group, area or part id; ignored.`);
+      usedBy = usedBy.filter(u => boxIds.has(u));
+    }
     return {
       ...out,
+      usedBy,
       ...(run ? { run } : {}),
       trigger: str(e, 'trigger', here, errors),
       kind,
@@ -324,4 +339,43 @@ export function normLifecycle(raw, errors, known = {}) {
     return out;
   }).filter(Boolean);
   return { stages, ai: normAiPath(v.ai, errors, known.boxIds || null) };
+}
+
+/**
+ * AGE196 guard (kind: silent-disabled, a state shown with no condition named): the entries (automations or services) with a
+ * `status` source of type "none" that does not say `"monitored": false` and a `"reason"`. A config test fails on any.
+ * @returns {string[]} one plain-words line per offending entry, [] when every "none" is a stated choice
+ */
+export function unexplainedNoStatus(entries = []) {
+  const out = [];
+  for (const e of entries) {
+    const list = Array.isArray(e?.status) ? e.status : e?.status ? [e.status] : [];
+    for (const s of list) {
+      if (s?.type === 'none' && !(s.monitored === false && typeof s.reason === 'string' && s.reason.trim())) {
+        out.push(`${e.id}: status "none" needs "monitored": false and a "reason" saying why it has no live status`);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * AGE196 `couldMerge`: [{ ids: [automation or service ids], why: "plain words" }], Claude's report of jobs that look redundant.
+ * Report only: nothing is removed from this list. An id that is not an automation or service is dropped with a problem line.
+ */
+export function normCouldMerge(raw, errors, knownIds) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) { errors.push(`couldMerge: should be a list of { "ids": [...], "why": "..." }, got ${shown(raw)}; ignored.`); return []; }
+  return raw.map((n, i) => {
+    const here = `couldMerge[${i}]`;
+    if (!isPlainObject(n)) { errors.push(`${here}: should be an object with "ids" and "why"; skipped.`); return null; }
+    const why = str(n, 'why', here, errors);
+    let ids = strList(n, 'ids', here, errors);
+    if (knownIds) {
+      const bad = ids.filter(x => !knownIds.has(x));
+      if (bad.length) errors.push(`${here}: "ids" names ${bad.map(x => `"${x}"`).join(', ')}, which ${bad.length === 1 ? 'is' : 'are'} not an automation or service id; ignored.`);
+      ids = ids.filter(x => knownIds.has(x));
+    }
+    return ids.length && why ? { ids, why } : null;
+  }).filter(Boolean);
 }

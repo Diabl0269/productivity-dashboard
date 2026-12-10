@@ -6,6 +6,8 @@
 //   statsWords(stats), shortLabel(...)    -> the numbers in words (tooltip, screen reader)
 
 import { GAP, LINE as EPIC_LINE, chainOf } from './home-map-layout.js';
+import { getBoxHealth } from './home-health-data.js';
+import { boxHealthWords } from '../../shared/home-box-health.js';
 import { mapStats, boxEpics, readinessById, epicRun, pageState } from './home-map-data.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -92,9 +94,11 @@ function buildBox(b, kind, handlers) {
   book.hidden = true;
   const run = el('span', 'hmm-run');
   run.append(el('i', 'hmm-dot'), el('span', 'hmm-run-n'));
-  head.append(name, book, run);
+  const health = el('i', 'hmm-health'); // AGE196: automations and services of this box (green, amber, red)
+  health.hidden = true;
+  head.append(name, health, book, run);
   box.append(hit, head);
-  const refs = { el: box, hit, name, book, run, runN: run.lastChild, b, minis: new Map(), stats: null, what: null, lines: null };
+  const refs = { el: box, hit, name, book, health, run, runN: run.lastChild, b, minis: new Map(), stats: null, what: null, lines: null };
   if (b.showWhat) box.appendChild(refs.what = el('div', 'hmm-what', b.box.what));
   box.appendChild(refs.stats = el('div', 'hmm-stats'));
   for (const m of b.minis) {
@@ -106,10 +110,12 @@ function buildBox(b, kind, handlers) {
     const mName = el('span', 'hmm-mini-name', m.box.name);
     const dot = el('i', 'hmm-dot');
     const n = el('span', 'hmm-mini-n');
-    mini.append(dot, mName, n); // dot = running state, number = open epics (a number by the dot would read as "running")
+    const mHealth = el('i', 'hmm-health');
+    mHealth.hidden = true;
+    mini.append(dot, mName, mHealth, n); // dot = running state, number = open epics (a number by the dot would read as "running")
     mini.addEventListener('pointerdown', e => e.preventDefault()); // keep the key focus on the map's own stop
     mini.addEventListener('click', (e) => { e.stopPropagation(); handlers.pick(m.id, m.rect); });
-    refs.minis.set(m.id, { el: mini, dot, n, m });
+    refs.minis.set(m.id, { el: mini, dot, n, m, health: mHealth });
   }
   for (const r of refs.minis.values()) box.appendChild(r.el);
   if (b.more) {
@@ -238,8 +244,16 @@ function paintLines(refs, ctx, ready) {
   [...refs.lines.querySelectorAll('.hmm-line-t')].forEach((t, i) => { t.textContent = shown[i].epic.title || ''; });
 }
 
+/** AGE196: the health dot of a box: its state and words, or hidden when nothing in it is monitored. */
+function paintHealthDot(node, rec) {
+  node.hidden = !rec;
+  if (!rec) { delete node.dataset.state; node.removeAttribute('title'); return; }
+  if (node.dataset.state !== rec.state) node.dataset.state = rec.state;
+}
+
 export function paintLayer(refs, ctx, selectedId) {
   const stats = mapStats(ctx);
+  const hb = getBoxHealth(ctx.config());
   const ready = readinessById(ctx);
   const kidWord = KID_WORD[refs.layout.kind];
   for (const [id, r] of refs.boxes) {
@@ -254,6 +268,9 @@ export function paintLayer(refs, ctx, selectedId) {
     const label = shortLabel(r.b.box.name, s, refs.layout.kind === 'area' ? 0 : r.b.kids, kidWord);
     if (r.hit.getAttribute('aria-label') !== label) r.hit.setAttribute('aria-label', label);
     r.words = statsWords(s);
+    const bh = hb.get(id);
+    paintHealthDot(r.health, bh);
+    if (bh) r.words.push(boxHealthWords(bh));
     const page = pageState(id);
     r.book.hidden = page !== 'ok' && page !== 'stale';
     r.book.classList.toggle('hmm-book-stale', page === 'stale');
@@ -269,6 +286,9 @@ export function paintLayer(refs, ctx, selectedId) {
       m.el.classList.toggle('hmm-sel', mid === selectedId);
       m.el.setAttribute('aria-label', shortLabel(m.m.box.name, ms, 0, ''));
       m.words = statsWords(ms);
+      const mh = hb.get(mid);
+      paintHealthDot(m.health, mh);
+      if (mh) m.words.push(boxHealthWords(mh));
     }
     if (r.lines) paintLines(r, ctx, ready);
   }

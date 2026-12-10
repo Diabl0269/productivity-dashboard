@@ -17,6 +17,7 @@ import pageRoutes from './home/page-routes.js';
 import automationsRoute from './home/automations-route.js';
 import servicesRoute from './home/services-route.js';
 import automationEditRoute from './home/automation-edit-route.js';
+import serviceEditRoute from './home/service-edit-route.js';
 import automationDefaultsRoute from './home/automation-defaults-route.js';
 import queueRoutes from './home/queue-route.js';
 import apiCreditsRoutes from './home/api-credits-route.js';
@@ -27,6 +28,7 @@ const routes = [
   usageRoute, // GET /api/home/usage?project=<slug> -> this week's usage meter
   ...pageRoutes, // GET /api/home/page, /api/home/pages, /api/home/page-file: handbook pages (PRO126)
   automationsRoute, // GET /api/home/automations?project=<slug> -> each automation with its last run (60 s cache)
+  serviceEditRoute, // PUT /api/home/service?project=<slug> -> edit one service's description, console, account, plan, cost (AGE208)
   automationEditRoute, // PUT /api/home/automation?project=<slug> -> edit one automation, reinstall its LaunchAgent when needed
   automationDefaultsRoute, // PUT /api/home/automation-defaults?project=<slug> -> project-wide model/effort/runner defaults
   ...queueRoutes, // GET/PUT /api/home/queue?project=<slug>&id=<queue id> -> a markdown queue: list, move, edit, drop, undo (PRO152)
