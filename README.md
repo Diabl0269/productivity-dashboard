@@ -428,6 +428,7 @@ The `serve.js` server provides:
 | `/api/memory-manifest` | GET | Returns manifest of all memory files with content |
 | `/api/save` | POST | Saves updates to `tasks.json` or memory files |
 | `/api/tickets` | POST | Saves only the tickets the dashboard changed (`{ changes, moves, removes, top? }`; merges per ticket, 409 when only a whole-tracker save can merge). Payload: `shared/tasks-ticket-save.js` |
+| `/api/tasks/changes?since=<rev>` | GET | The tickets changed after revision `<rev>` (`{ rev, changed: [tickets], removed: [ids], index? }`), or `{ reset: true }` when the client must reload. `GET /tasks.json` sends the current revision as `X-Tasks-Rev`; every split write (`ch`, the dashboard, scripts through `shared/tasks-files.js`) bumps it in `tasks.d/rev.json`. The dashboard polls this instead of refetching the whole tracker. Pure patch: `shared/tasks-changes.js` |
 | `/api/global-memory` | GET | Reads Claude's cross-project global memory |
 | `/api/global-save` | POST | Saves to global memory directory |
 | `/api/note-image` | POST | Stores a note image (`{ticketId, dataBase64}`, png/jpg/webp/gif, max 8 MB) in `<CH_HOME>/attachments/<ticketId>/`; returns `{path}` |

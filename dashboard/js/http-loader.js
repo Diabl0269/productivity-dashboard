@@ -2,6 +2,7 @@
 
 import { loadTasksJson } from './tasks-json.js';
 import { parseMemoryMarkdown } from './memory-parser.js';
+import { patchTasksDoc } from '../../shared/tasks-changes.js';
 
 // Base path from dashboard/ to project root
 const BASE = '..';
@@ -9,6 +10,23 @@ const BASE = '..';
 let httpWatchInterval = null;
 let lastTaskContent = null;
 let lastTaskEtag = null; // validator of the last full body, so an unchanged poll is a 304 with no body
+
+let lastTaskRev = null;  // the server's change counter our copy matches (PRO167); null: not known, poll the whole doc
+let changesUnsupported = false; // an older server answered 404: stay on the whole-document poll
+
+/** The change counter our copy matches (PRO167: a clean per-ticket save moves it to the server's new counter). */
+export function getLastTaskRev() {
+  return lastTaskRev;
+}
+
+export function setLastTaskRev(rev) {
+  lastTaskRev = Number.isInteger(rev) ? rev : null;
+}
+
+function revOf(res) {
+  const raw = res.headers?.get?.('x-tasks-rev');
+  return raw !== null && raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : null;
+}
 
 export function getLastTaskContent() {
   return lastTaskContent;
@@ -37,6 +55,7 @@ export async function loadTasksViaHttp() {
     const content = await res.text();
     lastTaskContent = content;
     lastTaskEtag = res.headers?.get?.('etag') || null;
+    lastTaskRev = revOf(res);
     return { content, parsed: loadTasksJson(content) };
   } catch (e) {
     console.log('HTTP task load failed:', e.message);
@@ -59,6 +78,12 @@ export function startHttpTaskWatching(onUpdate, { shouldSkip, intervalMs = 5000 
     try {
       if (shouldSkip && shouldSkip()) return;
       const baseline = lastTaskContent;
+      // PRO167: ask what changed since our revision; only a few tickets come back (or nothing).
+      if (lastTaskRev !== null && !changesUnsupported && baseline) {
+        const outcome = await pollChanges(onUpdate, shouldSkip, baseline);
+        if (outcome === 'handled') return;
+        // 'reload': fall through to the whole-document fetch below.
+      }
       const etag = lastTaskEtag;
       const res = await fetch(`${BASE}/tasks.json`, { cache: 'no-store', headers: etag ? { 'If-None-Match': etag } : {} });
       if (res.status === 304) return; // nothing changed: no body to read
@@ -73,9 +98,35 @@ export function startHttpTaskWatching(onUpdate, { shouldSkip, intervalMs = 5000 
       if (content === lastTaskContent) return;
       lastTaskContent = content;
       lastTaskEtag = res.headers?.get?.('etag') || null;
+      lastTaskRev = revOf(res);
       onUpdate(loadTasksJson(content));
     } catch (e) { /* silent */ } finally { polling = false; }
   }, intervalMs);
+}
+
+/**
+ * One change poll. 'handled': nothing to do or the changes were applied. 'reload': the server cannot answer
+ * from our revision (too old, single-file layout, an older server), so the caller fetches the whole document.
+ */
+async function pollChanges(onUpdate, shouldSkip, baseline) {
+  const res = await fetch(`/api/tasks/changes?since=${lastTaskRev}`, { cache: 'no-store' });
+  if (res.status === 404 || res.status === 405) { changesUnsupported = true; return 'reload'; }
+  if (!res.ok) return 'handled'; // a hiccup: try again next tick
+  const out = await res.json();
+  if (out.reset) { lastTaskRev = null; return 'reload'; }
+  if (shouldSkip && shouldSkip()) return 'handled';
+  if (lastTaskContent !== baseline) return 'handled'; // a save landed while we asked: ask again next tick
+  const nothing = !out.changed.length && !out.removed.length && !out.index;
+  if (nothing) { lastTaskRev = out.rev; return 'handled'; }
+  const doc = patchTasksDoc(JSON.parse(baseline), out);
+  // Same shape as the text we hold: the gzip body is compact, the plain body is indented.
+  const content = baseline.includes('\n  ') ? JSON.stringify(doc, null, 2) + '\n' : JSON.stringify(doc);
+  lastTaskRev = out.rev;
+  if (out.etag) lastTaskEtag = /-gz"?$/.test(String(lastTaskEtag || '')) ? out.etagGz : out.etag;
+  if (content === lastTaskContent) return 'handled';
+  lastTaskContent = content;
+  onUpdate(loadTasksJson(content));
+  return 'handled';
 }
 
 /** Stop the tasks.json poll started by startHttpTaskWatching. */
