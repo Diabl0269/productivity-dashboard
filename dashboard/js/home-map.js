@@ -10,7 +10,7 @@
 
 import { registerHomeView } from './home-state.js';
 import { layoutLevel, zoomFor, chainOf, rectsFor } from './home-map-layout.js';
-import { buildLayer, paintLayer } from './home-map-draw.js';
+import { buildLayer, paintLayer, highlight } from './home-map-draw.js';
 import { swapLayers, settle } from './home-map-zoom.js';
 import { installMapKeys, makeTip } from './home-map-keys.js';
 import { makeOffMap } from './home-map-offmap.js';
@@ -246,6 +246,7 @@ function paint(inst) {
   if (!inst.refs) return;
   try {
     paintLayer(inst.refs, inst.ctx, selectedId(inst.ctx));
+    highlight(inst.refs, inst.hover || selectedId(inst.ctx)); // AGE409: the box under the pointer or key, else the selected one
     inst.offMap?.paint();
   } catch (e) {
     console.error('Map: painting the numbers failed', e);
@@ -292,7 +293,7 @@ function tipInfo(inst, target) {
   for (const r of inst.refs?.boxes.values() || []) {
     if (r.b.id === id) {
       const notes = [];
-      if (r.talks?.length) notes.push(`Connects to ${r.talks.join(', ')}.`);
+      if (r.talks?.length) notes.push(`Talks to ${r.talks.join(', ')}.`);
       if (r.page === 'ok') notes.push('Has a handbook page.');
       if (r.page === 'stale') notes.push('Its handbook page is out of date.');
       if (inst.layout.kind !== 'area' && r.b.kids) notes.push(`${r.b.kids} ${KIDS[inst.layout.kind]} inside: click to zoom in.`);
@@ -307,23 +308,30 @@ function tipInfo(inst, target) {
 function wireTip(inst) {
   const { stage, wrap, tip } = inst;
   const at = (e) => { const r = wrap.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const light = (id) => {
+    if (inst.hover === id) return;
+    inst.hover = id;
+    if (inst.refs) highlight(inst.refs, id || selectedId(inst.ctx));
+  };
   stage.addEventListener('pointerover', (e) => {
     const t = e.target.closest?.('.hmm-mini, .hmm-hit');
+    light(t ? t.dataset.box : null);
     if (!t) { tip.hide(); return; }
     const info = tipInfo(inst, t);
     if (info) tip.show(info, at(e));
   });
   stage.addEventListener('pointermove', e => tip.move(at(e)));
-  stage.addEventListener('pointerleave', () => tip.hide());
+  stage.addEventListener('pointerleave', () => { tip.hide(); light(null); });
   stage.addEventListener('pointerdown', () => tip.hide());
   stage.addEventListener('focusin', (e) => {
     const t = e.target.closest?.('.hmm-hit');
+    if (t && t.matches(':focus-visible')) light(t.dataset.box);
     if (!t || inst.quietFocus || !t.matches(':focus-visible')) return;
     const info = tipInfo(inst, t);
     const r = inst.refs.boxes.get(t.dataset.box)?.b.rect;
     if (info && r) tip.show(info, { x: r.x + Math.min(r.w, 220) - 10, y: r.y + Math.min(r.h, 70) - 14 }, { delay: 250 });
   });
-  stage.addEventListener('focusout', () => tip.hide());
+  stage.addEventListener('focusout', () => { tip.hide(); light(null); });
 }
 
 function render(root, ctx) {

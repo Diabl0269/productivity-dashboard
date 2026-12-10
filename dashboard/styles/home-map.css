@@ -49,8 +49,6 @@
 .hmm-layer { position: absolute; inset: 0; transform-origin: 0 0; }
 .hmm-leaving { pointer-events: none; }
 .hmm-cables { position: absolute; inset: 0; pointer-events: none; }
-.hmm-cables line { stroke: var(--text-tertiary); stroke-width: 1.5; }
-.hmm-cables circle { fill: var(--text-tertiary); }
 
 /* A box: one button covers it (the key stop and the click target); its text sits above, minis above that */
 .hmm-box {
@@ -194,3 +192,36 @@
 .hmm-health[data-state="failed"], .hmm-health[data-state="off"] { background: var(--status-blocked); }
 .hmm-health[hidden] { display: none; }
 .hmm-head .hmm-health { margin-left: 2px; }
+
+/* AGE407: arrows between boxes, with their verb; AGE408: chips and the foot line; AGE409: lit and dimmed boxes */
+.hmm-arrow line { stroke: var(--text-tertiary); stroke-width: 1.6; }
+.hmm-arrow.hmm-behind line { stroke-dasharray: 5 4; }
+.hmm-arrow polygon { fill: var(--text-tertiary); }
+.hmm-arrow, .hmm-box, .hmm-arrow-label { transition: opacity var(--hm-motion) ease, border-color var(--transition-fast), background-color var(--transition-fast); }
+.hmm-arrow-label {
+  position: absolute; z-index: 3; transform: translate(-50%, -50%); pointer-events: none; text-align: center;
+  font-size: 12px; line-height: 1.25; color: var(--text-secondary); background: var(--surface-1, var(--surface-2));
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-pill); padding: 2px 9px;
+}
+.hmm-arrow-label[data-dir="h"] { transform: translate(-50%, calc(-100% - 5px)); }
+.hmm-arrow-label[data-dir="v"] { transform: translate(10px, -50%); text-align: left; }
+.hmm-foot { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 1; pointer-events: none; font-size: 12px; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hmm-chip { border-style: dashed; background: transparent; }
+.hmm-chip .hmm-head { top: 0; height: 100%; }
+.hmm-chip .hmm-what, .hmm-chip .hmm-stats, .hmm-chip .hmm-epics { display: none; }
+.hmm-focus .hmm-dim { opacity: .38; }
+.hmm-focus .hmm-lit:not(.hmm-sel) { border-color: var(--accent); }
+.hmm-focus .hmm-arrow.hmm-lit line { stroke: var(--accent); stroke-width: 2.2; }
+.hmm-focus .hmm-arrow.hmm-lit polygon { fill: var(--accent); }
+.hmm-focus .hmm-arrow-label.hmm-lit { color: var(--text-primary); border-color: var(--accent); }
+
+/* Inspector: Talks to tab */
+.hmt { display: flex; flex-direction: column; gap: 8px; }
+.hmt-title { margin: 0; font-size: 15px; }
+.hmt-what { margin: 0; font-size: 12.5px; color: var(--text-secondary); line-height: var(--leading-normal); }
+.hmt-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.hmt-top { display: flex; align-items: baseline; gap: 8px; }
+.hmt-way { flex: none; font-size: 11.5px; color: var(--text-tertiary); min-width: 62px; }
+.hmt-pick { font: inherit; font-size: 13px; font-weight: 650; color: var(--text-primary); background: transparent; border: 0; cursor: pointer; border-radius: 6px; padding: 1px 4px !important; margin: -1px -4px; text-align: left; }
+.hmt-pick:hover { background: var(--surface-3); color: var(--accent); }
+.hmt-lines { list-style: none; margin: 3px 0 0 70px; padding: 0; font-size: 12.5px; color: var(--text-secondary); line-height: 1.4; }

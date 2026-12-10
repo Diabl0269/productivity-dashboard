@@ -146,7 +146,7 @@ Keys starting with `$` (like `$comment`) are ignored. Any other unknown key is r
 - **`fallback`**: the id of the area that takes epics no area claims (see "Where an epic belongs"); the last
   area when left out.
 - **`groups`**: the top level of the map, e.g. "Shop floor" and "Kitchen". Each group has an `id`, a
-  `name` and its `areas`, and may have `box`, `page`, `covers` and `keywordProjects` (the projects
+  `name` and its `areas`, and may have `what`, `chip` (`true` draws it as one small chip under the other top-level boxes, for work behind the product such as running the company), `box`, `page`, `covers` and `keywordProjects` (the projects
   whose ticket titles may be matched by its areas' `match` patterns; `null` in the list means tickets
   with no project).
 - **`areas`** (inside a group): the places work belongs to. An area has:
@@ -160,8 +160,12 @@ Keys starting with `$` (like `$comment`) are ignored. Any other unknown key is r
   - `page`: the handbook page of the area: a `.md` path relative to the config file (see "Handbook pages").
   - `covers`: what the area covers; used for staleness when its page has no `covers` of its own.
   - `parts`: smaller places inside the area, same keys as an area (one level only).
-- **`cables`**: lines on the map between two places: `from` and `to` are ids, `path` is an optional
-  SVG path, `label` an optional caption.
+  - `fold`: `true` draws the area as a small chip under its group's boxes instead of a box (for a catch-all or an empty one); clicking it still opens its parts.
+- **`cables`**: arrows on the map between two places: `from` and `to` are ids. Every connection is drawn as an
+  arrow between the two boxes shown at the current level, however far apart, with its words beside it: `label`
+  is the verb ("asks for AI help"); `summary`, when given, is the shorter verb shown between two groups, where
+  many cables merge into one arrow. A line that would run behind a third box is dashed. `path` is kept for the
+  older drawing and no longer used. The Talks to inspector tab lists every cable of the selected place.
 - **`pages`**: optional `{ "<box id>": "<page path>" }`, to give boxes pages without touching their entries (a `page` on the box wins; works for the older flat shape too). **`page`** at the top is the project's own page, shown when nothing is selected.
 - **`decorations`**: optional path of an SVG file drawn behind the map, relative to the config file.
 - **`services`**: the outside services the project depends on: `id`, `name` and `what` (one line), plus

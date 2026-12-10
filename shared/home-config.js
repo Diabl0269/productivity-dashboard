@@ -22,8 +22,8 @@ export const HOME_CONFIG_VERSION = 1;
 
 const TOP_KEYS = ['version', 'title', 'repos', 'groups', 'cables', 'decorations', 'services', 'automations', 'automationDefaults', 'couldMerge', 'lifecycle', 'fallback', 'pages', 'page', 'queues'];
 const LEGACY_KEYS = ['repos', 'groups', 'keywordProjects', 'areas', 'cables', 'fallback', 'pages', 'page'];
-const GROUP_KEYS = ['id', 'name', 'what', 'areas', 'keywordProjects', 'box', 'page', 'covers'];
-const BOX_KEYS = ['id', 'name', 'what', 'lanes', 'match', 'projects', 'box', 'page', 'covers', 'parts'];
+const GROUP_KEYS = ['id', 'name', 'what', 'areas', 'keywordProjects', 'box', 'page', 'covers', 'chip'];
+const BOX_KEYS = ['id', 'name', 'what', 'lanes', 'match', 'projects', 'box', 'page', 'covers', 'parts', 'fold'];
 
 /** The optional one-line `what` of a group, area or part: { what } when given, else nothing (the shape stays as before). */
 function whatOf(raw, where, errors) {
@@ -31,7 +31,7 @@ function whatOf(raw, where, errors) {
   return v === null ? {} : { what: v };
 }
 const LEGACY_AREA_KEYS = [...BOX_KEYS, 'group'];
-const CABLE_KEYS = ['from', 'to', 'path', 'label'];
+const CABLE_KEYS = ['from', 'to', 'path', 'label', 'summary'];
 
 /** True for the older flat map shape (no version; groups as an object or a top-level areas list). */
 export function isLegacyShape(raw) {
@@ -60,6 +60,7 @@ function normBox(raw, where, errors, ctx, { level, known = BOX_KEYS }) {
     box: rect(raw, 'box', here, errors),
     page: strOrNull(raw, 'page', here, errors),
     covers: strList(raw, 'covers', here, errors),
+    ...(raw.fold === true ? { fold: true } : {}), // AGE406: drawn as a small chip, not a box
     parts: [],
   };
   const parts = objList(raw, 'parts', here, errors);
@@ -114,6 +115,7 @@ function normGroup(raw, i, errors, ctx, legacyAreas = null) {
     box: rect(raw, 'box', here, errors),
     page: strOrNull(raw, 'page', here, errors),
     covers: strList(raw, 'covers', here, errors),
+    ...(raw.chip === true ? { chip: true } : {}), // AGE408: drawn as one chip under the boxes
     areas: areaList.map(a => normBox(a.raw, `${here} > ${a.label}`, errors, sub, {
       level: 'area', known: a.legacy ? LEGACY_AREA_KEYS : BOX_KEYS,
     })).filter(Boolean),
@@ -134,7 +136,11 @@ function normCables(raw, errors, ids) {
         return null;
       }
     }
-    return { from: c.from, to: c.to, path: strOrNull(c, 'path', where, errors), label: strOrNull(c, 'label', where, errors) };
+    const summary = strOrNull(c, 'summary', where, errors); // AGE407: the short verb shown between two groups
+    return {
+      from: c.from, to: c.to, path: strOrNull(c, 'path', where, errors), label: strOrNull(c, 'label', where, errors),
+      ...(summary ? { summary } : {}),
+    };
   }).filter(Boolean);
 }
 
