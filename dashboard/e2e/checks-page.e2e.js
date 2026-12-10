@@ -104,11 +104,11 @@ async (page) => {
   await page.waitForFunction(() => !document.querySelector('#checksMain li[data-ck-id="C-OPEN"]'), null, { timeout: 3000 });
   ok(await page.evaluate(() => window.__ckLeft), 'the row got ck-leaving before it went');
   ok(!(await ids()).includes('C-OPEN') && (await ids()).includes('E-PART'), 'C-OPEN is gone, E-PART stays');
-  // PRO170: Home is the first tab (Ctrl/Cmd+1); Checks is the 9th, Automations the 10th (on 0).
+  // PRO170: Home is the first tab (Ctrl/Cmd+1); Checks is the 8th, Automations the 9th (PRO172: the Overview tab is gone).
   await page.locator('#checksMain .ck-title').click();
   await page.keyboard.press('Control+1');
   ok(await page.evaluate(() => document.getElementById('homePanel')?.classList.contains('active')), 'Ctrl+1 opens Home');
-  await page.keyboard.press('Control+9');
-  ok(await page.evaluate(() => document.getElementById('checksPanel')?.classList.contains('active')), 'Ctrl+9 opens Checks');
+  await page.keyboard.press('Control+8');
+  ok(await page.evaluate(() => document.getElementById('checksPanel')?.classList.contains('active')), 'Ctrl+8 opens Checks');
   ok(errors.length === 0, `page errors: ${errors.join('; ')}`);
 }
