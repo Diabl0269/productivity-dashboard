@@ -6,6 +6,7 @@
 // can be added later without restructuring. Edits apply live and trigger autosave.
 
 import { markChanged } from './tasks-io.js';
+import { isStub, ensureFull } from './tasks-full.js';
 import { createClaudeLaunchButton } from './claude-launch.js';
 import { todayStr } from './tasks-parser.js';
 import { deleteTask, moveTask } from './tasks-board.js';
@@ -203,6 +204,13 @@ export function openTaskDetail(task, opts = {}) {
   });
 
   if (!opts.fromRoute && isRoutingReady()) syncUrl();
+
+  // PRO168: an archive ticket opens as a stub; show it now, load the full ticket, then rebuild if still open.
+  if (isStub(task) && task.taskId) {
+    ensureFull([task.taskId]).then(() => {
+      if (activeTask === task && !isStub(task) && isTaskDetailOpen()) openTaskDetail(task, { focusTitle: false, fromRoute: true });
+    });
+  }
 }
 
 export function closeTaskDetail(opts = {}) {

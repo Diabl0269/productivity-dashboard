@@ -17,6 +17,7 @@ import {
 import { normalizeModel } from '../../shared/model.js';
 import { readCustomFields, readCustomValue } from './custom-fields.js';
 import { scheduleFilterUrlSync } from './url-filters.js';
+import { ensureArchiveFull } from './tasks-full.js';
 
 const STATE_KEY = 'dashboard.searchPageState';
 
@@ -126,6 +127,8 @@ function taskMatchesQuery(task, q) {
 
 function renderResults() {
   if (!resultsEl) return;
+  // PRO168: free text matches descriptions, which archive stubs lack; the fill re-renders this page.
+  if (query.trim()) ensureArchiveFull();
   const types = normalizeTicketTypes(taskState.ticketTypes);
   const passesFacets = makeFacetPredicate();
   const tasks = flatTasks().filter(t => passesFacets(t) && taskMatchesQuery(t, query));

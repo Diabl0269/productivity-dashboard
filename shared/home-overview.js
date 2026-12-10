@@ -30,12 +30,12 @@ import { pendingReviewNotes, FREE_ID } from './review-notes.js';
 import { epicIdsForBox } from './home-areas.js';
 import { needsYou as sharedNeedsYou } from './home-needs-you.js';
 import { isNeedsTalLine } from './proof-gate.js';
+import { closedAtMs } from './tasks-slice.js';
 
 export const OVERVIEW_ROWS = 4; // four lines a card keeps the whole Overview on a laptop screen
 export const FINISHED_DAYS = 7;
 const DAY = 86400e3;
 const CLOSED = new Set(['review', 'done', 'archive']);
-const SHIP_MOVES = new Set(['review', 'done']);
 
 function index(doc) {
   const byId = new Map();
@@ -200,12 +200,8 @@ function agenda(doc, ix, readinessById, running, keep, ns, now, rows) {
 // ===== Finished lately: tickets in review / done / archive whose last move into review or done (the history,
 // as shared/review.js enteredReviewAt reads it), else their result's time, is inside the last 7 days. =====
 
-/** When a closed ticket last shipped or closed (ms), or null when unknown. */
-export function closedAtMs(task) {
-  const h = Array.isArray(task?.history) ? task.history : [];
-  for (let i = h.length - 1; i >= 0; i--) if (h[i] && SHIP_MOVES.has(h[i].to) && ms(h[i].at) !== null) return ms(h[i].at);
-  return ms(task?.result?.at);
-}
+// closedAtMs lives in tasks-slice.js (the live slice keeps recently closed archive tickets full with it).
+export { closedAtMs };
 
 function dayKey(t) { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function dayLabel(t, now) {

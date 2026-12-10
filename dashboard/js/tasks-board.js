@@ -19,7 +19,12 @@ import { isSelected, toggleSelect } from './task-selection.js';
 import { softDeleteTask } from './task-undo.js';
 import { openSubtasks, openSubtasksMessage } from '../../shared/subtasks.js';
 
+import { ensureArchiveFull } from './tasks-full.js';
+
 let getState = null;
+// PRO168: the archive opens and is searched before it is loaded in full; the fill re-renders, so remember both.
+let archiveOpen = false;
+let archiveQuery = '';
 let getRenderTasks = null;
 
 const SUBTASK_COLLAPSE_THRESHOLD = 3;
@@ -473,12 +478,17 @@ function createColumn(id, title, items) {
     const archiveCards = col.querySelector('.cards');
     const archiveSearch = col.querySelector('.archive-search');
 
+    const setArchiveOpen = (open) => {
+      col.classList.toggle('open', open);
+      archiveCards.style.display = open ? 'block' : 'none';
+      archiveSearch.style.display = open ? 'block' : 'none';
+      archiveHeader.setAttribute('aria-expanded', String(open));
+    };
     const toggleArchive = () => {
-      const isOpen = col.classList.contains('open');
-      col.classList.toggle('open', !isOpen);
-      archiveCards.style.display = isOpen ? 'none' : 'block';
-      archiveSearch.style.display = isOpen ? 'none' : 'block';
-      archiveHeader.setAttribute('aria-expanded', String(!isOpen));
+      archiveOpen = !col.classList.contains('open');
+      setArchiveOpen(archiveOpen);
+      // PRO168: the archive arrives as stubs; load it in full (the fill re-renders, which keeps this open).
+      if (archiveOpen) ensureArchiveFull();
     };
     archiveHeader.addEventListener('click', toggleArchive);
     archiveHeader.addEventListener('keydown', (e) => {
@@ -486,13 +496,16 @@ function createColumn(id, title, items) {
     });
 
     const searchInput = col.querySelector('.archive-search-input');
-    searchInput.addEventListener('input', () => {
-      const query = searchInput.value.toLowerCase();
+    const filterArchive = () => {
+      archiveQuery = searchInput.value;
+      const query = archiveQuery.toLowerCase();
       archiveCards.querySelectorAll('.task-card').forEach(card => {
         const text = card.textContent.toLowerCase();
         card.style.display = text.includes(query) ? '' : 'none';
       });
-    });
+    };
+    searchInput.addEventListener('input', () => { filterArchive(); ensureArchiveFull(); });
+    if (archiveOpen) { setArchiveOpen(true); searchInput.value = archiveQuery; if (archiveQuery) filterArchive(); }
   } else if (isBacklogCol) {
     col.classList.add('backlog-column');
     col.innerHTML = `

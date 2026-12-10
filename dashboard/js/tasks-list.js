@@ -24,7 +24,12 @@ import { makeFacetPredicate, hasActiveFacets } from './task-filters.js';
 import { isSelected, toggleSelect } from './task-selection.js';
 import { softDeleteTask } from './task-undo.js';
 
+import { ensureArchiveFull } from './tasks-full.js';
+
 let getState = null;
+// PRO168: the archive opens and is searched before it is loaded in full; the fill re-renders, so remember both.
+let archiveOpen = false;
+let archiveQuery = '';
 let getRenderTasks = null;
 
 const SUBTASK_COLLAPSE_THRESHOLD = 3;
@@ -188,21 +193,29 @@ export function renderList() {
 
     // Archive toggle and search
     if (isArchive) {
+      const setArchiveOpen = (open) => {
+        sectionEl.classList.toggle('open', open);
+        tasksContainer.style.display = open ? 'block' : 'none';
+        sectionEl.querySelector('.archive-search').style.display = open ? 'block' : 'none';
+        header.setAttribute('aria-expanded', String(open));
+      };
       header.addEventListener('click', () => {
-        const isOpen = sectionEl.classList.contains('open');
-        sectionEl.classList.toggle('open', !isOpen);
-        tasksContainer.style.display = isOpen ? 'none' : 'block';
-        sectionEl.querySelector('.archive-search').style.display = isOpen ? 'none' : 'block';
-        header.setAttribute('aria-expanded', String(!isOpen));
+        archiveOpen = !sectionEl.classList.contains('open');
+        setArchiveOpen(archiveOpen);
+        // PRO168: the archive arrives as stubs; load it in full (the fill re-renders, which keeps this open).
+        if (archiveOpen) ensureArchiveFull();
       });
 
-      archiveSearchInput.addEventListener('input', () => {
-        const query = archiveSearchInput.value.toLowerCase();
+      const filterArchive = () => {
+        archiveQuery = archiveSearchInput.value;
+        const query = archiveQuery.toLowerCase();
         tasksContainer.querySelectorAll('.list-item').forEach(item => {
           const text = item.textContent.toLowerCase();
           item.style.display = text.includes(query) ? '' : 'none';
         });
-      });
+      };
+      archiveSearchInput.addEventListener('input', () => { filterArchive(); ensureArchiveFull(); });
+      if (archiveOpen) { setArchiveOpen(true); archiveSearchInput.value = archiveQuery; if (archiveQuery) filterArchive(); }
     } else {
       // Drag-and-drop handlers for section
       const getDropPosition = (e, container) => {

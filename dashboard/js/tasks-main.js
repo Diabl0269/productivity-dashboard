@@ -13,6 +13,7 @@ import { showStatus, filePathEl, setTaskInfoGetter, activeMainTab } from './stat
 import { saveHandle } from './persistence.js';
 import { startHttpTaskWatching, setLastTaskContent } from './http-loader.js';
 import { isSaving } from './tasks-io.js';
+import { setFullCallbacks } from './tasks-full.js';
 import { isNoteInputBusy } from './review-notes-ui.js';
 import { reapplySearch } from './search.js';
 import { normalizeTicketTypes, DEFAULT_TICKET_TYPE_ID } from './ticket-types.js';
@@ -123,6 +124,11 @@ setSettingsCallbacks({
 });
 
 setBackupCallbacks({
+  stateFn: () => taskState,
+  renderFn: () => renderTasks,
+});
+
+setFullCallbacks({
   stateFn: () => taskState,
   renderFn: () => renderTasks,
 });

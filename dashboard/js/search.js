@@ -4,6 +4,7 @@ import { activeMainTab } from './state.js';
 import { renderMemoryContent, renderMemorySearchResults, isViewingGlobalMemory } from './memory-renderer.js';
 import { hasActiveFacets, renderFilterBar } from './task-filters.js';
 import { scheduleFilterUrlSync, isUrlFilterBootstrapping } from './url-filters.js';
+import { ensureArchiveFull } from './tasks-full.js';
 
 let searchInput, clearBtn, container, shortcutHint;
 let currentTerm = '';
@@ -199,6 +200,8 @@ function applyFilter() {
 // Facets are applied at render time; text search further hides cards.
 
 function filterTasks(term) {
+  // PRO168: archive notes are searched, and the archive arrives as stubs; the fill re-renders and re-applies this.
+  if (includeArchiveNotes) ensureArchiveFull();
   document.querySelectorAll('#board .column').forEach(col => {
     const isArchive = col.classList.contains('archive-column');
     if (isArchive && !includeArchiveNotes && !term) {

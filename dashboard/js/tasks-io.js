@@ -6,6 +6,7 @@ import { showStatus, showSaved, showStatusAction } from './state.js';
 import { httpSave, getLastTaskContent, setLastTaskContent } from './http-loader.js';
 import { mergeTasksDocs } from '../../shared/tasks-merge.js';
 import { saveChangedTickets } from './tasks-ticket-io.js';
+import { stateHasStubs, ensureArchiveFull } from './tasks-full.js';
 
 // Late-bind imports to avoid circular deps at module evaluation time
 let getState = null;
@@ -53,6 +54,11 @@ function mergeConflict(state, currentText) {
   setLastTaskContent(currentText);
   getRenderTasks()();
   return serializeTasksJson(state.sections, state.tasks, state.ticketTypes, state.meta);
+}
+
+/** PRO168: does this loaded tasks text still hold an archive stub (the base of a whole-tracker save)? */
+export function textHasStubs(text) {
+  return typeof text === 'string' && text.includes('"stub"') && (JSON.parse(text).sections || []).some(sec => (sec.tasks || []).some(t => t && t.stub === true));
 }
 
 let saveTimeout = null;
@@ -111,6 +117,11 @@ export async function autoSave() {
       const file = await state.taskFileHandle.getFile();
       lastModified = file.lastModified;
     } else {
+      // PRO168: never send a stub whole. Load the archive in full first; if stubs remain, fail so the save retries.
+      if (stateHasStubs(state) || textHasStubs(getLastTaskContent())) {
+        await ensureArchiveFull();
+        if (stateHasStubs(state)) throw new Error('the archive is not fully loaded yet');
+      }
       let content = serializeTasksJson(state.sections, state.tasks, state.ticketTypes, state.meta);
       for (let attempt = 0; ; attempt++) {
         try {
