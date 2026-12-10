@@ -4,9 +4,10 @@
  * takes, so a `ch` save cannot slip in between the check and the write.
  *
  * Replies:
- *   200 { ok, merged: [{ id, ticket }], kept: [ids], clean, etag, etagGz }
+ *   200 { ok, merged: [{ id, ticket }], kept: [ids], clean, rev, etag, etagGz }
  *       `clean`: nothing on disk differed from the dashboard's base, and the store was at `baseEtag`
- *       before the save, so the dashboard's copy now equals the store and `etag`/`etagGz` are its tags.
+ *       before the save, so the dashboard's copy now equals the store and `etag`/`etagGz` are its tags;
+ *       `rev` is the change counter after the save (PRO167), taken in the same lock.
  *   409 { error: 'conflict', conflicts: [{ id, reason, current }] }: nothing written; the dashboard
  *       falls back to the whole-tracker save, which merges.
  *   400 { error } for a malformed payload or an archive stub that would be written.
@@ -36,7 +37,7 @@ export async function handleTicketsSave(req, res, { dataRoot, corsHeaders, readB
       if (result.conflicts) return result;
       tf.writeTicketStore(dataRoot, store, result);
       // The tags are taken inside the lock, so a `ch` write right after cannot be reported as ours.
-      return { ...result, clean: result.clean && atBase, etag: tf.tasksEtag(dataRoot), etagGz: tf.tasksEtag(dataRoot, { gzip: true }) };
+      return { ...result, clean: result.clean && atBase, rev: tf.tasksRev(dataRoot).rev, etag: tf.tasksEtag(dataRoot), etagGz: tf.tasksEtag(dataRoot, { gzip: true }) };
     });
     if (out.conflicts) { send(409, { error: 'conflict', conflicts: out.conflicts }); return; }
     send(200, {
@@ -44,6 +45,7 @@ export async function handleTicketsSave(req, res, { dataRoot, corsHeaders, readB
       merged: out.merged,
       kept: out.kept,
       clean: out.clean,
+      rev: out.rev,
       etag: out.etag,
       etagGz: out.etagGz,
     });

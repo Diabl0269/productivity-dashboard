@@ -191,18 +191,22 @@ export function writeSplit(root, doc) {
   const { index, tickets } = splitDoc(doc);
   fs.mkdirSync(ticketsDir(root), { recursive: true });
   let written = 0;
+  const changedIds = [];
   for (const [id, task] of tickets) {
-    if (writeIfChanged(ticketPath(root, id), stringifyDoc(task))) written++;
+    if (writeIfChanged(ticketPath(root, id), stringifyDoc(task))) { written++; changedIds.push(id); }
   }
-  writeIfChanged(indexPath(root), stringifyDoc(index));
+  const indexChanged = writeIfChanged(indexPath(root), stringifyDoc(index));
   let removed = 0;
+  const removedIds = [];
   for (const name of fs.readdirSync(ticketsDir(root))) {
     if (!name.endsWith('.json')) continue;
     if (!tickets.has(name.slice(0, -5))) {
       fs.rmSync(path.join(ticketsDir(root), name));
       removed++;
+      removedIds.push(name.slice(0, -5));
     }
   }
+  bumpTasksRev(root, { ids: changedIds, removed: removedIds, index: indexChanged });
   return { written, removed, tickets: tickets.size };
 }
 
@@ -256,15 +260,105 @@ export function writeTicketStore(root, store, { index, writes, deletes }) {
     return { written: writes.size, removed: deletes.length };
   }
   let written = 0;
+  const changedIds = [];
   for (const [id, task] of writes) {
-    if (writeIfChanged(ticketPath(root, id), stringifyDoc(task))) written++;
+    if (writeIfChanged(ticketPath(root, id), stringifyDoc(task))) { written++; changedIds.push(id); }
   }
-  writeIfChanged(indexPath(root), stringifyDoc(index));
+  const indexChanged = writeIfChanged(indexPath(root), stringifyDoc(index));
   let removed = 0;
+  const removedIds = [];
   for (const id of deletes) {
-    try { fs.rmSync(ticketPath(root, id)); removed++; } catch { /* already gone */ }
+    try { fs.rmSync(ticketPath(root, id)); removed++; removedIds.push(id); } catch { /* already gone */ }
   }
+  bumpTasksRev(root, { ids: changedIds, removed: removedIds, index: indexChanged });
   return { written, removed };
+}
+
+// ---- change signal (PRO167) ---------------------------------------------------------------
+// Every split write records what it changed in <root>/tasks.d/rev.json: a counter and a short log of
+// which tickets each bump touched. The dashboard polls GET /api/tasks/changes?since=<rev> and gets only
+// those tickets back, instead of re-fetching and re-statting the whole tracker. index.json's mtime is not
+// a usable signal (it is rewritten only when a section list or a top-level field changes), so writers
+// bump this instead; every writer goes through writeSplit / writeTicketStore, which call it.
+//
+//   rev.json: { rev: n, at: iso, log: [{ rev, ids: [...], removed: [...], index: bool, all?: true }] }
+//
+// `all: true` marks a bump too big to list (a restore, a first split); a client behind it reloads.
+
+export const REV_FILE = 'rev.json';
+export const REV_LOG_MAX = 300;      // bumps kept; a client further behind reloads everything
+export const REV_IDS_MAX = 400;      // more changed tickets than this in one bump: record `all`
+
+export function revPath(root) { return path.join(root, SPLIT_DIR, REV_FILE); }
+
+function readRevFile(root) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(revPath(root), 'utf8'));
+    if (raw && Number.isInteger(raw.rev) && Array.isArray(raw.log)) return raw;
+  } catch { /* missing or damaged: start again from 0 */ }
+  return { rev: 0, at: null, log: [] };
+}
+
+/** The change counter and when it last moved. Split layout only; 0 when nothing was recorded yet. */
+export function tasksRev(root) {
+  const { rev, at } = readRevFile(root);
+  return { rev, at };
+}
+
+/** Record a write. A no-op when nothing changed. Returns the new rev (or the current one). */
+export function bumpTasksRev(root, { ids = [], removed = [], index = false } = {}) {
+  if (!ids.length && !removed.length && !index) return tasksRev(root).rev;
+  return withTasksLock(root, () => {
+    const cur = readRevFile(root);
+    const rev = cur.rev + 1;
+    const entry = { rev };
+    if (ids.length + removed.length > REV_IDS_MAX) entry.all = true;
+    else { entry.ids = ids; entry.removed = removed; }
+    entry.index = !!index;
+    const next = { rev, at: new Date().toISOString(), log: [...cur.log, entry].slice(-REV_LOG_MAX) };
+    const tmp = `${revPath(root)}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(next) + '\n', 'utf8');
+    fs.renameSync(tmp, revPath(root));
+    return rev;
+  });
+}
+
+/**
+ * What changed after revision `since`, as fresh full tickets.
+ *   { rev, changed: [ticket], removed: [id], index? }   index (the document without ticket bodies) is
+ *                                                       included only when a section list or top-level field changed
+ *   { reset: true, rev }                                the client must reload: unknown/too-old `since`,
+ *                                                       an unlistable bump, or a single-file layout
+ */
+export function tasksChangesSince(root, since) {
+  if (tasksLayout(root) !== 'split') return { reset: true, rev: 0 };
+  const cur = readRevFile(root);
+  if (!Number.isInteger(since) || since < 0 || since > cur.rev) return { reset: true, rev: cur.rev };
+  if (since === cur.rev) return { rev: cur.rev, changed: [], removed: [] };
+  const entries = cur.log.filter((e) => e.rev > since);
+  const oldest = cur.log.length ? cur.log[0].rev : cur.rev + 1;
+  if (oldest > since + 1 || entries.some((e) => e.all)) return { reset: true, rev: cur.rev };
+  const ids = new Set();
+  let indexChanged = false;
+  for (const e of entries) {
+    for (const id of e.ids || []) ids.add(id);
+    for (const id of e.removed || []) ids.add(id);
+    if (e.index) indexChanged = true;
+  }
+  const changed = [];
+  const removed = [];
+  for (const id of ids) {
+    if (!TICKET_ID.test(id)) continue;
+    const t = readTicketFile(root, id);
+    if (t) changed.push(t); else removed.push(id);
+  }
+  const out = { rev: cur.rev, changed, removed };
+  if (indexChanged) out.index = readJsonFile(indexPath(root));
+  return out;
+}
+
+function readTicketFile(root, id) {
+  try { return readJsonFile(ticketPath(root, id)); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
 }
 
 /** The tasks document's ETag, as GET /tasks.json sends it (the gzip representation has its own). */

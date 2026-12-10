@@ -10,7 +10,7 @@ import { loadTicketRow, serializeTicketRow, serializeTopLevel, normalizeTasksMet
 import { normalizeTicketTypes } from './ticket-types.js';
 import { buildTicketSave, isEmptyTicketSave, topOf } from '../../shared/tasks-ticket-save.js';
 import { mergeTicket } from '../../shared/tasks-merge.js';
-import { httpSaveTickets, getLastTaskContent, setLastTaskContent, getLastTaskEtag, setLastTaskEtag } from './http-loader.js';
+import { httpSaveTickets, getLastTaskContent, setLastTaskContent, getLastTaskEtag, setLastTaskEtag, setLastTaskRev } from './http-loader.js';
 
 const canonText = (row) => JSON.stringify(row);
 
@@ -105,6 +105,7 @@ export async function saveChangedTickets(state) {
   if (res.clean) {
     const gz = /-gz"?$/.test(String(getLastTaskEtag() || ''));
     setLastTaskEtag(gz ? res.etagGz : res.etag);
+    setLastTaskRev(res.rev);
   }
   return { done: true, merged: (res.merged || []).length > 0 || (res.kept || []).length > 0 };
 }
