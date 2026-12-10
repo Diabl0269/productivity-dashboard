@@ -10,7 +10,7 @@ import { loadTicketRow, serializeTicketRow, serializeTopLevel, normalizeTasksMet
 import { normalizeTicketTypes } from './ticket-types.js';
 import { buildTicketSave, isEmptyTicketSave, topOf } from '../../shared/tasks-ticket-save.js';
 import { mergeTicket } from '../../shared/tasks-merge.js';
-import { httpSaveTickets, getLastTaskContent, setLastTaskContent, getLastTaskEtag, setLastTaskEtag, setLastTaskRev } from './http-loader.js';
+import { httpSaveTickets, getLastTaskContent, setLastTaskContent, getLastTaskEtag, setLastTaskEtag, setLastTaskRev, retag } from './http-loader.js';
 
 const canonText = (row) => JSON.stringify(row);
 
@@ -38,6 +38,49 @@ function baseFromText(text) {
   return { text, raw, canon, sections, topRaw: topOf(doc), topCanon };
 }
 
+function textOfBase() {
+  const doc = { ...base.topRaw, sections: base.sections.map(s => ({ id: s.id, name: s.name, tasks: s.ids.filter(id => base.raw.has(id)).map(id => base.raw.get(id)) })) };
+  return JSON.stringify(doc, null, 2) + '\n';
+}
+
+/** The canonical text the base holds for a ticket id (null: not in the loaded document). PRO168: tasks-full.js compares rows with it. */
+export function baseCanonOf(id) {
+  const text = getLastTaskContent();
+  if (!text) return null;
+  if (!base || base.text !== text) base = baseFromText(text);
+  return base.canon.get(id) ?? null;
+}
+
+// PRO168: tickets that arrived in full for a stub the base holds. One place fills the base, and never while a
+// save is in flight (the save writes the base back as the loaded text), so a fill cannot be overwritten by it.
+let saving = false;
+let pendingFill = [];
+
+function applyFill(tickets) {
+  const text = getLastTaskContent();
+  if (!text || !tickets.length) return;
+  if (!base || base.text !== text) base = baseFromText(text);
+  const sectionOf = new Map();
+  for (const s of base.sections) for (const id of s.ids) sectionOf.set(id, s.id);
+  let changed = false;
+  for (const t of tickets) {
+    const cur = base.raw.get(t.id);
+    if (!cur || cur.stub !== true || t.stub === true) continue;
+    base.raw.set(t.id, t);
+    base.canon.set(t.id, canonText(serializeTicketRow(loadTicketRow(t, sectionOf.get(t.id) || ''))));
+    changed = true;
+  }
+  if (!changed) return;
+  base.text = textOfBase();
+  setLastTaskContent(base.text);
+}
+
+/** Put full tickets into the cached base where it holds their stubs (queued until an in-flight save ends). */
+export function fillBase(tickets) {
+  if (saving) { pendingFill.push(...tickets); return; }
+  applyFill(tickets);
+}
+
 function localFromState(state) {
   return {
     sections: state.sections.map(s => ({ id: s.id, name: s.name, rows: (state.tasks[s.id] || []).map(t => serializeTicketRow(t)) })),
@@ -59,6 +102,18 @@ function findTask(state, id) {
  * Throws on a network or server error, so the caller warns and retries as before.
  */
 export async function saveChangedTickets(state) {
+  saving = true;
+  try {
+    return await saveChanged(state);
+  } finally {
+    saving = false;
+    const queued = pendingFill;
+    pendingFill = [];
+    applyFill(queued);
+  }
+}
+
+async function saveChanged(state) {
   if (unsupported) return { done: false, why: 'unsupported' };
   const text = getLastTaskContent();
   if (!text) return { done: false, why: 'nothing loaded' };
@@ -97,14 +152,12 @@ export async function saveChangedTickets(state) {
   for (const r of diff.payload.removes) if (!(res.kept || []).includes(r.id)) { base.raw.delete(r.id); base.canon.delete(r.id); }
   base.sections = local.sections.map(s => ({ id: s.id, name: s.name, ids: s.rows.map(r => r.id) }));
   if (diff.payload.top) { base.topRaw = diff.payload.top.next; base.topCanon = JSON.stringify(diff.payload.top.next); }
-  const doc = { ...base.topRaw, sections: base.sections.map(s => ({ id: s.id, name: s.name, tasks: s.ids.filter(id => base.raw.has(id)).map(id => base.raw.get(id)) })) };
-  base.text = JSON.stringify(doc, null, 2) + '\n';
+  base.text = textOfBase();
   setLastTaskContent(base.text);
   // Clean: the server held exactly our base before the save, so it now holds exactly this document and the
   // next poll answers 304. Otherwise keep the old tag: the next poll fetches the store and applies it.
   if (res.clean) {
-    const gz = /-gz"?$/.test(String(getLastTaskEtag() || ''));
-    setLastTaskEtag(gz ? res.etagGz : res.etag);
+    setLastTaskEtag(retag(getLastTaskEtag(), res.etag));
     setLastTaskRev(res.rev);
   }
   return { done: true, merged: (res.merged || []).length > 0 || (res.kept || []).length > 0 };

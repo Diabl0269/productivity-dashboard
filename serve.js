@@ -85,19 +85,21 @@ function prStateCached(prUrl) {
   return promise;
 }
 
-// PRO165: the gzipped compact tasks document, one entry (the latest change). The promise is cached so
-// concurrent requests share one compression, which runs off the event loop.
-let gzTasksCache = null;
-function gzippedTasks(hash, text) {
-  if (gzTasksCache && gzTasksCache.hash === hash) return gzTasksCache.promise;
+// PRO165: the gzipped compact tasks document, one entry per representation (full, live slice) so one
+// representation's bytes are never served under the other's tag. The promise is cached so concurrent
+// requests share one compression, which runs off the event loop.
+const gzTasksCache = new Map(); // scope ('full' | 'live') -> { hash, promise }
+function gzippedTasks(hash, text, scope = 'full') {
+  const hit = gzTasksCache.get(scope);
+  if (hit && hit.hash === hash) return hit.promise;
   const zlib = require('zlib');
   const promise = new Promise((resolve, reject) => {
     let compact;
     try { compact = JSON.stringify(JSON.parse(text)); } catch (e) { reject(e); return; }
     zlib.gzip(compact, { level: 6 }, (err, buf) => (err ? reject(err) : resolve(buf)));
   });
-  gzTasksCache = { hash, promise };
-  promise.catch(() => { if (gzTasksCache && gzTasksCache.promise === promise) gzTasksCache = null; });
+  gzTasksCache.set(scope, { hash, promise });
+  promise.catch(() => { const cur = gzTasksCache.get(scope); if (cur && cur.promise === promise) gzTasksCache.delete(scope); });
   return promise;
 }
 
@@ -262,13 +264,15 @@ const server = http.createServer(async (req, res) => {
       // PRO167: the change counter is read before the text, so the body is at least as new as the counter the
       // client then polls /api/tasks/changes from (a repeat of a change is harmless, a missed one is not).
       const rev = tf.tasksLayout(DATA_ROOT) === 'split' ? tf.tasksRev(DATA_ROOT).rev : null;
-      const { sig, text } = tf.readTasksTextWithSignature(DATA_ROOT);
+      // PRO168: ?scope=live is the live slice (archive as stubs); it has its own text, tags and gzip entry.
+      const live = url.searchParams.get('scope') === 'live';
+      const { sig, text } = live ? tf.readTasksLiveTextWithSignature(DATA_ROOT) : tf.readTasksTextWithSignature(DATA_ROOT);
       const revHeader = rev !== null ? { 'X-Tasks-Rev': String(rev) } : {};
       const hash = require('crypto').createHash('sha1').update(String(sig)).digest('hex');
       // PRO165: a client that accepts gzip gets the compact document compressed (19 MB -> ~5 MB).
       // It is a different representation, so it has its own ETag; the buffer is built once per change.
       const gzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
-      const etag = '"' + hash + (gzip ? '-gz' : '') + '"';
+      const etag = '"' + hash + (live ? '-live' : '') + (gzip ? '-gz' : '') + '"';
       const vary = { Vary: 'Accept-Encoding', ...revHeader };
       if (req.headers['if-none-match'] === etag) {
         res.writeHead(304, { ...corsHeaders, ...vary, ETag: etag, 'Cache-Control': 'no-store' });
@@ -276,7 +280,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       if (gzip) {
-        const body = await gzippedTasks(hash, text);
+        const body = await gzippedTasks(hash, text, live ? 'live' : 'full');
         res.writeHead(200, { ...corsHeaders, ...vary, 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', 'Cache-Control': 'no-store', ETag: etag });
         res.end(body);
         return;
@@ -312,6 +316,13 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(500, { ...corsHeaders, 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: e.message }));
     }
+    return;
+  }
+
+  // PRO168: full tickets by id, or a whole section, for the archive stubs of the live slice.
+  if (req.method === 'GET' && url.pathname === '/api/tickets') {
+    const { handleTicketsGet } = await import('./server/tickets-route.js');
+    await handleTicketsGet(req, res, { dataRoot: DATA_ROOT, corsHeaders, url });
     return;
   }
 

@@ -13,7 +13,11 @@
  *   400 { error } for a malformed payload or an archive stub that would be written.
  */
 
-const ETAG_HASH = /^"?([0-9a-f]+)(?:-gz)?"?$/;
+import zlib from 'node:zlib';
+
+const ETAG_HASH = /^"?([0-9a-f]+)(?:-live)?(?:-gz)?"?$/;
+const TICKET_ID = /^[A-Z][A-Z0-9]{0,5}\d+$/;
+export const MAX_TICKET_IDS = 500;
 
 function hashOf(etag) {
   const m = ETAG_HASH.exec(String(etag || ''));
@@ -51,5 +55,50 @@ export async function handleTicketsSave(req, res, { dataRoot, corsHeaders, readB
     });
   } catch (e) {
     send(e.status || (e instanceof SyntaxError ? 400 : 500), { error: e.message });
+  }
+}
+
+/**
+ * GET /api/tickets?ids=A,B,C or ?section=archive (PRO168): the full tickets the live slice shows as stubs.
+ * Replies { tickets: [ticket], missing: [id] }; gzip when the client accepts it.
+ */
+export async function handleTicketsGet(req, res, { dataRoot, corsHeaders, url }) {
+  const send = (status, body) => {
+    const text = JSON.stringify(body);
+    const head = { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Accept-Encoding' };
+    if (status === 200 && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+      zlib.gzip(text, { level: 6 }, (err, buf) => {
+        if (err) { res.writeHead(500, head); res.end(JSON.stringify({ error: err.message })); return; }
+        res.writeHead(200, { ...head, 'Content-Encoding': 'gzip' });
+        res.end(buf);
+      });
+      return;
+    }
+    res.writeHead(status, head);
+    res.end(text);
+  };
+  try {
+    const tf = await import('../shared/tasks-files.js');
+    if (tf.tasksLayout(dataRoot) === 'none') { send(404, { error: 'tasks.json not found' }); return; }
+    const ids = url.searchParams.get('ids');
+    const section = url.searchParams.get('section');
+    if (section !== null) {
+      const sec = (tf.readTasksDoc(dataRoot).sections || []).find((s) => s.id === section);
+      send(200, { tickets: sec ? sec.tasks : [], missing: [] });
+      return;
+    }
+    if (ids === null) { send(400, { error: 'give ?ids=A,B or ?section=archive' }); return; }
+    const list = ids.split(',').filter(Boolean);
+    if (!list.length || list.length > MAX_TICKET_IDS) { send(400, { error: `between 1 and ${MAX_TICKET_IDS} ids` }); return; }
+    const bad = list.find((id) => !TICKET_ID.test(id));
+    if (bad) { send(400, { error: `not a ticket id: ${bad}` }); return; }
+    const byId = new Map();
+    for (const sec of tf.readTasksDoc(dataRoot).sections || []) for (const t of sec.tasks || []) byId.set(t.id, t);
+    const tickets = [];
+    const missing = [];
+    for (const id of new Set(list)) (byId.has(id) ? tickets.push(byId.get(id)) : missing.push(id));
+    send(200, { tickets, missing });
+  } catch (e) {
+    send(e.status || 500, { error: e.message });
   }
 }

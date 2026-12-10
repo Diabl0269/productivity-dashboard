@@ -3,7 +3,8 @@
 import { showStatus } from './state.js';
 import { serializeTasksJson } from './tasks-json.js';
 import { loadTasksJson } from './tasks-json.js';
-import { markChanged } from './tasks-io.js';
+import { markChanged, textHasStubs } from './tasks-io.js';
+import { stateHasStubs, ensureArchiveFull } from './tasks-full.js';
 import { httpSave, getLastTaskContent, setLastTaskContent } from './http-loader.js';
 
 let getState = null;
@@ -53,8 +54,15 @@ export async function restoreTasksBackup(name) {
   return data;
 }
 
-/** Download current in-memory tasks as a backup file (works without server API). */
-export function downloadTasksBackup(state) {
+/**
+ * Download current in-memory tasks as a backup file (works without server API).
+ * PRO168: the archive loads as stubs, so it is filled in first; a backup holding a stub would lose its ticket.
+ */
+export async function downloadTasksBackup(state) {
+  if (stateHasStubs(state)) {
+    await ensureArchiveFull();
+    if (stateHasStubs(state)) throw new Error('the archive is not fully loaded yet; try again');
+  }
   const content = serializeTasksJson(state.sections, state.tasks, state.ticketTypes, state.meta);
   const ts = new Date().toISOString().replace(/:/g, '-').replace(/\.\d{3}Z$/, 'Z');
   const name = `tasks-${ts}.json`;
@@ -86,7 +94,14 @@ export async function restoreFromFile(file) {
       await writable.write(content);
       await writable.close();
     } else {
-      await httpSave('tasks.json', content, { baseContent: getLastTaskContent() });
+      // PRO168: a live-slice baseline (it holds stubs) can never match the stored text; use the full one.
+      let baseContent = getLastTaskContent();
+      if (textHasStubs(baseContent)) {
+        const res = await fetch('/tasks.json', { cache: 'no-store' });
+        if (!res.ok) throw new Error('could not read the stored tracker');
+        baseContent = await res.text();
+      }
+      await httpSave('tasks.json', content, { baseContent });
       setLastTaskContent(content);
     }
     state.hasChanges = false;
@@ -179,15 +194,19 @@ export function initTasksBackup() {
     }
   });
 
-  downloadBtn?.addEventListener('click', () => {
+  downloadBtn?.addEventListener('click', async () => {
     const state = getState?.();
     if (!state?.tasks) {
       showStatus('Load tasks first');
       return;
     }
-    const name = downloadTasksBackup(state);
-    showStatus(`Downloaded ${name}`);
-    if (statusEl) statusEl.textContent = `Downloaded ${name}`;
+    try {
+      const name = await downloadTasksBackup(state);
+      showStatus(`Downloaded ${name}`);
+      if (statusEl) statusEl.textContent = `Downloaded ${name}`;
+    } catch (e) {
+      showStatus('Download failed: ' + e.message);
+    }
   });
 
   fileInput?.addEventListener('change', async () => {

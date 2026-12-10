@@ -46,11 +46,22 @@ export function setLastTaskEtag(etag) {
 }
 
 /**
- * Load tasks.json via HTTP fetch
+ * PRO168: the server's tag for the same change in the representation we hold: serverTag's hash with
+ * currentEtag's suffix ('-live', '-gz', '-live-gz' or none).
+ */
+export function retag(currentEtag, serverTag) {
+  const hash = /^"?([0-9a-f]+)/.exec(String(serverTag || ''));
+  if (!hash) return serverTag;
+  const suffix = /^"?[0-9a-f]+((?:-live)?(?:-gz)?)"?$/.exec(String(currentEtag || ''));
+  return '"' + hash[1] + (suffix ? suffix[1] : '') + '"';
+}
+
+/**
+ * Load tasks.json via HTTP fetch (the live slice: archive tickets are stubs, PRO168)
  */
 export async function loadTasksViaHttp() {
   try {
-    const res = await fetch(`${BASE}/tasks.json`, { cache: 'no-store' });
+    const res = await fetch(`${BASE}/tasks.json?scope=live`, { cache: 'no-store' });
     if (!res.ok) return null;
     const content = await res.text();
     lastTaskContent = content;
@@ -85,7 +96,7 @@ export function startHttpTaskWatching(onUpdate, { shouldSkip, intervalMs = 5000 
         // 'reload': fall through to the whole-document fetch below.
       }
       const etag = lastTaskEtag;
-      const res = await fetch(`${BASE}/tasks.json`, { cache: 'no-store', headers: etag ? { 'If-None-Match': etag } : {} });
+      const res = await fetch(`${BASE}/tasks.json?scope=live`, { cache: 'no-store', headers: etag ? { 'If-None-Match': etag } : {} });
       if (res.status === 304) return; // nothing changed: no body to read
       if (!res.ok) return;
       // Always read the body: a skipped poll that leaves it unread keeps its connection busy, and a few
@@ -122,7 +133,7 @@ async function pollChanges(onUpdate, shouldSkip, baseline) {
   // Same shape as the text we hold: the gzip body is compact, the plain body is indented.
   const content = baseline.includes('\n  ') ? JSON.stringify(doc, null, 2) + '\n' : JSON.stringify(doc);
   lastTaskRev = out.rev;
-  if (out.etag) lastTaskEtag = /-gz"?$/.test(String(lastTaskEtag || '')) ? out.etagGz : out.etag;
+  if (out.etag) lastTaskEtag = retag(lastTaskEtag, out.etag);
   if (content === lastTaskContent) return 'handled';
   lastTaskContent = content;
   onUpdate(loadTasksJson(content));

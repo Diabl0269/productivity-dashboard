@@ -23,6 +23,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { liveSlice } from './tasks-slice.js';
 
 export const SINGLE_FILE = 'tasks.json';
 export const SPLIT_DIR = 'tasks.d';
@@ -171,6 +172,17 @@ export function readTasksTextWithSignature(root) {
   const text = stringifyDoc(readTasksDoc(root));
   textCache = { root, sig, text };
   return textCache;
+}
+
+let liveCache = null;        // { root, sig, text }: the live slice (PRO168), apart from the full text
+
+/** The live slice (archive as stubs, shared/tasks-slice.js) as compact text, with the signature it matches. */
+export function readTasksLiveTextWithSignature(root, { now = Date.now() } = {}) {
+  const sig = tasksSignature(root);
+  if (liveCache && liveCache.root === root && liveCache.sig === sig) return liveCache;
+  const text = JSON.stringify(liveSlice(readTasksDoc(root), { now }));
+  liveCache = { root, sig, text };
+  return liveCache;
 }
 
 function writeIfChanged(abs, text) {
