@@ -3,7 +3,8 @@
 // words come from the config's cables (`label`, or `summary` between groups); the pairs from shared/home-map-links.js.
 //
 //   routeBetween(ra, rb)                  -> { x1, y1, x2, y2 } | null: the centre-to-centre line clipped to both edges
-//   buildCables(layout, config)           -> { svg, labels: [span], arrows: [{ a, b, els }], talks: Map(id -> [{ id, name, label }]) }
+//   arrowWords(nameA, nameB, link)       -> the arrow in a sentence, for screen readers and the key-stepped arrows (AGE411)
+//   buildCables(layout, config)           -> { svg, labels: [span], arrows: [{ a, b, words, els }], talks: Map(id -> [{ id, name, label }]) }
 
 import { levelLinks } from '../../shared/home-map-links.js';
 
@@ -58,6 +59,13 @@ function head(x, y, fx, fy) {
   return node('polygon', { points: pts.map(p => p.map(Math.round).join(',')).join(' ') });
 }
 
+/** "A to B: verb", "B to A: verb" or "A and B: verb, both ways". */
+export function arrowWords(nameA, nameB, l) {
+  const verb = l.label ? `: ${l.label}` : '';
+  if (l.forward && l.back) return `${nameA} and ${nameB}${verb}, both ways`;
+  return l.back && !l.forward ? `${nameB} to ${nameA}${verb}` : `${nameA} to ${nameB}${verb}`;
+}
+
 export function buildCables(layout, config) {
   const rects = new Map(layout.boxes.map(b => [b.id, b.rect]));
   const links = levelLinks(config, layout.kind, layout.zoom, [...rects.keys()]);
@@ -73,8 +81,9 @@ export function buildCables(layout, config) {
   for (const l of links) {
     add(l.a, l.b, l.label);
     add(l.b, l.a, l.label);
+    const words = arrowWords(nameOf(l.a), nameOf(l.b), l);
     const route = routeBetween(rects.get(l.a), rects.get(l.b));
-    if (!route) continue;
+    if (!route) { arrows.push({ a: l.a, b: l.b, words, els: [] }); continue; } // too close to draw, still reachable by key
     // A line that would run behind a third box is dashed, and its words sit just outside the box it leaves.
     const behind = layout.boxes.some(o => o.id !== l.a && o.id !== l.b && crosses(route, o.rect));
     const g = node('g', { class: `hmm-arrow${behind ? ' hmm-behind' : ''}` });
@@ -101,7 +110,7 @@ export function buildCables(layout, config) {
       labels.push(span);
       els.push(span);
     }
-    arrows.push({ a: l.a, b: l.b, els });
+    arrows.push({ a: l.a, b: l.b, words, els });
   }
   return { svg, labels, arrows, talks };
 }

@@ -225,3 +225,18 @@
 .hmt-pick { font: inherit; font-size: 13px; font-weight: 650; color: var(--text-primary); background: transparent; border: 0; cursor: pointer; border-radius: 6px; padding: 1px 4px !important; margin: -1px -4px; text-align: left; }
 .hmt-pick:hover { background: var(--surface-3); color: var(--accent); }
 .hmt-lines { list-style: none; margin: 3px 0 0 70px; padding: 0; font-size: 12.5px; color: var(--text-secondary); line-height: 1.4; }
+
+/* AGE410: work status (counts, epic lines, running dots) stays hidden until "Show work" is on */
+.hmm-nowork .hmm-stats, .hmm-nowork .hmm-epics, .hmm-nowork .hmm-run, .hmm-nowork .hmm-mini-n,
+.hmm-nowork .hmm-mini .hmm-dot, .hmm-nowork .hmm-legend-item:not(.hmm-legend-keys) { display: none; }
+.hmm-work-switch {
+  flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 3px 8px; border: 1px solid transparent;
+  border-radius: var(--radius-pill); background: transparent; color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer;
+}
+.hmm-work-switch:hover { background: var(--surface-3, var(--surface-2)); }
+.hmm-work-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hmm-work-track { position: relative; width: 26px; height: 14px; border-radius: 7px; background: var(--surface-4, var(--border-subtle)); transition: background-color var(--transition-fast); }
+.hmm-work-track i { position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--text-primary); transition: transform var(--transition-fast); }
+.hmm-work-switch[aria-checked="true"] .hmm-work-track { background: var(--accent); }
+.hmm-work-switch[aria-checked="true"] .hmm-work-track i { transform: translateX(12px); }
+@media (prefers-reduced-motion: reduce) { .hmm-work-track, .hmm-work-track i { transition: none; } }

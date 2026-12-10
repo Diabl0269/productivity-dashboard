@@ -150,19 +150,19 @@ function ownerOf(refs, id) {
  * AGE409: light a box and the boxes it talks to, dim the rest (id = null clears it). `id` may be a mini; the
  * box that holds it counts. A box with no arrows lights alone.
  */
-export function highlight(refs, id) {
+export function highlight(refs, id, only = null) {
   if (!refs) return;
   const owner = ownerOf(refs, id);
-  if (refs.litId === owner) return;
-  refs.litId = owner;
-  const near = new Set(owner ? [owner, ...(refs.boxes.get(owner)?.talkIds || [])] : []);
+  if (refs.litId === owner && !only) return;
+  refs.litId = only ? undefined : owner;
+  const near = new Set(owner ? (only ? [owner, only.a === owner ? only.b : only.a] : [owner, ...(refs.boxes.get(owner)?.talkIds || [])]) : []);
   refs.el.classList.toggle('hmm-focus', !!owner);
   for (const [bid, r] of refs.boxes) {
     r.el.classList.toggle('hmm-lit', near.has(bid));
     r.el.classList.toggle('hmm-dim', !!owner && !near.has(bid));
   }
   for (const arrow of refs.arrows) {
-    const on = !!owner && (arrow.a === owner || arrow.b === owner);
+    const on = !!owner && (only ? arrow === only : arrow.a === owner || arrow.b === owner);
     for (const e of arrow.els) {
       e.classList.toggle('hmm-lit', on);
       e.classList.toggle('hmm-dim', !!owner && !on);
@@ -184,6 +184,10 @@ export function buildLayer(layout, config, handlers) {
     boxes.set(b.id, refs);
     layer.appendChild(refs.el);
   }
+  const list = el('ul', 'hm-sr hmm-arrow-list'); // AGE411: the arrows in words, for screen readers (the drawing is aria-hidden)
+  list.setAttribute('aria-label', 'Arrows between these boxes');
+  for (const a of arrows) list.appendChild(el('li', '', a.words));
+  if (arrows.length) layer.appendChild(list);
   for (const label of labels) layer.appendChild(label); // above the boxes, so a label that overhangs a gap stays readable
   return { el: layer, layout, boxes, arrows, litId: null };
 }
@@ -231,7 +235,7 @@ function paintHealthDot(node, rec) {
   if (node.dataset.state !== rec.state) node.dataset.state = rec.state;
 }
 
-export function paintLayer(refs, ctx, selectedId) {
+export function paintLayer(refs, ctx, selectedId, showWork = true) {
   const stats = mapStats(ctx);
   const hb = getBoxHealth(ctx.config());
   const ready = readinessById(ctx);
@@ -245,9 +249,9 @@ export function paintLayer(refs, ctx, selectedId) {
     const run = runTotal(s);
     r.run.classList.toggle('hmm-on', run > 0);
     setText(r.runN, run ? String(run) : '');
-    const label = shortLabel(r.b.box.name, s, refs.layout.kind === 'area' ? 0 : r.b.kids, kidWord);
+    const label = shortLabel(r.b.box.name, showWork ? s : null, refs.layout.kind === 'area' ? 0 : r.b.kids, kidWord);
     if (r.hit.getAttribute('aria-label') !== label) r.hit.setAttribute('aria-label', label);
-    r.words = statsWords(s);
+    r.words = showWork ? statsWords(s) : [];
     const bh = hb.get(id);
     paintHealthDot(r.health, bh);
     if (bh) r.words.push(boxHealthWords(bh));
@@ -264,12 +268,12 @@ export function paintLayer(refs, ctx, selectedId) {
       paintDot(m.dot, ms);
       setText(m.n, ms.openEpics ? String(ms.openEpics) : '');
       m.el.classList.toggle('hmm-sel', mid === selectedId);
-      m.el.setAttribute('aria-label', shortLabel(m.m.box.name, ms, 0, ''));
-      m.words = statsWords(ms);
+      m.el.setAttribute('aria-label', shortLabel(m.m.box.name, showWork ? ms : null, 0, ''));
+      m.words = showWork ? statsWords(ms) : [];
       const mh = hb.get(mid);
       paintHealthDot(m.health, mh);
       if (mh) m.words.push(boxHealthWords(mh));
     }
-    if (r.lines) paintLines(r, ctx, ready);
+    if (r.lines && showWork) paintLines(r, ctx, ready);
   }
 }

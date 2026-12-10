@@ -46,7 +46,9 @@ group lists `keywordProjects`). A ticket is in when its epic is, or, with no epi
 A selected place narrows that further to the place's epics. Free notes follow their own `project`.
 "Running" always means live work (working, waiting on CI, waiting on you); idle work is listed but not
 counted, so the Overview card, the strip, the Map dots, the Tickets "Running" chip and the CLI agree.
-The Map (2) lays itself out for the window at every level (it does not use `box`): click or `Enter` zooms into a box, `Esc`/`Backspace` zooms out, `Home` goes to the top; an area's epics on none of its parts show in a dashed "Whole area" box, and the inspector's Work tab lists the selected place's epics (code: `dashboard/js/home-map*.js`, numbers: `shared/home-map-stats.js`).
+The Map (2) lays itself out for the window at every level (it does not use `box`). It opens plain: boxes with a one-line "what", and arrows between boxes that talk to each other, each with its verb (`cables`; arrows that would run behind a third box are dashed). Work status (open-epic counts, the epic lines in a box, running dots and the dot legend) stays hidden until you turn on **Show work** (the switch beside the breadcrumb; the choice is remembered in the browser); screen-reader names and tooltips then say the counts too. Hovering or focusing a box lights it and the boxes it talks to and dims the rest; the inspector's **Talks to** tab lists the same neighbours in words. Click or `Enter` zooms into a box, `Esc`/`Backspace` zooms out, `Home` goes to the top; an area's epics on none of its parts show in a dashed "Whole area" box, and the inspector's Work tab lists the selected place's epics (code: `dashboard/js/home-map*.js`, numbers: `shared/home-map-stats.js`).
+
+**Keyboard and screen reader (AGE411).** The map is one Tab stop. Arrow keys step to the nearest box you are *connected to* in that direction, and to the nearest box of any kind when none is connected there, so every box stays reachable. With a box focused, `.` and `,` step through its arrows one at a time (the arrow is lit, the rest dimmed, and it is read out as "Arrow 2 of 3: Your app to Online service: AI request"), and `f` follows the arrow you stopped on to the box at its other end. The drawn arrows are hidden from screen readers; each level carries a visually hidden list of them in words instead.
 
 ## Keys and the palette
 
@@ -78,6 +80,9 @@ modal) or the palette or this sheet is open, or outside the Home tab. `Mod` is C
 | `[` | Select the previous place on the same level |
 | `]` | Select the next place on the same level |
 | `u` | Select the place one level up |
+| **Map** | |
+| `.` `,` | On the Map, with a box focused: step through its arrows (each is read out) |
+| `f` | On the Map: follow the arrow you stopped on to the box at its other end |
 | **Close** | |
 | `Esc` | Close the topmost thing; with nothing open, clear the selected place |
 | **Help** | |
