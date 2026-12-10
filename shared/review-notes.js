@@ -191,7 +191,7 @@ export function freeHolder(doc, { create = false } = {}) {
 }
 
 /** Add a free note to `doc.meta.freeNotes`. Returns the note. */
-export function addFreeNote(doc, { text, kind = 'fix', project, area, where, images, now = new Date().toISOString() } = {}) {
+export function addFreeNote(doc, { text, kind = 'fix', project, area, where, page, images, now = new Date().toISOString() } = {}) {
   const proj = String(project ?? '').trim();
   if (!proj) throw new Error('a free note needs a project (it picks the new ticket\'s id prefix)');
   if (area && !SLUG_RE.test(String(area))) throw new Error(`invalid area "${area}". Use lowercase letters, digits and hyphens`);
@@ -199,6 +199,7 @@ export function addFreeNote(doc, { text, kind = 'fix', project, area, where, ima
   const note = addReviewNote(holder, { text, kind, area: area || undefined, images, now });
   note.project = proj;
   if (where) note.where = String(where);
+  if (page) note.page = String(page); // the dashboard page it was written on ("Tasks"); `where` is the map place
   return note;
 }
 
@@ -239,6 +240,7 @@ export function normalizeFreeNotes(raw) {
     const e = { n: x.n, at: x.at, text: x.text, kind: x.kind, state: x.state, project: x.project };
     if (typeof x.area === 'string' && x.area) e.area = x.area;
     if (typeof x.where === 'string' && x.where) e.where = x.where;
+    if (typeof x.page === 'string' && x.page) e.page = x.page;
     if (images.length) e.images = images;
     if (typeof x.filed === 'string' && x.filed) e.filed = x.filed;
     out.push(e);
@@ -255,6 +257,7 @@ export function freeNoteErrors(notes) {
     const at = `doc.meta.freeNotes[${i}]`;
     if (typeof x.project !== 'string' || !x.project.trim()) errors.push(`${at}.project must be a non-empty string`);
     if (x.where !== undefined && typeof x.where !== 'string') errors.push(`${at}.where must be a string`);
+    if (x.page !== undefined && typeof x.page !== 'string') errors.push(`${at}.page must be a string`);
     if (x.check !== undefined) errors.push(`${at}.check is not allowed (a free note has no ticket)`);
   });
   return errors;

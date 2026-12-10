@@ -17,7 +17,7 @@ import './home-registry.js';
 import {
   homeViews, homeView, getHomeView, getSelection, isAllProjects, setSelection, clearSelection, getHomeConfig,
   getHomeData, getProject, setHomeData, setHomeLoading, isHomeLoading, subscribe, notify,
-  setHomeUrlSync, stripItemList, rememberedProject,
+  setHomeUrlSync, stripItemList, topBarItemsIn, rememberedProject, TOP_BAR_SLOTS, SHARED_STRIP_IDS,
 } from './home-state.js';
 import { createViewMemory } from './home-view-memory.js';
 import { buildTopBar, paintViewTabs, paintProjects, paintWhere } from './home-topbar.js';
@@ -33,7 +33,9 @@ import { syncUrl, isRoutingReady } from './routing.js';
 
 let shell = null; // { root, stage, notice, strip }
 let current = null; // { id, el, ctx } of the mounted view
-const mountedItems = []; // { def, root, ctx } top bar and strip items
+const mountedItems = []; // { def, root, ctx } Home's own strip items
+const sharedItems = []; // { def, root, ctx } the top bar slots and running strip every page shows (PRO171)
+let sharedMounted = false;
 let docCache = null;
 let viewMemory = null; // scroll and folds per view (PRO141)
 let loadSeq = 0;
@@ -81,10 +83,10 @@ function safe(label, fn) {
   try { fn(); } catch (e) { console.error(`Home: ${label} failed`, e); }
 }
 
-function mountItem(def, root) {
+function mountItem(def, root, list = mountedItems) {
   const entry = { def, root, ctx: null };
   entry.ctx = makeCtx(() => entry);
-  mountedItems.push(entry);
+  list.push(entry);
   safe(def.id, () => def.render(root, entry.ctx));
 }
 
@@ -140,7 +142,7 @@ async function loadHome() {
   const my = ++loadSeq;
   const project = getProject() || rememberedProject();
   setHomeLoading(true);
-  paintNotice(shell.notice, getHomeData(), true);
+  if (shell) paintNotice(shell.notice, getHomeData(), true);
   let data;
   try {
     const res = await fetch(`/api/home${project ? `?project=${encodeURIComponent(project)}` : ''}`, { cache: 'no-store' });
@@ -159,7 +161,7 @@ async function loadHome() {
 
 function buildShell(root) {
   root.textContent = '';
-  const top = buildTopBar(mountItem);
+  const top = buildTopBar();
   const body = el('div', 'hm-body');
   const centre = el('main', 'hm-centre');
   centre.setAttribute('aria-label', 'Home view');
@@ -178,6 +180,7 @@ function buildShell(root) {
   strip.setAttribute('role', 'region');
   strip.setAttribute('aria-label', 'Running now and For you');
   for (const def of stripItemList()) {
+    if (SHARED_STRIP_IDS.includes(def.id)) continue; // the app shell shows it on every page
     const item = el('div', 'hm-strip-item');
     item.dataset.id = def.id;
     strip.appendChild(item);
@@ -223,6 +226,47 @@ function onChange(event) {
     default:
       break;
   }
+}
+
+// ===== the bar and strip every page shows (PRO171) =====
+
+/**
+ * Mount the right-hand top bar slots (search, note, usage) into `toolsHost` (the app header) and the running
+ * strip into `stripHost`, once at startup. Each item is built once and never again on Home, so there is one search
+ * button, one note button and one usage chip on the page. Home's config is loaded here too, so the note box and the
+ * palette have their places on a page that is not Home.
+ */
+export function mountSharedChrome(toolsHost, stripHost) {
+  if (sharedMounted || !toolsHost || !stripHost) return;
+  sharedMounted = true;
+  for (const slot of TOP_BAR_SLOTS) {
+    const box = el('div', 'hm-slot');
+    box.dataset.slot = slot;
+    for (const item of topBarItemsIn(slot)) {
+      const root = el('div', 'hm-slot-item');
+      root.dataset.id = item.id;
+      box.appendChild(root);
+      mountItem(item, root, sharedItems);
+    }
+    toolsHost.appendChild(box);
+  }
+  for (const def of stripItemList()) {
+    if (!SHARED_STRIP_IDS.includes(def.id)) continue;
+    const item = el('div', 'hm-strip-item');
+    item.dataset.id = def.id;
+    stripHost.appendChild(item);
+    mountItem(def, item, sharedItems);
+  }
+  subscribe((event) => {
+    if (['config', 'selection', 'project', 'tasks', 'registry'].includes(event.type)) refreshSharedChrome();
+  });
+  if (!getHomeData() && !isHomeLoading()) loadHome();
+}
+
+/** Redraw the shared items in place (tasks changed on any page, or Home's data or selection did). */
+export function refreshSharedChrome({ fresh = false } = {}) {
+  if (fresh) docCache = null; // off Home nothing else drops the cached doc
+  for (const item of sharedItems) repaint(item.def, item.root, item.ctx);
 }
 
 /** Show the Home tab (first visit builds the shell and loads the project's config). */

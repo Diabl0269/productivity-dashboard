@@ -5,10 +5,9 @@
 // Data: home-running-data.js (15 s poll). The panel is built once; refreshes only update it in place.
 
 import { registerStripItem } from './home-state.js';
-import { getRunning, onRunning, startRunning, refreshRunning } from './home-running-data.js';
+import { getRunning, onRunning, pollEverywhere, refreshRunning } from './home-running-data.js';
 import { selectedEpicIds, ticketInSelection, selectedPlaceName } from './home-where.js';
 import { syncRows, howLong } from './home-running-rows.js';
-import { activeMainTab } from './state.js';
 import { promoteAction } from './home-running-actions.js';
 
 const STATES = ['working', 'waiting-ci', 'waiting-you', 'idle'];
@@ -209,7 +208,7 @@ function build(root, ctx) {
   inst.paint = paint;
   const offs = [onRunning(paint), ctx.subscribe(e => { if (e.type === 'selection') paint(); })];
   teardown = () => { ac.abort(); offs.forEach(off => off()); teardown = null; };
-  startRunning(() => activeMainTab === 'home');
+  pollEverywhere(); // the strip shows on every page (PRO171), so the poll runs on every page
   return inst;
 }
 

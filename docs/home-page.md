@@ -31,10 +31,14 @@ Arrows move inside the view switch and the inspector tabs.
 
 The **inspector** on the right has tabs: Notes (open notes of the place, `N` writes one), Work (the place's
 epics), Tickets (its open tickets by state) and How it works (the place's handbook page). The **top bar** holds
-the project switcher, the selected place (its name; the parent too when there is room; `×` clears it), the
-view switch, search (`⌘K`), Note (`N`) and the usage chip (this week's cost; click for the details). The
-**strip** at the bottom says what is for you, any health problem (click: How it runs, problems only) and what
-is running (click: the running panel). Under 1500 px wide the usage chip drops its reset time, under 1200 px
+the project switcher, the selected place (its name; the parent too when there is room; `×` clears it) and the
+view switch. Search (`⌘K`), Add note (`N`) and the usage chip (this week's cost; click for the details) sit in
+the dashboard header on **every page**, and so does the running strip (click: the running panel) at the very
+bottom (PRO171); each is built once at startup (`mountSharedChrome` in `home-view.js`), never again on Home.
+`⌘K` works on every page; `N` writes a note on every page except Tasks, where it keeps adding a ticket
+(`noteKeyOpens` in `shared/home-keymap.js`). A note keeps the page it was written on (`page`, "from Tasks" in the Notes
+tab). Picking a place, view or inspector tab in the palette from another page goes to Home first. Home's own
+**strip** says what is for you and any health problem (click: How it runs, problems only). Under 1500 px wide the usage chip drops its reset time, under 1200 px
 the search button shows only its icon; nothing clips.
 
 ### Which tickets a project shows
@@ -62,9 +66,9 @@ modal) or the palette or this sheet is open, or outside the Home tab. `Mod` is C
 | Keys | What it does |
 | --- | --- |
 | **Find** | |
-| `⌘K` (`Ctrl+K`) | Open the palette: places, tickets, views and commands |
+| `⌘K` (`Ctrl+K`) | Open the palette: places, tickets, views and commands (on every page) |
 | `/` | Open the palette (a view with a search box of its own keeps this key) |
-| `n` | Write a note with no ticket (handled by the Note button) |
+| `n` | Write a note with no ticket, on every page except Tasks, where n adds a ticket (handled by the Note button) |
 | **Views** | |
 | `1` | Go to Overview |
 | `2` | Go to Map |
@@ -428,8 +432,9 @@ registerHomeView({
 - `registerInspectorTab({ id, label, render(root, ctx) })`: a tab of the inspector. It is drawn
   again when the selection or the tasks change.
 - `registerTopBarItem({ id, slot, render(root, ctx) })`: `slot` is `search`, `palette`, `note` or
-  `usage`.
-- `registerStripItem({ id, render(root, ctx) })`: an item of the lower strip.
+  `usage`. These show in the dashboard header on every page, not inside Home.
+- `registerStripItem({ id, render(root, ctx) })`: an item of Home's lower strip. An id listed in
+  `SHARED_STRIP_IDS` (`running`) is shown in the app shell's strip on every page instead.
 - `registerHomeCommand({ id, title, hint?, keys?, group, run(ctx), when?(ctx), keywords? })`: a palette
   command. `keys` (`"n"`, `"g x"`, `"Mod+J"`) also binds the key and lists it on `?`; a key already taken
   is refused with a console warning. `when(ctx)` hides the command while it does not apply.

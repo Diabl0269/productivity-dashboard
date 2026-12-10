@@ -61,6 +61,7 @@
 .hn-item .td-review-note-text { color: var(--text-primary); overflow-wrap: anywhere; }
 .hn-meta { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 11.5px; color: var(--text-tertiary); flex-wrap: wrap; }
 .hn-chip { color: var(--text-secondary); background: var(--surface-3); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 0 7px; line-height: 17px; }
+.hn-from { font-style: italic; }
 .hn-handle { font-family: var(--font-mono); font-size: 11px; }
 
 .hn-filed { margin-top: 12px; }

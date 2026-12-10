@@ -17,6 +17,8 @@ import { findWhere } from '../../shared/home-config.js';
 import { PROJECT_KEY, readMemory, writeMemory, restoredRoute, viewKey } from '../../shared/home-memory.js';
 
 export const TOP_BAR_SLOTS = ['search', 'palette', 'note', 'usage'];
+/** Strip items that show on every page (the app shell mounts them), not only on Home (PRO171). */
+export const SHARED_STRIP_IDS = Object.freeze(['running']);
 export const DEFAULT_HOME_VIEW = 'overview';
 
 const HOME_VIEW_ALIASES = Object.freeze({ automations: 'how-it-runs' });

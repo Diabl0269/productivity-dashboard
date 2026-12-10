@@ -7,6 +7,10 @@ import {
 } from './home-state.js';
 import { boxPath } from '../../shared/home-areas.js';
 import { GO_KEYS } from '../../shared/home-keymap.js';
+import { activeMainTab, switchMainTab } from './state.js';
+
+/** The palette opens on every page; places, views and inspector tabs live on Home, so show it first. */
+function onHome() { if (activeMainTab !== 'home') switchMainTab('home'); }
 
 export const GROUPS = ['Places', 'Tickets', 'Views', 'Commands'];
 const RECENT_MAX = 8;
@@ -26,7 +30,7 @@ export function placeItems(ctx) {
         key: `place:${box.id}`, group: 'Places', title: box.name,
         hint: names.length > 1 ? names.join(' › ') : LEVEL[path[0]?.level] || 'place',
         keywords: `${names.join(' ')} ${box.id}`, // the id is searchable but not shown
-        run: (mods) => { ctx.setSelection(box.id); if (mods?.meta) setView('map'); },
+        run: (mods) => { onHome(); ctx.setSelection(box.id); if (mods?.meta) setView('map'); },
       });
     }
   }
@@ -67,13 +71,13 @@ export function viewItems() {
     const go = GO_KEYS.find(g => g.view === v.id);
     return {
       key: `view:${v.id}`, group: 'Views', title: v.label, hint: `view · ${v.key}${go ? ` or g ${go.letter}` : ''}`,
-      keywords: 'view go', run: () => setView(v.id),
+      keywords: 'view go', run: () => { onHome(); setView(v.id); },
     };
   });
   for (const t of inspectorTabList()) {
     out.push({
       key: `insp:${t.id}`, group: 'Views', title: t.label, hint: 'inspector tab', keywords: 'inspector tab',
-      run: () => showInspectorTab(t.id),
+      run: () => { onHome(); showInspectorTab(t.id); },
     });
   }
   return out;
@@ -95,7 +99,7 @@ export function builtinCommands(ctx, { openHelp }) {
     { id: 'note', title: 'Add a note', hint: 'N', keywords: 'new write', run: (c) => document.dispatchEvent(new CustomEvent('hm:note', { detail: { where: c.selection() } })) },
     { id: 'clear-selection', title: 'Clear the selected place', hint: 'Esc', keywords: 'deselect everything', when: () => hasSelection(), run: (c) => c.clearSelection() },
     { id: 'copy-link', title: 'Copy link to this view', hint: 'the address of this view and place', keywords: 'url share', run: (c) => copyLink(c) },
-    { id: 'how-it-works', title: 'Show how it works for this place', hint: 'inspector', keywords: 'explain docs page', when: () => hasSelection() && !!document.querySelector('[data-hm-key="insp-how"]'), run: () => showInspectorTab('how') },
+    { id: 'how-it-works', title: 'Show how it works for this place', hint: 'inspector', keywords: 'explain docs page', when: () => hasSelection() && !!document.querySelector('[data-hm-key="insp-how"]'), run: () => { onHome(); showInspectorTab('how'); } },
     { id: 'usage', title: 'Open usage', hint: 'top bar', keywords: 'limit week cost meter', when: () => !!document.querySelector('[data-hm-key="usage"]'), run: () => document.querySelector('[data-hm-key="usage"]')?.click() },
     { id: 'help', title: 'Open keyboard help', hint: '?', keywords: 'keys shortcuts', run: () => openHelp() },
   ];

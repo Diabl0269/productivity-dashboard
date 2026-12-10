@@ -174,7 +174,7 @@ See `memory.example/` for the expected format.
 ### Home Tab
 
 One project on one page: an Overview, a Map of the project's places you can zoom into, Lanes, a Tickets
-table and How it runs (automations and services), with an inspector, a usage chip and a running-work strip.
+table and How it runs (automations and services), with an inspector. Search, Add note, the usage chip and the running-work strip are in the dashboard header and footer on every page.
 Automation rows have an **Edit** panel for schedule, model, skill, prompt, enabled state and description. Its URL
 keeps the project and automation (`/dashboard/home/how-it-runs/edit/<id>?hproject=<slug>`), and
 `/dashboard/automations` opens the table directly. Each project describes its map in its own

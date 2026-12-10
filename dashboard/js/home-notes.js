@@ -9,6 +9,7 @@
 
 import { registerTopBarItem, getSelection, getHomeConfig, getProject, selectedBoxId } from './home-state.js';
 import { activeMainTab } from './state.js';
+import { noteKeyOpens, pageLabel } from '../../shared/home-keymap.js';
 import { NOTE_KINDS, addFreeNote, FREE_ID } from '../../shared/review-notes.js';
 import { laneDisplayName } from '../../shared/run-plan.js';
 import { uploadNoteImage, buildThumb, acceptImageFiles, pastedImageFiles } from './note-images-ui.js';
@@ -61,7 +62,7 @@ function projectFor(place) {
 
 // ===== the draft (survives a close, a re-render and a page refresh; images only a re-render) =====
 
-const draft = { text: '', kind: 'fix', place: null, images: [] };
+const draft = { text: '', kind: 'fix', place: null, page: null, images: [] }; // page: where the box was opened ("Tasks")
 (function readDraft() {
   const raw = lsDo(ls => ls.getItem(DRAFT_KEY));
   if (!raw) return;
@@ -70,10 +71,11 @@ const draft = { text: '', kind: 'fix', place: null, images: [] };
     if (typeof d.text === 'string') draft.text = d.text;
     if (NOTE_KINDS.includes(d.kind)) draft.kind = d.kind;
     if (typeof d.place === 'string') draft.place = d.place;
+    if (typeof d.page === 'string') draft.page = d.page;
   } catch { /* a broken draft is dropped */ }
 }());
 function storeDraft() {
-  lsDo(ls => (draft.text.trim() ? ls.setItem(DRAFT_KEY, JSON.stringify({ text: draft.text, kind: draft.kind, place: draft.place })) : ls.removeItem(DRAFT_KEY)));
+  lsDo(ls => (draft.text.trim() ? ls.setItem(DRAFT_KEY, JSON.stringify({ text: draft.text, kind: draft.kind, place: draft.place, page: draft.page })) : ls.removeItem(DRAFT_KEY)));
 }
 
 // ===== the box =====
@@ -91,7 +93,7 @@ function buildBox(root) {
   btn.setAttribute('aria-expanded', 'false');
   btn.setAttribute('aria-controls', 'hnBox');
   btn.title = 'Write a note with no ticket (N)';
-  btn.append(el('span', null, 'Note'), el('kbd', 'hm-key', 'N'));
+  btn.append(el('span', null, 'Add note'), el('kbd', 'hm-key', 'N'));
   btn.addEventListener('click', () => (open ? closeBox() : openBox()));
 
   const box = el('div', 'hn-box');
@@ -213,12 +215,13 @@ function placeBox() {
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-export function openBox({ where } = {}) {
+export function openBox({ where, page } = {}) {
   if (!ui || !ui.root.isConnected) return false;
   clearTimeout(closeTimer);
   // A fresh note takes the asked-for place, else the selected one; a kept draft keeps its own.
   if (!draft.text.trim() && !draft.images.length) {
     const asked = typeof where === 'string' ? where : (where && (where.part || where.area || where.group));
+    draft.page = page || pageLabel(activeMainTab);
     draft.place = (asked && places().some(p => p.id === asked) ? asked : null) || selectedBoxId() || getSelection().group || null;
   }
   paintPlaces();
@@ -265,10 +268,10 @@ async function save() {
     const images = [];
     for (const item of draft.images) images.push(await uploadNoteImage({ taskId: FREE_ID }, item.file));
     const note = addFreeNote(stateToDoc(taskState), {
-      text, kind: ui.kind.value, project, area: place?.lane || undefined, where: place?.id, images,
+      text, kind: ui.kind.value, project, area: place?.lane || undefined, where: place?.id, page: draft.page || pageLabel(activeMainTab), images,
     });
     draft.images.forEach(item => URL.revokeObjectURL(item.url));
-    Object.assign(draft, { text: '', kind: 'fix', place: null, images: [] });
+    Object.assign(draft, { text: '', kind: 'fix', place: null, page: null, images: [] });
     storeDraft();
     ui.input.value = '';
     closeBox({ refocus: true });
@@ -288,19 +291,20 @@ function isTypingTarget(t) {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!t?.isContentEditable;
 }
 
+// The key works on every page except Tasks (task-keyboard.js keeps n = new ticket there); shared/home-keymap.js decides.
 document.addEventListener('keydown', (e) => {
-  if (activeMainTab !== 'home' || e.defaultPrevented || open) return;
-  if (e.key !== 'n' && e.key !== 'N') return;
-  if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
-  if (isTaskDetailOpen() || isTaskCreateOpen() || document.querySelector('dialog[open], .modal-overlay.visible, .modal.visible')) return;
+  if (e.defaultPrevented || open) return;
+  const dialogOpen = isTaskDetailOpen() || isTaskCreateOpen() || !!document.querySelector('dialog[open], .modal-overlay.visible, .modal.visible');
+  if (!noteKeyOpens({ tab: activeMainTab, key: e.key, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, typing: isTypingTarget(e.target), dialogOpen })) return;
   if (openBox()) e.preventDefault();
 });
 
 // Other Home views open the box with document.dispatchEvent(new CustomEvent('hm:note', { detail: { where } })),
-// `where` (optional) a box id or a { group, area, part } selection that pre-fills the place.
+// `where` (optional) a box id or a { group, area, part } selection that pre-fills the place; `page` (optional) names the
+// page the note came from, else the page showing now (the note keeps it as `page`).
 document.addEventListener('hm:note', (e) => {
   if (open) { ui.input.focus(); return; }
-  openBox({ where: e.detail?.where });
+  openBox({ where: e.detail?.where, page: e.detail?.page });
 });
 
 registerTopBarItem({

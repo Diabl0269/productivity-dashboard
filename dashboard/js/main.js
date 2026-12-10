@@ -108,6 +108,9 @@ initRouting({
 
 initUrlFiltersEarly();
 
+// PRO171: search and commands, Add note, usage and the running strip are in the app shell, on every page.
+import('./home-view.js').then(m => m.mountSharedChrome(document.getElementById('appTools'), document.getElementById('appStrip'))).catch(e => console.error('Shared bar failed to load:', e));
+
 // Auto-restore file handles, fall back to HTTP fetch
 let tasksLoaded = false;
 let memoryLoaded = false;

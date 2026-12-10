@@ -1,9 +1,10 @@
 // home-topbar.js — Home's top bar: project switcher, the selected place (breadcrumb chip with a clear
-// button), the view switch (keys 1-9) and the slots later tickets fill (search, palette, note, usage).
+// button) and the view switch (keys 1-9). The right-hand slots (search, note, usage) moved to the app header
+// for every page (PRO171, home-view.js mountSharedChrome); the empty .hm-slots keeps the view switch centred.
 
 import {
   homeViews, getHomeView, setView, getProject, setProject, getHomeData, getHomeConfig,
-  getSelection, hasSelection, clearSelection, topBarItemsIn, TOP_BAR_SLOTS,
+  getSelection, hasSelection, clearSelection,
 } from './home-state.js';
 import { boxOfWhere } from '../../shared/home-config.js';
 import { rovingTabs, markSelectedTab } from './home-keys.js';
@@ -17,11 +18,8 @@ function el(tag, className, text) {
 
 let refs = null;
 
-/**
- * Build the bar once.
- * @param {(item: object, root: HTMLElement) => void} mountItem mounts a registered top bar item
- */
-export function buildTopBar(mountItem) {
+/** Build the bar once. */
+export function buildTopBar() {
   const bar = el('div', 'hm-top');
   bar.setAttribute('role', 'region');
   bar.setAttribute('aria-label', 'Home top bar');
@@ -55,17 +53,7 @@ export function buildTopBar(mountItem) {
   rovingTabs(tabs, id => setView(id));
 
   const slots = el('div', 'hm-slots');
-  for (const slot of TOP_BAR_SLOTS) {
-    const box = el('div', 'hm-slot');
-    box.dataset.slot = slot;
-    for (const item of topBarItemsIn(slot)) {
-      const root = el('div', 'hm-slot-item');
-      root.dataset.id = item.id;
-      box.appendChild(root);
-      mountItem(item, root);
-    }
-    slots.appendChild(box);
-  }
+  slots.setAttribute('aria-hidden', 'true');
 
   bar.append(left, tabs, slots);
   refs = { bar, select, where, wherePath, clear, tabs, slots };

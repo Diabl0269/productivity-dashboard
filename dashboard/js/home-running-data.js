@@ -8,6 +8,7 @@
 //   epicRunState(epicId)  -> { state: 'running'|'stale'|'idle'|null, running[], lastTouched, inProgressSince } or null
 //   refreshRunning()      -> Promise of the new answer (fetch now)
 //   startRunning(isShowing) call once with a function that says whether Home is showing; starts the timer
+//   pollEverywhere()      the running strip calls this: the poll then runs on every page
 //
 // Features call `refreshRunningIfStale()` from their own redraws (Home redraws every 5 s while showing), so
 // coming back to the tab fetches at once instead of waiting for the next tick.
@@ -80,9 +81,18 @@ function tick() {
   if (showing() && !document.hidden) refreshRunning();
 }
 
+let everywhere = false;
+
+/** Poll on every page, not only Home (the app shell's running strip, PRO171). A later startRunning cannot narrow it. */
+export function pollEverywhere() {
+  everywhere = true;
+  showing = () => true;
+  startRunning();
+}
+
 /** Start the 15 s poll (idempotent). `isShowing()` says whether the Home tab is the active tab. */
 export function startRunning(isShowing) {
-  if (typeof isShowing === 'function') showing = isShowing;
+  if (typeof isShowing === 'function' && !everywhere) showing = isShowing;
   if (timer) return;
   timer = setInterval(tick, RUNNING_POLL_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshRunningIfStale(); });

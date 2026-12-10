@@ -64,6 +64,8 @@ export function renderTasks() {
   refreshChecksView();
   if (document.getElementById('homePanel')?.classList.contains('active')) {
     import('./home-view.js').then(m => m.refreshHomeView()).catch(() => {}); // Home keeps focus and scroll
+  } else {
+    import('./home-view.js').then(m => m.refreshSharedChrome({ fresh: true })).catch(() => {}); // the shared bar and strip (PRO171)
   }
   refreshAsks(taskState); // Overview "Decisions for you" widget + tab title / favicon count (PRO73)
   syncTaskDetailAfterReload(taskState.tasks);

@@ -19,9 +19,9 @@ export const KEY_GROUPS = ['Find', 'Views', 'Places', 'Map', 'Close', 'Help', 'I
 
 /** Keys that belong to the page itself (views and registered commands add theirs in keyTable). */
 export const BUILTIN_KEYS = [
-  { id: 'palette', keys: ['Mod+K'], label: 'Open the palette: places, tickets, views and commands', group: 'Find', scope: 'page' },
+  { id: 'palette', keys: ['Mod+K'], label: 'Open the palette: places, tickets, views and commands (on every page)', group: 'Find', scope: 'page' },
   { id: 'palette-slash', keys: ['/'], label: 'Open the palette (a view with a search box of its own keeps this key)', group: 'Find', scope: 'page' },
-  { id: 'note', keys: ['n'], label: 'Write a note with no ticket (handled by the Note button)', group: 'Find', scope: 'page' },
+  { id: 'note', keys: ['n'], label: 'Write a note with no ticket, on every page except Tasks, where n adds a ticket (handled by the Note button)', group: 'Find', scope: 'page' },
   { id: 'prev-place', keys: ['['], label: 'Select the previous place on the same level', group: 'Places', scope: 'page' },
   { id: 'next-place', keys: [']'], label: 'Select the next place on the same level', group: 'Places', scope: 'page' },
   { id: 'up-place', keys: ['u'], label: 'Select the place one level up', group: 'Places', scope: 'page' },
@@ -37,6 +37,26 @@ export const BUILTIN_KEYS = [
   { id: 'pal-map', keys: ['Mod+Enter'], label: 'On a place: select it and open the Map view', group: 'In the palette', scope: 'palette' },
   { id: 'pal-close', keys: ['Esc'], label: 'Close the palette', group: 'In the palette', scope: 'palette' },
 ];
+
+/** Names of the dashboard pages a note can come from (the page's tab id -> what a person calls it). */
+export const PAGE_LABELS = Object.freeze({
+  home: 'Home', tasks: 'Tasks', search: 'Search', projects: 'Projects', checks: 'Checks', memory: 'Memory',
+  settings: 'Settings', metrics: 'Metrics', automations: 'Automations',
+});
+
+/** The name of the page a note was written on ("Tasks"), or null for a page this list does not know. */
+export function pageLabel(tab) { return PAGE_LABELS[tab] || null; }
+
+/**
+ * Does the `n` key open the note box? On every page except Tasks (task-keyboard.js keeps n = new ticket there),
+ * never with a modifier, while typing, or with a dialog open. Pure: reads plain fields.
+ */
+export function noteKeyOpens({ tab, key, metaKey, ctrlKey, altKey, typing, dialogOpen }) {
+  if (key !== 'n' && key !== 'N') return false;
+  if (tab === 'tasks') return false;
+  if (metaKey || ctrlKey || altKey) return false;
+  return !typing && !dialogOpen;
+}
 
 const SPECIAL = { Escape: 'Esc', ' ': 'Space' };
 
