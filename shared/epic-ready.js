@@ -10,7 +10,7 @@
  * Input is the tasks.json document shape: { sections: [{ id, tasks: [...] }], meta }.
  */
 
-import { isDesignPick, isPickGate } from './pick-gate.js';
+import { isDesignPick, isPickGate, isReplyPickCheck } from './pick-gate.js';
 
 /** Sections whose tickets are finished: they no longer block anything (an epic in review is waiting on Tal, not on work). */
 const FINISHED = new Set(['done', 'review', 'archive']);
@@ -275,6 +275,20 @@ function readinessCore(ix, epic, visiting) {
   const sectionId = sectionOf.get(epic.id) || null;
   const blockerOpen = id => byId.has(id) && !FINISHED.has(sectionOf.get(id));
   const openBlockers = t => (t.blockedBy || []).filter(blockerOpen);
+  // restart-without-progress, FRO1466 2026-12-09/10: a finished blocker B can leave an unticked
+  // "B: ... which ... reply with ..." check on an ancestor epic; the ticket then waits on Tal's reply.
+  const replyPickWait = t => {
+    for (const b of t.blockedBy || []) {
+      if (!byId.has(b) || !FINISHED.has(sectionOf.get(b))) continue;
+      const seen = new Set([t.id]);
+      for (let a = byId.get(t.parentId); a && !seen.has(a.id); a = byId.get(a.parentId)) {
+        seen.add(a.id);
+        const i = (a.checks || []).findIndex(c => String(c?.text).startsWith(b + ':') && isReplyPickCheck(c));
+        if (i >= 0) return `waits on your reply to ${b}'s check ${i + 1} on ${a.id}`;
+      }
+    }
+    return null;
+  };
 
   // Open non-epic tickets under the epic (sub-epics are containers; their tickets count).
   const open = descendantIds(epic.id, childrenOf)
@@ -300,7 +314,8 @@ function readinessCore(ix, epic, visiting) {
     else if (blockedBy.length) {
       const pick = blockedBy.find(b => openIds.has(b) && isPickGate(byId.get(b)));
       why = pick ? `waits on your ${isDesignPick(byId.get(pick)) ? 'pick' : 'co-task'} ${pick}` : `blocked by ${blockedBy.join(', ')}`;
-    } else if (held.length) why = `held: ${held.join(', ')}`;
+    } else if ((why = replyPickWait(t))) { /* held on Tal's reply */ }
+    else if (held.length) why = `held: ${held.join(', ')}`;
     const check = howToCheckText(t);
     return {
       id: t.id,

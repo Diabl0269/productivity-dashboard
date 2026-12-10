@@ -413,3 +413,43 @@ test('AGE352: an epic blocker whose only runnable ticket needs computer use is a
   const prog = mk({ todo: [epic('E1', { blockedBy: ['B1'] }), task('T1', { parentId: 'E1' }), epic('B1')], 'in-progress': [task('C1', { parentId: 'B1' })] });
   assert.deepEqual(ready(prog, 'E1').reasons, ['waits on B1']);
 });
+
+// restart-without-progress, FRO1466 2026-12-09/10: a finished blocker's unticked pick check holds its dependant.
+const PICK = 'B: Which one should it keep? Reply with one of: a, b, none.';
+const pickDoc = (checks, bSection = 'done', tExtra = {}) => mk({
+  'in-progress': [epic('E', { labels: ['auto'], checks }), ...(bSection === 'in-progress' ? [task('B', { parentId: 'E' })] : [])],
+  todo: [task('T', { parentId: 'E', blockedBy: ['B'], ...tExtra })],
+  ...(bSection === 'in-progress' ? {} : { [bSection]: [task('B', { parentId: 'E', checked: bSection === 'done' })] }),
+});
+const childT = doc => ready(doc, 'E').children.find(c => c.id === 'T');
+
+test('pick check: unticked reply-pick check on the epic holds the dependant of a done blocker', () => {
+  const t = childT(pickDoc([{ text: PICK, checked: false }]));
+  assert.equal(t.runnable, false);
+  assert.match(t.why, /B/);
+  assert.match(t.why, /check 1/);
+});
+
+test('pick check: ticked check lifts the hold', () => {
+  assert.equal(childT(pickDoc([{ text: PICK, checked: true }])).runnable, true);
+});
+
+test('pick check: plain QA check prefixed with the blocker id does not hold', () => {
+  assert.equal(childT(pickDoc([{ text: 'B: open the panel and look at the title', checked: false }])).runnable, true);
+});
+
+test('pick check: a blocker in review also holds', () => {
+  const t = childT(pickDoc([{ text: 'X: other', checked: false }, { text: PICK, checked: false }], 'review'));
+  assert.equal(t.runnable, false);
+  assert.match(t.why, /check 2/);
+});
+
+test('pick check: waitingOn still wins', () => {
+  const t = childT(pickDoc([{ text: PICK, checked: false }], 'done', { waitingOn: 'a reply' }));
+  assert.match(t.why, /^waiting on/);
+});
+
+test('pick check: an open blocker still reads blocked by', () => {
+  const t = childT(pickDoc([{ text: PICK, checked: false }], 'in-progress'));
+  assert.equal(t.why, 'blocked by B');
+});
