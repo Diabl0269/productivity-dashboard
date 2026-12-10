@@ -229,7 +229,8 @@ test('serve.js serves the assembled document and saves back into tasks.d', async
   const home = tmpHome();
   assert.equal(runCli(['tasks', 'split'], home).status, 0);
   await withServer(home, async (base) => {
-    const got = await fetch(`${base}/tasks.json`);
+    // identity: the byte-for-byte text (a gzip client gets the compact document, PRO165)
+    const got = await fetch(`${base}/tasks.json`, { headers: { 'Accept-Encoding': 'identity' } });
     assert.equal(got.status, 200);
     const text = await got.text();
     assert.equal(text, readTasksText(home));
@@ -269,6 +270,6 @@ test('serve.js still serves a single tasks.json verbatim', async () => {
   const home = tmpHome();
   const original = fs.readFileSync(singlePath(home), 'utf8');
   await withServer(home, async (base) => {
-    assert.equal(await (await fetch(`${base}/tasks.json`)).text(), original);
+    assert.equal(await (await fetch(`${base}/tasks.json`, { headers: { 'Accept-Encoding': 'identity' } })).text(), original);
   });
 });
