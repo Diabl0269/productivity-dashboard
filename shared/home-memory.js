@@ -45,7 +45,7 @@ export function restoredRoute(route, memory, project) {
   const out = { ...route };
   if (!out.homeView && memory.view) out.homeView = memory.view;
   if (!out.homeProject && project) out.homeProject = project;
-  const where = out.homeProject ? memory.places[out.homeProject] : null;
+  const where = out.homeProject && !out.allProjects ? memory.places[out.homeProject] : null; // all projects: no remembered place
   if (where) out.where = where;
   return out;
 }

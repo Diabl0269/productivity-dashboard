@@ -74,13 +74,26 @@ test('the Tasks project filter (?project=) is not read as the Home project', asy
 });
 
 test('other tabs route as before', async () => {
-  mockWindow('/dashboard/plan', '?where=oven');
+  mockWindow('/dashboard/projects', '?where=oven');
   const { parseRoute, buildPath, buildSearchForRoute } = await import('../../dashboard/js/routing.js');
   const route = parseRoute();
-  assert.equal(route.tab, 'plan');
+  assert.equal(route.tab, 'projects');
   assert.equal(route.homeView, undefined);
-  assert.equal(buildPath(route), '/dashboard/plan');
+  assert.equal(buildPath(route), '/dashboard/projects');
   assert.equal(buildSearchForRoute(route), '');
+});
+
+test('PRO170: /dashboard/plan opens Home > Lanes for all projects, and a place in the address wins', async () => {
+  mockWindow('/dashboard/plan', '');
+  const { parseRoute, buildPath } = await import('../../dashboard/js/routing.js');
+  const route = parseRoute();
+  assert.equal(route.tab, 'home');
+  assert.equal(route.homeView, 'lanes');
+  assert.equal(route.allProjects, true);
+  assert.equal(buildPath(route), '/dashboard/home/lanes');
+  mockWindow('/dashboard/plan', '?where=oven');
+  assert.equal(parseRoute().allProjects, undefined);
+  assert.equal(parseRoute().where, 'oven');
 });
 
 test('home-state: placeholders give way to real registrations in any order', async () => {

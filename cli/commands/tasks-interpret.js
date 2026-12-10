@@ -21,5 +21,5 @@ export async function cmdInterpret(argv) {
   try { added = addInterpretation(found.task, reading); } catch (e) { die(`interpret: ${e.message}`); }
   if (added) { found.task.updated = todayStr(); save(doc); }
   if (values.json) { jsonOut({ id: found.task.id, added }); return; }
-  ok(added ? `interpret ${found.task.id}: recorded (shows in the Plan page's For you list; the ticket stays runnable)` : `interpret ${found.task.id}: already recorded`);
+  ok(added ? `interpret ${found.task.id}: recorded (shows in the For you list of Home > Lanes; the ticket stays runnable)` : `interpret ${found.task.id}: already recorded`);
 }

@@ -1,7 +1,7 @@
 // Epic review cards roll up build freshness (AGE35), against the real serve.js on a synthetic CH_HOME.
 //   D=$(mktemp -d); node dashboard/e2e/build-freshness-fixture.js $D
 //   CH_HOME=$D PORT=3141 node serve.js &
-//   playwright-cli open http://localhost:3141/dashboard/plan
+//   playwright-cli open http://localhost:3141/dashboard/home/lanes
 //   playwright-cli run-code --filename=dashboard/e2e/build-freshness.e2e.js    (throws on failure)
 // Body is a single async function of `page` (playwright-cli run-code contract).
 async (page) => {
@@ -9,7 +9,7 @@ async (page) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.setViewportSize({ width: 1100, height: 900 });
-  await page.goto('http://localhost:3141/dashboard/plan');
+  await page.goto('http://localhost:3141/dashboard/home/lanes');
   const noteOf = (id) => page.locator('li', { has: page.locator(`button.rp-id:text-is("${id}")`) }).locator('.rp-build').first();
   await page.waitForSelector('.rp-build');
   const stale = noteOf('E-STALE');

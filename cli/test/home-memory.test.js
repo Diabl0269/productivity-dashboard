@@ -28,6 +28,11 @@ test('restoredRoute: a bare Home address gets the remembered view, project and p
     { tab: 'home', homeView: 'map', homeProject: 'bakery', where: 'oven' });
 });
 
+test('restoredRoute: the old Plan address (all projects) never takes a remembered place (PRO170)', () => {
+  assert.deepEqual(restoredRoute({ tab: 'home', homeView: 'lanes', allProjects: true }, memory, 'bakery'),
+    { tab: 'home', homeView: 'lanes', allProjects: true, homeProject: 'bakery' });
+});
+
 test('restoredRoute: an address with ?where= is used as it is', () => {
   const route = { tab: 'home', where: 'shelf' };
   assert.deepEqual(restoredRoute(route, memory, 'bakery'), route);
@@ -72,7 +77,7 @@ test('home-state: a load on another tab seeds Home for the first visit, and a lo
   store.set(MEMORY_KEY, JSON.stringify({ view: 'map', places: { bakery: 'gone' } }));
   const s = await import('../../dashboard/js/home-state.js?visit=3');
   s.registerHomeView({ id: 'map', label: 'map', key: 2, render() {} });
-  assert.deepEqual(s.restoreHomeRoute({ tab: 'plan' }), { tab: 'plan' });
+  assert.deepEqual(s.restoreHomeRoute({ tab: 'tasks' }), { tab: 'tasks' });
   assert.deepEqual(s.homeRouteState(), { homeView: 'map', automationId: undefined, automationDefaults: undefined, where: 'gone', homeProject: 'bakery' });
   assert.equal(s.setHomeData({ project: 'bakery', config }), null);
   assert.equal(s.selectedBoxId(), null);

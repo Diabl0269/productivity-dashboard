@@ -1,5 +1,5 @@
 // epic-ready-ui.js — Ready / Not ready state, Auto switch and Lane field for epics (PRO61).
-// Used by the ticket window (task-detail.js) and the Plan tab (run-plan-view.js); rules in shared/epic-ready.js.
+// Used by the ticket window (task-detail.js) and Home > Lanes (run-plan-lanes.js); rules in shared/epic-ready.js.
 
 import { epicReadiness, readinessLabel, isAuto, autoPriorityOf, withAutoLabel, autoToggleView, foldReadiness } from '../../shared/epic-ready.js';
 import { buildEpicLaneInput } from './task-create.js';
@@ -110,7 +110,7 @@ export function buildEpicPlanPanel(task, { state, commit, refresh }) {
   prioSelect.value = autoPriorityOf(task);
   prioSelect.addEventListener('change', () => {
     task.autoPriority = prioSelect.value === 'normal' ? null : prioSelect.value;
-    task.autoRank = null; // a new group: starts at the end of it; drag the row on the Plan page to place it
+    task.autoRank = null; // a new group: starts at the end of it; drag the row in Home > Lanes to place it
     commit(`Auto priority set to ${prioSelect.value}`);
     refresh();
   });

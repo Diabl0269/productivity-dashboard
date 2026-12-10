@@ -24,8 +24,8 @@ Arrows move inside the view switch and the inspector tabs.
   "Waiting for the notes run", or "Waiting on open subtasks" when only a subtask holds it. A `needs-tal:` line keeps
   the ticket counted, and its card lists the line to tick.
 - **Map (2)**: the project drawn as boxes, from groups down to an area's parts, with live counts and dots.
-- **Lanes (3)**: the Plan page's For you, Ready, Auto queue and lanes, narrowed to the selected place. Ticking a
-  check, the Auto switch and Alt+arrow moves in the Auto queue save exactly as on the Plan tab (same code).
+- **Lanes (3)**: Home > Lanes' For you, Ready, Auto queue and lanes, narrowed to the selected place. Ticking a
+  check, the Auto switch and Alt+arrow moves in the Auto queue save exactly as they did on the old Home > Lanes (same code).
 - **Tickets (4)**: one table of every ticket (below).
 - **How it runs (5)**: the life of a note as a flow, then every automation and service with its state.
 
@@ -377,9 +377,9 @@ The Tickets view (key 4, `/dashboard/home/tickets`) is one dense table of every 
 
 **States, first match wins:**
 - **running**: a session is working on it, waiting on CI, or waiting on you. An idle session is only a quiet "idle" mark.
-- **needs you**: an open question or reading to confirm, or a check to tick, by the Plan page's rule (a ticket already in Ready for review stays "in review"). The Needs you chip counts and filters by the flag above, which also covers review cards, picks and running tickets.
+- **needs you**: an open question or reading to confirm, or a check to tick, by Home > Lanes' rule (a ticket already in Ready for review stays "in review"). The Needs you chip counts and filters by the flag above, which also covers review cards, picks and running tickets.
 - **in review**: in the Ready for review column.
-- **ready**: its epic is Ready and the ticket is free to run, by the Plan page's rule.
+- **ready**: its epic is Ready and the ticket is free to run, by Home > Lanes' rule.
 - **waiting**: in To do or In progress but not free to run; hover the chip to see why.
 - **later**: in the inbox or backlog, or under a "later" epic.
 - **done**: done or archived; hidden until "show done" is on or the done chip is picked.
@@ -447,7 +447,7 @@ config change. For selection changes, subscribe. `ctx` gives:
 | `config()` | the project's config as described above (always version 1), or `null` |
 | `home()` | the whole `/api/home` answer, errors included |
 | `project()` | the selected project slug |
-| `openTicket(id)`, `idButton(id)` | open a ticket; a ticket id as a button (same look as the Plan page) |
+| `openTicket(id)`, `idButton(id)` | open a ticket; a ticket id as a button (same look everywhere) |
 | `toast(message)` | a short status message |
 | `redraw()` | draw this view, tab or item again in place |
 | `subscribe(fn)` | `fn({ type })` for `view`, `selection`, `project`, `config`, `tasks`; returns unsubscribe, and ends by itself when the view is left |

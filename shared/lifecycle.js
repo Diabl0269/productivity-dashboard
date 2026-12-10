@@ -224,14 +224,14 @@ export const DEFAULT_STAGES = Object.freeze([
   {
     id: 'asks', label: 'Questions for you', who: 'you',
     what: 'A session needs your answer before that work can go on.',
-    source: 'Question cards waiting for you, the same cards as on the Plan page.',
+    source: 'Question cards waiting for you, the same cards as in Home > Lanes.',
     items: (doc, live, scope) => asks(doc, scope),
-    detail: (doc, live, scope) => (asks(doc, scope).length ? 'on the Plan page' : 'none open'),
+    detail: (doc, live, scope) => (asks(doc, scope).length ? 'in Home > Lanes' : 'none open'),
   },
   {
     id: 'review', label: 'Waiting for your checks', who: 'you',
     what: 'Shipped work comes back with checks for you to try and tick.',
-    source: 'Tickets in Ready for review, oldest first, as on the Plan page.',
+    source: 'Tickets in Ready for review, oldest first, as in Home > Lanes.',
     items: (doc, live, scope) => review(doc, scope),
     detail: (doc, live, scope) => { const n = review(doc, scope).filter(r => r.notes).length; return n ? `${n} with open notes` : 'oldest first'; },
   },
