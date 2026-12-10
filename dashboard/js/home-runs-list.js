@@ -9,6 +9,7 @@ import { inferRunHarness, hasDesktopApp } from '../../shared/harnesses.js';
 import { getRuns, onHealth, getHealth, loadRuns } from './home-health-data.js';
 import { editAutomation, editAutomationDefaults } from './home-state.js';
 import { makeFoldable } from './home-folds.js';
+import { runDetails, runFiles, runType } from '../../shared/home-run-details.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -68,7 +69,7 @@ function makeRow(kind, entry, ctx) {
     consoleLink.dataset.hmKey = `console-${entry.id}`;
     line.appendChild(consoleLink);
   }
-  if (kind === 'automations') {
+  {
     const edit = el('button', 'hr-btn hr-edit-btn', 'Edit');
     edit.type = 'button';
     edit.dataset.hmKey = `edit-${entry.id}`;
@@ -82,7 +83,12 @@ function makeRow(kind, entry, ctx) {
   const bodyIn = el('div', 'hr-fold-in');
   const detail = el('ul', 'hr-fold-lines');
   const meta = el('p', 'hr-fold-meta');
-  bodyIn.append(detail, meta);
+  // AGE208: every fact of the row and the files behind it; only the edit controls differ by type (shared/home-run-details.js).
+  const facts = el('dl', 'hr-fold-facts');
+  const filesHead = el('p', 'hr-fold-sub', 'Files');
+  const files = el('ul', 'hr-fold-files');
+  bodyIn.append(detail, meta, facts, filesHead, files);
+  li.dataset.type = runType(kind, entry);
   if (kind === 'services' && entry.console) {
     const p = el('p', 'hr-fold-meta', 'Console: ');
     const a = el('a', 'hr-fold-docs', entry.console);
@@ -354,6 +360,18 @@ function makeRow(kind, entry, ctx) {
       detail.dataset.sig = sig;
       detail.textContent = '';
       for (const t of lines) detail.appendChild(el('li', '', t));
+    }
+    li.dataset.type = runType(kind, e);
+    const names = { get: id => boxName(ctx, id) };
+    const fsig = JSON.stringify([runDetails(kind, e), runFiles(kind, e), e.usedBy]);
+    if (facts.dataset.sig !== fsig) {
+      facts.dataset.sig = fsig;
+      facts.textContent = '';
+      for (const d of runDetails(kind, e, names)) { facts.appendChild(el('dt', '', d.label)); facts.appendChild(el('dd', '', d.value)); }
+      files.textContent = '';
+      const list = runFiles(kind, e);
+      for (const f of list) { const item = el('li'); item.append(el('span', 'hr-file-label', `${f.label}: `), el('code', '', f.path)); files.appendChild(item); }
+      filesHead.hidden = files.hidden = !list.length;
     }
     const metaParts = [];
     if (res.lastRun) metaParts.push(`last run ${new Date(res.lastRun).toLocaleString()}`);

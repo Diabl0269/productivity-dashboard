@@ -180,7 +180,7 @@
 .hr-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 180ms var(--stagger-ease); }
 .hr-fold[data-open="true"] { grid-template-rows: 1fr; }
 .hr-fold-in { min-height: 0; overflow: hidden; padding: 0 12px 0 96px; display: flex; flex-direction: column; gap: 4px; }
-.hr-fold[data-open="true"] .hr-fold-in { padding-bottom: 10px; }
+.hr-fold[data-open="true"] > .hr-fold-in { padding-bottom: 10px; } /* child only: a row fold sits inside an open section fold (AGE196) */
 .hr-fold-lines { margin: 0; padding-left: 16px; font-family: var(--font-mono); font-size: 11.5px; color: var(--text-primary); display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
 .hr-row-account { font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .hr-fold-meta { margin: 0; font-size: 12px; color: var(--text-secondary); }
@@ -287,3 +287,14 @@ h4.hr-group-title.hr-fold-row { margin: 8px 0 4px; }
 .hr-removable { margin: 0; padding: 10px 14px; font-size: 13px; color: var(--text-secondary); background: var(--surface-2); border: 1px dashed var(--border); border-radius: 10px; }
 .hr-removable summary { cursor: pointer; font-weight: 600; color: var(--text-primary); }
 .hr-removable ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+
+/* ── AGE208: full details and files in every opened row ── */
+.hr-row[data-type="service"] .hr-row-line { grid-template-columns: 72px minmax(0, 1fr) minmax(0, 190px) 112px 92px auto auto auto; }
+.hr-fold-facts { margin: 4px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 14px; font-size: 12px; }
+.hr-fold-facts dt { color: var(--text-tertiary); }
+.hr-fold-facts dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
+.hr-fold-sub { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.hr-fold-sub[hidden], .hr-fold-files[hidden] { display: none; }
+.hr-fold-files { margin: 0; padding-left: 16px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.hr-file-label { color: var(--text-tertiary); }
+.hae-type { margin: 0; font-size: 12px; color: var(--text-secondary); }
