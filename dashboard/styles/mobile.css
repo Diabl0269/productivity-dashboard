@@ -498,3 +498,8 @@
     box-shadow: none;
   }
 }
+
+/* PRO146: phone-size touch targets for the main tab bar (the Home view switch and the inspector buttons are in home.css) */
+@media (max-width: 700px), (pointer: coarse) {
+  #mainTabToggle button { min-height: 44px; }
+}
