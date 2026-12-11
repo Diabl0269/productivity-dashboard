@@ -1,8 +1,11 @@
 // home-inspector.js — Home's right inspector: registered tabs (How it works | Work | Tickets | Notes),
 // one shown at a time, and a collapse toggle that slides the column shut (CSS animates the width).
+// PRO146: under 900 px it is a bottom sheet instead: closed by default, opened by a floating button, closed by the
+// toggle, Esc or a tap on the backdrop. That state is not saved (the saved key is the desktop column's).
 
+import { inspectorShouldOpen } from '../../shared/home-inspector-state.js';
 import { inspectorTabList } from './home-state.js';
-import { rovingTabs, markSelectedTab } from './home-keys.js';
+import { rovingTabs, markSelectedTab, isTypingTarget, somethingOnTop } from './home-keys.js';
 import { keepFocusAndScroll } from './home-keep.js';
 
 const OPEN_KEY = 'home.inspectorOpen';
@@ -22,7 +25,11 @@ function save(key, value) {
   try { localStorage.setItem(key, value); } catch { /* storage off: still works for this visit */ }
 }
 
+const NARROW_QUERY = '(max-width: 900px)';
+
 let refs = null;
+let sheetOpen = false;
+let narrowMq = null;
 let mounted = null; // { id, ctx }
 
 /**
@@ -43,7 +50,7 @@ export function buildInspector(body, makeCtx) {
   toggle.dataset.hmKey = 'insp-toggle';
   toggle.setAttribute('aria-controls', 'hmInspPane');
   toggle.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
-  toggle.addEventListener('click', () => setOpen(body.dataset.inspector !== 'open'));
+  toggle.addEventListener('click', () => setOpen(body.dataset.inspector !== 'open', { focus: true }));
   head.append(tabs, toggle);
   const pane = el('div', 'hm-insp-pane');
   pane.id = 'hmInspPane';
@@ -52,9 +59,33 @@ export function buildInspector(body, makeCtx) {
   panel.tabIndex = -1;
   pane.appendChild(panel);
   aside.append(head, pane);
-  refs = { body, aside, tabs, toggle, pane, panel, makeCtx };
+  // Narrow only (CSS hides both on desktop): the floating button that opens the sheet, and the backdrop behind it.
+  const openBtn = el('button', 'hm-insp-open');
+  openBtn.type = 'button';
+  openBtn.dataset.hmKey = 'insp-open-sheet';
+  openBtn.setAttribute('aria-controls', 'hmInspPane');
+  openBtn.setAttribute('aria-label', 'Show the inspector');
+  openBtn.title = 'Show the inspector';
+  openBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>';
+  openBtn.addEventListener('click', () => setOpen(true, { focus: true }));
+  const backdrop = el('div', 'hm-insp-backdrop');
+  backdrop.addEventListener('click', () => setOpen(false, { focus: true }));
+  body.append(backdrop, openBtn);
+  refs = { body, aside, tabs, toggle, pane, panel, openBtn, makeCtx };
   paintInspectorTabs();
-  setOpen(load(OPEN_KEY, 'open') !== 'closed', { quiet: true });
+  narrowMq = window.matchMedia(NARROW_QUERY);
+  sheetOpen = false;
+  applyState();
+  // Crossing the breakpoint restores the right state for the new width.
+  narrowMq.addEventListener('change', () => applyState());
+  // Window capture runs before every document-level Esc handler: a shown sheet closes first and nothing else sees the key.
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || !narrowMq.matches || !sheetOpen) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target) || somethingOnTop()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(false, { focus: true });
+  }, true);
   return aside;
 }
 
@@ -113,9 +144,12 @@ export function redrawInspector() {
   });
 }
 
-/** Open or collapse the inspector column; collapsed content is inert (no hidden Tab stops). */
-export function setOpen(open, { quiet = false } = {}) {
-  if (!refs) return;
+function applyState({ focus = false } = {}) {
+  const narrow = !!narrowMq?.matches;
+  paintState(inspectorShouldOpen({ narrow, saved: load(OPEN_KEY, 'open'), sheetOpen }), narrow, focus);
+}
+
+function paintState(open, narrow, focus) {
   refs.body.dataset.inspector = open ? 'open' : 'closed';
   refs.toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   const label = open ? 'Hide the inspector' : 'Show the inspector';
@@ -123,5 +157,20 @@ export function setOpen(open, { quiet = false } = {}) {
   refs.toggle.title = label;
   refs.tabs.inert = !open;
   refs.pane.inert = !open;
-  if (!quiet) save(OPEN_KEY, open ? 'open' : 'closed');
+  // A shut sheet is hidden whole (the toggle inside goes with it); a collapsed desktop column keeps its toggle.
+  refs.aside.inert = narrow && !open;
+  refs.openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (focus && narrow) (open ? refs.panel : refs.openBtn).focus({ preventScroll: true });
+}
+
+/** Open the inspector (the column, or the sheet on a narrow screen), whichever way it is shut. */
+export function openInspector() { setOpen(true, { focus: true }); }
+
+/** Open or collapse the inspector column (or, under 900 px, the bottom sheet, which is never saved); collapsed content is inert. */
+export function setOpen(open, { quiet = false, focus = false } = {}) {
+  if (!refs) return;
+  const narrow = !!narrowMq?.matches;
+  if (narrow) sheetOpen = open;
+  else if (!quiet) save(OPEN_KEY, open ? 'open' : 'closed');
+  paintState(open, narrow, focus);
 }

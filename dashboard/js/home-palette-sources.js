@@ -8,6 +8,7 @@ import {
 import { boxPath } from '../../shared/home-areas.js';
 import { GO_KEYS } from '../../shared/home-keymap.js';
 import { activeMainTab, switchMainTab } from './state.js';
+import { openInspector } from './home-inspector.js';
 
 /** The palette opens on every page; places, views and inspector tabs live on Home, so show it first. */
 function onHome() { if (activeMainTab !== 'home') switchMainTab('home'); }
@@ -62,7 +63,7 @@ export function ticketItems(ctx) {
 /** Click an inspector tab button (opening the inspector first when it is collapsed): its module stays untouched. */
 function showInspectorTab(id) {
   const body = document.querySelector('.hm-body');
-  if (body?.dataset.inspector === 'closed') document.querySelector('[data-hm-key="insp-toggle"]')?.click();
+  if (body?.dataset.inspector === 'closed') openInspector();
   document.querySelector(`[data-hm-key="insp-${CSS.escape(id)}"]`)?.click();
 }
 

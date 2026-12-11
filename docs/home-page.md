@@ -39,7 +39,12 @@ the dashboard header on **every page**, and so does the running strip (click: th
 bottom (PRO171); each is built once at startup (`mountSharedChrome` in `home-view.js`), never again on Home.
 `⌘K` works on every page; `N` writes a note on every page except Tasks, where it keeps adding a ticket
 (`noteKeyOpens` in `shared/home-keymap.js`). A note keeps the page it was written on (`page`, "from Tasks" in the Notes
-tab). Picking a place, view or inspector tab in the palette from another page goes to Home first. Home's own
+tab). Picking a place, view or inspector tab in the palette from another page goes to Home first. Under 900 px wide the inspector is a **bottom sheet**
+(PRO146): shut at first, opened by the round button at the bottom right (or the palette), at most 70% of the height over a
+dimmed backdrop; its close button, `Esc` (before any other Esc on Home) or a tap on the backdrop shuts it, and the focus goes
+back to the open button. The sheet's open or shut state is not saved (the saved choice belongs to the desktop column, which
+is unchanged), and crossing 900 px restores the right state for the new width. At phone width (390 px) no page scrolls
+sideways; the main tabs, the view switch and the inspector buttons are at least 44 px tall (`e2e/narrow-layout.e2e.js`). Home's own
 **strip** says what is for you and any health problem (click: How it runs, problems only). Under 1500 px wide the usage chip drops its reset time, under 1200 px
 the search button shows only its icon; nothing clips.
 
