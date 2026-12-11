@@ -103,8 +103,8 @@ function buildBox(b, kind, handlers) {
   const refs = { el: box, hit, name, book, health, run, runN: run.lastChild, b, minis: new Map(), stats: null, what: null, lines: null };
   if (b.showWhat) box.appendChild(refs.what = el('div', 'hmm-what', b.box.what));
   box.appendChild(refs.stats = el('div', 'hmm-stats'));
-  if (kind === 'system' && b.kids && !b.chip) {
-    box.appendChild(el('div', 'hmm-foot', `${plural(b.kids, 'area')} inside · click to open`));
+  if (kind === 'system' && b.kids) {
+    box.appendChild(el('div', b.chip ? 'hmm-foot hmm-foot-chip' : 'hmm-foot', b.chip ? 'click to open' : `${plural(b.kids, 'area')} inside · click to open`));
   }
   for (const m of b.minis) {
     const mini = el('button', `hmm-mini${m.rect.h >= 40 ? ' hmm-mini-tall' : ''}`);

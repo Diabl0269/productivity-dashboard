@@ -208,6 +208,7 @@
 .hmm-foot { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 1; pointer-events: none; font-size: 12px; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hmm-chip { border-style: dashed; background: transparent; }
 .hmm-chip .hmm-head { top: 0; height: 100%; }
+.hmm-foot-chip { left: auto; bottom: 0; top: 0; display: flex; align-items: center; }
 .hmm-chip .hmm-what, .hmm-chip .hmm-stats, .hmm-chip .hmm-epics { display: none; }
 .hmm-focus .hmm-dim { opacity: .38; }
 .hmm-focus .hmm-lit:not(.hmm-sel) { border-color: var(--accent); }

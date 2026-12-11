@@ -143,7 +143,7 @@ export function layoutLevel(config, zoomId, W, H, { rest = null } = {}) {
   const strip = chips.length > 0 && full.h > CHIP_H + 200;
   const stage = strip ? { ...full, h: full.h - CHIP_H - GAP } : full;
   const rects = mainRects(kind, list, stage);
-  const chipW = Math.min(280, Math.floor((full.w - (chips.length - 1) * GAP) / Math.max(1, chips.length)));
+  const chipW = Math.min(340, Math.floor((full.w - (chips.length - 1) * GAP) / Math.max(1, chips.length)));
   const chipBoxes = chips.map((box, i) => ({
     id: box.id, box, chip: true,
     rect: { x: full.x + i * (chipW + GAP), y: full.y + full.h - CHIP_H, w: chipW, h: CHIP_H },
@@ -151,7 +151,7 @@ export function layoutLevel(config, zoomId, W, H, { rest = null } = {}) {
   }));
   const boxes = list.map((box, i) => {
     const rect = rects[i];
-    const showWhat = !!box.what && rect.w >= 200 && rect.h >= HEAD + WHAT + (kind === 'area' ? 24 : 40);
+    const showWhat = !!box.what && rect.w >= 200 && rect.h >= HEAD + WHAT + (kind === 'area' ? 24 : kind === 'system' ? FOOT : 40); // a top-level box has no body, only the foot
     const top = HEAD + (showWhat ? WHAT : 0);
     const foot = kind === 'system' && kidsOf(box).length ? FOOT : 0;
     const body = { x: rect.x + INSET, y: rect.y + top, w: Math.max(0, rect.w - 2 * INSET), h: Math.max(0, rect.h - top - INSET - foot) };
