@@ -6,9 +6,27 @@
 // The place filter comes from ONE function, placeScope(): `?hmEpics=ID1,ID2` in the address forces a
 // set (a link or test hook; kept for the session until Clear, even when a tab switch drops it from the
 // address); else ./home-where.js selectedEpicIds(ctx), the selected place; else the Home project's tickets.
+//
+// PRO148: the page is easy to manage. Each section folds from its heading (the shared fold arrow of Home > How it runs;
+// what is folded is remembered in localStorage). A filter row under the section nav (text, State chips, Lane, Model;
+// shared/lanes-filter.js, kept in the address as lq, lstate, llane, lmodel) narrows every section at the DATA level: the
+// filter picks ticket ids from the Home Tickets rows (one state per ticket, so the chips mean what they mean there) and
+// shared/plan-scope.js drops everything else from the plan, the decision cards and the Auto queue before the Plan
+// renderers draw it, so no renderer needed a hook and no rendered item is hidden by DOM. A redraw (new tasks data, a
+// tick, a filter, a closed ticket window) keeps the centre zone's scroll offset and the focused control.
 
 import { registerHomeView, registerStripItem, setView } from './home-state.js';
-import { scopePlan, scopeForYou, scopeLine, scopeTest, scopeNotes, epicsFromSearch } from '../../shared/plan-scope.js';
+import { scopePlan, scopeForYou, scopeLine, scopeTest, scopeNotes, epicsFromSearch, combineTests } from '../../shared/plan-scope.js';
+import {
+  DEFAULT_LANE_FILTER, laneFilterOn, laneFilterIds, laneStateCounts, laneSummary, laneOptions, modelOptions, laneCounts,
+} from '../../shared/lanes-filter.js';
+import { parseLaneParams, hasLaneParams, withLaneParams } from '../../shared/home-ticket-params.js';
+import { parseFoldMap } from '../../shared/home-folds.js';
+import { createFoldSet, makeFoldable } from './home-folds.js';
+import { getRows } from './home-tickets-data.js';
+import { renderFilterRow } from './home-lanes-filter.js';
+import { isTaskDetailOpen } from './task-detail.js';
+import { isTaskCreateOpen } from './task-create.js';
 import { needsYou } from '../../shared/home-needs-you.js';
 import { landOn } from './home-jump.js';
 import { selectedTag, setSelectedTag } from './ask-tag-ui.js';
@@ -23,6 +41,53 @@ import { el, makeToast } from './run-plan-util.js';
 
 const SECTIONS = [['foryou', 'For you'], ['ready', 'Ready'], ['auto', 'Auto queue'], ['lanes', 'Lanes']];
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const FOLD_KEY = 'ch.home.lanes.folds';
+const isTyping = (n) => !!n && (n.tagName === 'INPUT' || n.tagName === 'TEXTAREA' || n.tagName === 'SELECT' || n.isContentEditable);
+const somethingOnTop = () => isTaskDetailOpen() || isTaskCreateOpen() || !!document.querySelector('dialog[open], .modal-overlay.visible, .modal.visible');
+
+// ===== the filter row's state and the folds' memory =====
+
+let lf = { ...DEFAULT_LANE_FILTER }; // the filter; the address is where it survives a reload
+let filterTimer = 0;
+let swapNext = false; // the next draw cross-fades (a filter changed)
+let foldMap = null; // { [section id]: open }, from localStorage
+
+function foldsOpen() {
+  if (!foldMap) {
+    let raw = null;
+    try { raw = localStorage.getItem(FOLD_KEY); } catch { /* storage blocked: all open */ }
+    foldMap = parseFoldMap(raw, SECTIONS.map(([id]) => id));
+  }
+  return foldMap;
+}
+
+function rememberFold(id, open) {
+  foldsOpen()[id] = open;
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify(foldMap)); } catch { /* not remembered */ }
+}
+
+function writeLaneUrl() {
+  const url = new URL(window.location.href);
+  const search = withLaneParams(window.location.search, lf);
+  if (search === url.search) return;
+  window.history.replaceState(window.history.state, '', url.pathname + search + url.hash);
+}
+
+/** Change the filter ({ text, states, toggleState, lane, model } or { clear }), write the address and draw again. */
+function applyFilter(patch, { debounce = false } = {}) {
+  const next = { ...lf };
+  if (patch.clear) Object.assign(next, DEFAULT_LANE_FILTER, { states: [] });
+  if ('text' in patch) next.text = patch.text;
+  if ('states' in patch) next.states = patch.states;
+  if (patch.toggleState) next.states = next.states.includes(patch.toggleState) ? next.states.filter(s => s !== patch.toggleState) : [...next.states, patch.toggleState];
+  if ('lane' in patch) next.lane = patch.lane;
+  if ('model' in patch) next.model = patch.model;
+  lf = next;
+  clearTimeout(filterTimer);
+  const go = () => { writeLaneUrl(); swapNext = true; mounted?.ctx.redraw(); };
+  if (debounce) filterTimer = setTimeout(go, 160);
+  else go();
+}
 
 // ===== the place filter (the one place the selection module is read) =====
 
@@ -77,6 +142,7 @@ function section(id, label) {
 function scrollToSection(root, id, { focus = true } = {}) {
   const sec = root.querySelector(`[data-hl-sec="${id}"]`);
   if (!sec) return;
+  sec._hlFold?.setOpen(true); // a link or the nav goes to what it names: unfold the section first
   sec.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
   if (focus) sec.focus({ preventScroll: true });
   markNav(root, id);
@@ -113,7 +179,7 @@ function landPending() {
     ctx.redraw();
   }
   const node = findItem(root, kind, value);
-  if (node) landOn(node);
+  if (node) { node.closest('[data-hl-sec]')?._hlFold?.setOpen(true); landOn(node); }
   else ctx.openTicket(value.split('#')[0]);
 }
 
@@ -133,9 +199,11 @@ function markNav(root, id) {
 }
 
 /** Sticky section nav: one Tab stop, arrows move between buttons, Enter/click scrolls to the section. */
-function renderNav(root, counts) {
+function renderNav(root, counts, allBtn) {
   const nav = el('nav', 'hl-nav');
   nav.setAttribute('aria-label', 'Sections of the Lanes view');
+  const row = el('div', 'hl-nav-row'); // on a phone only this row stays sticky (home-lanes.css); the filter row scrolls
+  nav.appendChild(row);
   const buttons = SECTIONS.map(([id, label], i) => {
     const b = el('button', 'hl-nav-btn');
     b.type = 'button';
@@ -145,9 +213,10 @@ function renderNav(root, counts) {
     b.setAttribute('aria-current', 'false');
     b.append(el('span', null, label), el('span', 'hl-nav-count', String(counts[id] ?? 0)));
     b.addEventListener('click', () => scrollToSection(root, id));
-    nav.appendChild(b);
+    row.appendChild(b);
     return b;
   });
+  row.appendChild(allBtn);
   nav.addEventListener('keydown', (e) => {
     const i = buttons.indexOf(document.activeElement);
     if (i < 0) return;
@@ -186,9 +255,25 @@ function nextStartLine(key, shows) {
   return p;
 }
 
+/** A section's heading row (the fold arrow, the label and its count) is made by makeFoldable around `sec`'s content. */
+function foldSection(sec, id, label, count, folds, onFold) {
+  const title = el('h2', 'hl-sec-title');
+  title.append(el('span', null, label), el('span', 'hl-sec-count', String(count)));
+  let handle = null;
+  handle = makeFoldable(sec, {
+    label, set: folds, key: `lanes-${id}`, titleEl: title, open: foldsOpen()[id],
+    onToggle: () => { if (handle) rememberFold(id, handle.isOpen()); onFold(); },
+  });
+  sec._hlFold = handle;
+  sec.querySelector(':scope > .hr-fold-row')?.classList.add('hl-sec-head');
+}
+
 function draw(root, ctx, page, { animate = false } = {}) {
+  const scroller = root.closest('.hm-centre');
+  const keepTop = scroller ? scroller.scrollTop : 0; // PRO148: a redraw never jumps the page
   root.textContent = '';
-  const wrap = el('div', 'hl' + (animate && !reducedMotion() ? ' hl-swap' : ''));
+  const wrap = el('div', 'hl' + ((animate || swapNext) && !reducedMotion() ? ' hl-swap' : ''));
+  swapNext = false;
   root.appendChild(wrap);
   installHover(wrap, ctx.state);
   hidePreview();
@@ -201,15 +286,43 @@ function draw(root, ctx, page, { animate = false } = {}) {
   const scope = placeScope(ctx);
   const set = scope?.set || null;
   page.notesShown = set ? pending => scopeNotes(pending, page.doc, set) : null;
-  const plan = scopePlan(whole, page.doc, set);
-  const { asks, interps } = scopeForYou(page.doc, set, allAsks, allInterps);
+
+  // PRO148: the filter row picks ticket ids from the Home Tickets rows of this place; the plan is narrowed to them (data level).
+  let rows = [];
+  try {
+    const all = getRows(ctx);
+    const inPlace = set ? scopeTest(page.doc, set) : null;
+    rows = inPlace ? all.filter(r => inPlace(r.id)) : all;
+  } catch (e) { console.error('Lanes: the ticket rows failed', e); }
+  const ids = laneFilterIds(rows, lf);
+  const only = ids ? id => ids.has(id) : null;
+  const placePlan = scopePlan(whole, page.doc, set);
+  const plan = scopePlan(whole, page.doc, set, only);
+  const { asks, interps } = scopeForYou(page.doc, set, allAsks, allInterps, only);
   const review = plan.review || [];
-  const shows = set ? scopeTest(page.doc, set) : undefined;
+  const shows = set || only ? combineTests(page.doc, set, only) : undefined;
+  const filtering = laneFilterOn(lf);
   const forYouCount = forYouNeeds(page.doc, shows).count; // the one Needs you rule (PRO130), same call as the strip (PRO134)
   const autoCount = (whole.readiness || []).filter(r => r.auto && (!shows || shows(r.id))).length;
   const readyCount = (plan.readiness || []).filter(r => r.ready).length;
 
-  wrap.appendChild(renderNav(wrap, { foryou: forYouCount, ready: readyCount, auto: autoCount, lanes: plan.lanes.length }));
+  const folds = createFoldSet();
+  const allBtn = el('button', 'hr-btn hr-fold-all', 'Collapse all');
+  allBtn.type = 'button';
+  allBtn.dataset.hmKey = 'hl-fold-all';
+  const syncAll = () => { allBtn.textContent = folds.allLabel(); };
+  allBtn.addEventListener('click', () => { folds.toggleAll(); syncAll(); });
+
+  const nav = renderNav(wrap, { foryou: forYouCount, ready: readyCount, auto: autoCount, lanes: plan.lanes.length }, allBtn);
+  const laneChoices = laneOptions(placePlan.lanes);
+  const bar = renderFilterRow({
+    f: lf, counts: laneStateCounts(rows, lf), lanes: laneChoices, models: modelOptions(rows),
+    on: { onChange: applyFilter, onLeave: () => { document.activeElement?.blur?.(); root.focus({ preventScroll: true }); } },
+  });
+  nav.appendChild(bar.el);
+  wrap.appendChild(nav);
+  const { shown, total } = laneCounts(rows, lf);
+  wrap.appendChild(renderFilterLine(laneSummary({ shown, total, f: lf, laneName: laneChoices.find(([v]) => v === lf.lane)?.[1] || '' }), filtering));
   if (scope?.place) wrap.appendChild(renderScopeLine(ctx, scope, (plan.readiness || []).length, (whole.readiness || []).length));
 
   const forYou = section('foryou', 'For you');
@@ -226,29 +339,54 @@ function draw(root, ctx, page, { animate = false } = {}) {
   wrap.appendChild(auto);
 
   const lanes = section('lanes', 'Lanes');
-  lanes.appendChild(el('h2', 'hl-lanes-title', `Lanes (${plan.lanes.length})`));
   if (!plan.lanes.length) {
-    lanes.appendChild(el('p', 'rp-empty', scope?.place ? 'No lane has work in this place.' : 'No epic is in progress or Ready, and none is pinned.'));
+    lanes.appendChild(el('p', 'rp-empty', filtering ? 'No lane has work that matches these filters.' : scope?.place ? 'No lane has work in this place.' : 'No epic is in progress or Ready, and none is pinned.'));
   } else {
     lanes.appendChild(renderRules(plan));
     lanes.appendChild(renderLegend());
     if (plan.totals) {
       const totals = renderTotals(plan.totals);
-      if (set) totals.textContent = `All projects: ${totals.textContent}`; // a check on the whole plan, not this view
+      if (set || only) totals.textContent = `All projects: ${totals.textContent}`; // a check on the whole plan, not this view
       lanes.appendChild(totals);
     }
     lanes.appendChild(renderTracks(page, plan.lanes, plan.picks));
     if (plan.doneEpics.length) lanes.appendChild(renderDoneNote(plan.doneEpics));
   }
   wrap.appendChild(lanes);
+  // Each section folds from a heading row (PRO148); the Plan renderers' own titles inside are hidden by home-lanes.css.
+  foldSection(forYou, 'foryou', 'For you', forYouCount, folds, syncAll);
+  foldSection(ready, 'ready', 'Ready', readyCount, folds, syncAll);
+  foldSection(auto, 'auto', 'Auto queue', autoCount, folds, syncAll);
+  foldSection(lanes, 'lanes', 'Lanes', plan.lanes.length, folds, syncAll);
+  syncAll();
   fillEpicEstimates(wrap);
   restoreAutoFocus(page, wrap);
+  if (scroller) scroller.scrollTop = keepTop;
+  const stuck = nav.querySelector('.hl-nav-row');
+  const setNavHeight = () => wrap.style.setProperty('--hl-nav-h', `${nav.offsetHeight || stuck.offsetHeight}px`); // nav is display: contents on a phone
+  setNavHeight();
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(setNavHeight).observe(nav);
   if (pendingSection) {
     const id = pendingSection;
     pendingSection = null;
     requestAnimationFrame(() => scrollToSection(wrap, id));
   }
   if (pendingItem) requestAnimationFrame(landPending); // tasks that loaded after the link was followed
+}
+
+/** The filter row's line in words ("Showing 4 of 19 tickets: lane Frontend, model sonnet.") and its Clear filters button. */
+function renderFilterLine(text, filtering) {
+  const p = el('p', 'hl-scope hl-filter-line');
+  p.setAttribute('role', 'status');
+  p.appendChild(document.createTextNode(text));
+  if (filtering) {
+    const clear = el('button', 'ht-linkbtn', 'Clear filters');
+    clear.type = 'button';
+    clear.dataset.hmKey = 'hl-filters-clear';
+    clear.addEventListener('click', () => applyFilter({ clear: true }));
+    p.appendChild(clear);
+  }
+  return p;
 }
 
 /** Track which section is at the top of the centre zone and mark it in the nav. */
@@ -304,9 +442,24 @@ registerHomeView({
       page.ui.notesListOpen = !!restoredFolds.notesListOpen;
       restoredFolds = null;
     }
-    mounted = { root, ctx, page, cleanup: [], lastSel: JSON.stringify(ctx.selection?.() || {}) + window.location.search };
+    // The filter comes from the address; with none there (a tab switch drops it) the last one is written back.
+    if (hasLaneParams(window.location.search)) lf = parseLaneParams(window.location.search);
+    else writeLaneUrl();
+    root.setAttribute('data-hm-claims-slash', ''); // the command palette leaves "/" to this view's filter box
+    mounted = { root, ctx, page, cleanup: [() => clearTimeout(filterTimer)], lastSel: JSON.stringify(ctx.selection?.() || {}) + window.location.search };
     draw(root, ctx, page);
-    mounted.cleanup.push(watchScroll(root), watchTabShown(ctx));
+    const onKey = (e) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      if (!root.isConnected || root.classList.contains('hm-leave') || !document.getElementById('homePanel')?.classList.contains('active')) return;
+      if (isTyping(e.target) || somethingOnTop()) return;
+      const box = root.querySelector('.hl-search');
+      if (!box) return;
+      e.preventDefault();
+      box.focus();
+      box.select();
+    };
+    document.addEventListener('keydown', onKey);
+    mounted.cleanup.push(() => document.removeEventListener('keydown', onKey), watchScroll(root), watchTabShown(ctx));
     ctx.subscribe((e) => { if (e.type === 'selection') ctx.redraw(); });
   },
   update(root, ctx) {
@@ -314,6 +467,7 @@ registerHomeView({
     const sel = JSON.stringify(ctx.selection?.() || {}) + window.location.search;
     const animate = mounted.lastSel !== undefined && mounted.lastSel !== sel;
     mounted.lastSel = sel;
+    if (laneFilterOn(lf) && !hasLaneParams(window.location.search)) writeLaneUrl(); // coming back to the tab: the address lost the filter
     draw(root, ctx, mounted.page, { animate });
   },
   saveState(root) {

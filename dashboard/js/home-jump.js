@@ -19,7 +19,7 @@ export function landOn(node) {
   node.focus({ preventScroll: true });
   const head = node.querySelector(':scope > .rp-title') || node.querySelector(':scope > .rp-row') || node;
   const scroller = node.closest('.hm-centre');
-  const navHeight = () => scroller?.querySelector('.hm-view:not(.hm-leave) .hl-nav')?.offsetHeight || 0;
+  const navHeight = () => { const v = scroller?.querySelector('.hm-view:not(.hm-leave)'); return v?.querySelector('.hl-nav')?.offsetHeight || v?.querySelector('.hl-nav-row')?.offsetHeight || 0; }; // a phone: the nav is display: contents, only its row is sticky
   const tall = () => !!scroller && node.offsetHeight > scroller.clientHeight - navHeight() - 8;
   const place = (behavior) => {
     if (!scroller) { node.scrollIntoView({ block: 'start', behavior }); return; }

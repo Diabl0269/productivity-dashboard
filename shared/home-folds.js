@@ -19,3 +19,16 @@ export function createFoldSet() {
     allLabel() { return live().some(f => f.isOpen()) ? 'Collapse all' : 'Expand all'; },
   };
 }
+
+/**
+ * PRO148: what a remembered fold map (JSON text from localStorage) says: { [id]: open } for the ids given, true for any id
+ * it does not name or names with anything but `false`. Bad or missing text means everything open.
+ */
+export function parseFoldMap(raw, ids) {
+  let saved = {};
+  try {
+    const v = JSON.parse(raw || '{}');
+    if (v && typeof v === 'object' && !Array.isArray(v)) saved = v;
+  } catch { /* nothing remembered */ }
+  return Object.fromEntries(ids.map(id => [id, saved[id] !== false]));
+}

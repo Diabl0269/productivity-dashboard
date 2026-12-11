@@ -3,16 +3,23 @@
    and id buttons keep the Plan tab's look. */
 
 .hl { display: flex; flex-direction: column; gap: 18px; min-width: 0; color: var(--text-primary); }
-.hl-sec { display: flex; flex-direction: column; gap: 10px; min-width: 0; scroll-margin-top: 56px; border-radius: 10px; }
+.hl-sec { display: flex; flex-direction: column; gap: 10px; min-width: 0; scroll-margin-top: calc(var(--hl-nav-h, 56px) + 8px); border-radius: 10px; }
 .hl-sec:focus { outline: none; }
 .hl-sec:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.hl-lanes-title { margin: 0; font-size: 15px; font-weight: 700; }
+
+/* PRO148: a section's heading row (fold arrow, label, count). The Plan renderers' own titles inside repeat it: hidden here only. */
+.hl-sec-title { margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; }
+.hl-sec-count { font-size: 12.5px; font-weight: var(--weight-medium); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.hl .rp-review-title, .hl .rp-ready-title, .hl .rp-aq-title { display: none; }
+.hl .ck-head { justify-content: flex-end; }
+.hl .hl-sec-head { gap: 6px; }
 
 /* Sticky nav: sits at the top of the centre zone's scroll (which has 20px padding) */
 .hl-nav {
   position: sticky; top: -20px; z-index: 5; margin: -20px -20px 0; padding: 10px 20px;
-  display: flex; gap: 4px; flex-wrap: wrap; background: var(--surface-0); border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-0); border-bottom: 1px solid var(--border-subtle);
 }
+.hl-nav-row { display: flex; gap: 4px; flex-wrap: wrap; }
 .hl .hl-nav-btn {
   font: inherit; font-size: 12.5px; font-weight: var(--weight-medium); color: var(--text-secondary); cursor: pointer;
   background: transparent; border: 1px solid transparent; border-radius: var(--radius-pill); padding: 4px 10px;
@@ -21,6 +28,12 @@
 .hl .hl-nav-btn:hover { color: var(--text-primary); background: var(--surface-3); }
 .hl .hl-nav-btn[aria-current="true"] { color: var(--text-primary); background: var(--surface-2); border-color: var(--border); }
 .hl-nav-count { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--text-tertiary); }
+
+/* The filter row sits in the sticky block, one line that wraps; its line in words scrolls with the page. */
+.hl .hl-filters { flex: 1 1 100%; margin-top: 6px; }
+.hl .hl-search { flex: 1 1 180px; min-width: 0; max-width: 260px; }
+.hl .hl-nav .hr-fold-all { align-self: center; }
+.hl .hl-filter-line { font-size: 12.5px; min-height: 20px; }
 
 /* "Showing Mixer: 4 of 61 epics. Clear" */
 .hl-scope { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); }
@@ -47,9 +60,19 @@
 .hl-strip-btn:hover { background: var(--surface-3); border-color: var(--border); }
 .hl-strip-count { font-weight: 700; }
 
-@media (max-width: 720px) { .hl .rp-track { grid-template-columns: 1fr; } }
+@media (max-width: 720px) {
+  .hl .rp-track { grid-template-columns: 1fr; }
+  /* PRO148: the section row is the only sticky part on a phone; the filter row (3-4 lines there) scrolls with the page */
+  .hl-nav { display: contents; }
+  .hl-nav-row {
+    position: sticky; top: -20px; z-index: 5; margin: -20px -20px 0; padding: 10px 20px;
+    background: var(--surface-0); border-bottom: 1px solid var(--border-subtle);
+  }
+  .hl .hl-filters { margin-top: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .hl, .hl * { animation: none !important; }
+  .hl .hr-fold, .hl .hr-fold-btn svg, .hl .hr-sec-fold-in { transition: none !important; }
 }
 
 /* PRO147: the item a link landed on. */

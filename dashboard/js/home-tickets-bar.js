@@ -26,7 +26,7 @@ export function describeFilters(vs) {
   return bits.join(', ');
 }
 
-function select(label, className, options, onChange) {
+export function select(label, className, options, onChange) {
   const wrap = el('label', `ht-field ${className}`);
   wrap.append(el('span', 'ht-field-label', label));
   const s = el('select', 'hm-select ht-select');

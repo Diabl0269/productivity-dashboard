@@ -4,7 +4,8 @@
  * is computed on the whole doc first, then rows outside the set are left out.
  *
  * A ticket is in scope when it, or any ticket above it (parentId chain), is in the set.
- * `scope` is a Set of epic ids, or null for "no filter" (everything passes unchanged).
+ * `scope` is a Set of epic ids, or null for "no filter" (everything passes unchanged). scopePlan and scopeForYou also take
+ * an `extra` id predicate (Home > Lanes' filter row) that must pass too.
  */
 
 import { autoQueue, groupQueue } from './auto-queue.js';
@@ -37,6 +38,16 @@ export function scopeTest(doc, scope) {
     return ok;
   };
   return test;
+}
+
+/**
+ * The place test (ancestors count) and an `extra` id test (PRO148: the Lanes filter row, a direct id match) as one predicate.
+ * Either may be null; both null passes everything.
+ */
+export function combineTests(doc, scope, extra = null) {
+  const place = scope ? scopeTest(doc, scope) : null;
+  if (place && extra) return id => place(id) && extra(id);
+  return place || extra || (() => true);
 }
 
 /** "A, B and C" (the same rule run-plan.js uses for these cards). */
@@ -79,10 +90,10 @@ export function scopeNotes(pending, doc, scope) {
  * The plan with only the scope's rows. Lanes keep `index`, their place in the whole plan (so a
  * lane keeps its colour); lanes left empty are dropped. `totals` is kept as computed (whole plan).
  */
-export function scopePlan(plan, doc, scope) {
+export function scopePlan(plan, doc, scope, extra = null) {
   const lanes = (plan.lanes || []).map((lane, index) => ({ ...lane, index }));
-  if (!scope) return { ...plan, lanes };
-  const test = scopeTest(doc, scope);
+  if (!scope && !extra) return { ...plan, lanes };
+  const test = combineTests(doc, scope, extra);
   const keep = list => (list || []).map(c => scopeCard(c, test)).filter(Boolean);
   return {
     ...plan,
@@ -98,9 +109,9 @@ export function scopePlan(plan, doc, scope) {
 }
 
 /** Decision cards (`ids`) and interpretation cards (`id`) in scope. */
-export function scopeForYou(doc, scope, asks = [], interps = []) {
-  if (!scope) return { asks, interps };
-  const test = scopeTest(doc, scope);
+export function scopeForYou(doc, scope, asks = [], interps = [], extra = null) {
+  if (!scope && !extra) return { asks, interps };
+  const test = combineTests(doc, scope, extra);
   return {
     asks: asks.filter(card => (card.ids || []).some(test)),
     interps: interps.filter(card => test(card.id)),
