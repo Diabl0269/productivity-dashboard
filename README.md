@@ -19,7 +19,7 @@ A modular, local-first productivity dashboard designed for [Claude Code](https:/
 | Hierarchy | None | Epic → Task → Subtask with parent/child navigation |
 | Colors | None | Per-type defaults, parent inheritance, optional per-task override |
 | Memory Management | Read-only display | Full CRUD with modal editor + inline editing |
-| Search | None | Full-text search + faceted task filters |
+| Search | None | Full-text search + faceted task filters (Tasks tab); Home > Tickets also takes `label:x project:y` words |
 | Theme | None | Dark-first design with light mode toggle |
 | Views | Single view | Board view + list view |
 | Home > Overview | None | What needs you, what is running, what is next, what just shipped, and the Autorun settings card |

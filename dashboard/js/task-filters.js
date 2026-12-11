@@ -164,7 +164,6 @@ function toggleInSet(set, value) {
 function applyViews() {
   if (getApplyViews) getApplyViews()();
   else if (getRenderTasks) getRenderTasks()();
-  import('./search-page.js').then(m => m.refreshSearchPageIfActive()).catch(() => {});
 }
 
 function countMatching(predicate) {

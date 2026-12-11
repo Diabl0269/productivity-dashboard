@@ -118,7 +118,6 @@
       <div class="view-toggle" id="mainTabToggle" role="tablist">
         <button id="homeTabBtn" class="active" role="tab" aria-selected="true" aria-controls="homePanel">Home</button>
         <button id="tasksTabBtn" role="tab" aria-selected="false" aria-controls="tasksPanel">Tasks</button>
-        <button id="searchTabBtn" role="tab" aria-selected="false" aria-controls="searchPanel">Search</button>
         <button id="projectsTabBtn" role="tab" aria-selected="false" aria-controls="projectsPanel">Projects</button>
         <button id="checksTabBtn" role="tab" aria-selected="false" aria-controls="checksPanel">Checks</button>
         <button id="memoryTabBtn" role="tab" aria-selected="false" aria-controls="memoryPanel">Memory</button>
@@ -171,34 +170,6 @@
         <p style="margin-bottom: 24px; font-size: 18px; font-weight: 600; color: var(--text-primary);">Select your TASKS.md file</p>
         <button id="openBtnLarge">Select TASKS.md</button>
       </div>
-    </div>
-  </div>
-
-  <!-- SEARCH TAB PANEL -->
-  <div class="tab-panel" id="searchPanel" role="tabpanel" aria-labelledby="searchTabBtn">
-    <div class="search-page">
-      <div class="search-page-toolbar">
-        <div class="search-page-query">
-          <svg class="search-page-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-          <input type="text" id="searchPageInput" class="search-page-input" placeholder="Search all tickets…" autocomplete="off" spellcheck="false" aria-label="Search all tickets">
-          <button type="button" id="searchPageClear" class="search-page-clear" title="Clear search">×</button>
-        </div>
-        <details class="search-page-help" id="searchPageHelp">
-          <summary>Query syntax</summary>
-          <ul>
-            <li>Free text matches title, description, id, labels, project, assignee, model</li>
-            <li><code>id:T42</code> or <code>key:T42</code> — exact task id</li>
-            <li><code>label:auth</code> — label contains</li>
-            <li><code>project:my-app</code> — project slug</li>
-            <li><code>type:bug</code> — ticket type</li>
-            <li><code>status:todo</code> — section id</li>
-            <li><code>model:sonnet</code> — model contains</li>
-            <li>Space-separated tokens are ANDed; use facet filters below for structured filters</li>
-          </ul>
-        </details>
-      </div>
-      <div class="tasks-filters is-collapsed" id="searchFilters" aria-label="Search filters"></div>
-      <div class="search-page-results" id="searchPageResults" aria-live="polite"></div>
     </div>
   </div>
 

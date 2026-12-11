@@ -27,6 +27,7 @@ test('a view survives the round trip, with "needs you" and spaces in text', () =
   const view = {
     text: 'oven fan', states: ['needs you', 'done'], types: ['epic', 'subtask'], group: 'place', sort: 'title', dir: 'desc',
     showDone: true, lane: 'oven', model: 'opus', label: 'public-post',
+    project: 'bakery', blocked: true, hasCheck: true, hasNote: true, created: '7', updated: 'older',
   };
   const s = ticketParamsString(view);
   assert.ok(s.includes('tstate=needs%20you,done'));

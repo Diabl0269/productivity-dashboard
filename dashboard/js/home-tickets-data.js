@@ -9,6 +9,7 @@ import {
 import {
   DEFAULT_TICKET_VIEW, parseTicketParams, ticketParamsString, hasTicketParams, withTicketParams,
 } from '../../shared/home-ticket-params.js';
+import { queryShowsDone } from '../../shared/home-ticket-query.js';
 import { getRunning } from './home-running-data.js';
 import { selectedEpicIds, projectScopeOf } from './home-where.js';
 
@@ -21,7 +22,7 @@ function fingerprintOf(doc) {
   const parts = [];
   for (const s of doc.sections || []) {
     for (const t of s.tasks || []) {
-      parts.push(`${t.id}|${s.id}|${t.updated || ''}|${t.checked ? 1 : 0}|${t.blocked ? 1 : 0}|${t.checks?.length || 0}|${t.asks?.length || 0}|${t.reviewNotes?.length || 0}|${t.blockedBy?.length || 0}`);
+      parts.push(`${t.id}|${s.id}|${t.updated || ''}|${t.checked ? 1 : 0}|${t.blocked ? 1 : 0}|${t.checks?.length || 0}|${t.asks?.length || 0}|${t.reviewNotes?.length || 0}|${t.blockedBy?.length || 0}|${t.description?.length || 0}`); // the description arrives later for archived stubs (PRO148)
     }
   }
   return parts.join('\n');
@@ -74,8 +75,11 @@ function projectRows(ctx) {
 export function computeModel(ctx, vs, { place = true, folds = new Set() } = {}) {
   const rows = projectRows(ctx);
   const placeSet = place ? selectedEpicIds(ctx) : null;
-  const common = { text: vs.text, types: vs.types, lane: vs.lane, model: vs.model, label: vs.label };
-  const showDone = vs.showDone || vs.states.includes('done');
+  const common = {
+    text: vs.text, types: vs.types, lane: vs.lane, model: vs.model, label: vs.label, project: vs.project,
+    blocked: vs.blocked, hasCheck: vs.hasCheck, hasNote: vs.hasNote, created: vs.created, updated: vs.updated,
+  };
+  const showDone = vs.showDone || vs.states.includes('done') || queryShowsDone(vs.text);
   const noState = filterRows(rows, { ...common, place: placeSet, showDone: true });
   const counts = countByState(noState);
   counts.all = showDone ? noState.length : noState.length - counts.done;
@@ -92,7 +96,11 @@ export function computeModel(ctx, vs, { place = true, folds = new Set() } = {}) 
     if (!collapsed) for (const row of g.rows) items.push({ kind: 'row', key: `r:${row.id}`, row });
   }
   // the lane filter lists the project's lanes only
-  return { rows, counts, shown, total, groups, items, lanes: projectScopeOf(ctx) ? scoped.lanes : cache.lanes, models: cache.models, all: rows.length };
+  const uniq = list => [...new Set(list.filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  return {
+    rows, counts, shown, total, groups, items, lanes: projectScopeOf(ctx) ? scoped.lanes : cache.lanes, models: cache.models, all: rows.length,
+    projects: uniq(rows.map(r => r.project)), labels: uniq(rows.flatMap(r => r.labels)),
+  };
 }
 
 export { STATES };

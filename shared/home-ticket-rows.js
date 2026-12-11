@@ -3,7 +3,8 @@
  * inspector tab. Pure: no fs, no DOM, so the CLI, the dashboard and the tests share it.
  *
  *   ticketRows(doc, config, readinessById, running) -> row[]
- *   filterRows(rows, { text, states, types, place, lane, model, label, project, showDone }) -> row[]
+ *   filterRows(rows, { text, states, types, place, lane, model, label, project, blocked, hasCheck, hasNote, created, updated, now, showDone }) -> row[]
+ *     `text` also takes the query words of shared/home-ticket-query.js (label:x project:y id:T1 ...); created/updated: '' | '7' | '30' | 'older'
  *   sortRows(rows, key, dir) -> row[]        key: id | title | state | place | epic | lane | model | updated
  *   groupRows(rows, by) -> [{ key, label, rows, counts }]    by: none | place | epic | state | lane
  *   countByState(rows) -> { all, running, 'needs you', 'in review', ready, waiting, later, done }
@@ -34,6 +35,7 @@ import { boxForEpic, boxPath } from './home-areas.js';
 import { checksOnOpenWork, isFinishedReview, finishedWaitText } from './review.js';
 import { needsTalLinesByEpic } from './needs-tal-lines.js';
 import { needsYou as sharedNeedsYou } from './home-needs-you.js';
+import { parseQuery, queryMatches, queryShowsDone, inRange } from './home-ticket-query.js';
 
 export const STATES = ['running', 'needs you', 'in review', 'ready', 'waiting', 'later', 'done'];
 export const GROUPS = ['none', 'place', 'epic', 'state', 'lane'];
@@ -198,6 +200,16 @@ export function ticketRows(doc, config, readinessById, running) {
       checksOpen: (t.checks || []).filter(c => c && !c.checked && !c.handedTo).length,
       blockedBy: openBlockers,
       asks,
+      // PRO148: what the Tickets filters and query words read (the old Search tab's fields)
+      description: t.description || '',
+      assignee: t.assignee || '',
+      priority: t.priority || '',
+      energy: t.energy || '',
+      dueDate: t.dueDate || '',
+      snoozeUntil: t.snoozeUntil || '',
+      custom: t.custom || null,
+      blocked: !!t.blocked || openBlockers.length > 0,
+      notes: (t.reviewNotes || []).length,
     });
   }
   return rows;
@@ -209,7 +221,7 @@ const hay = new WeakMap();
 function haystack(r) {
   let h = hay.get(r);
   if (h === undefined) {
-    h = [r.id, r.title, r.epicId, r.epicTitle, r.placeName, r.lane, r.project, r.model, r.state, ...r.labels].join(' ').toLowerCase();
+    h = [r.id, r.title, r.description, r.epicId, r.epicTitle, r.placeName, r.lane, r.project, r.assignee, r.model, r.state, ...r.labels].join(' ').toLowerCase();
     hay.set(r, h);
   }
   return h;
@@ -227,11 +239,12 @@ const asSet = v => (v instanceof Set ? v : new Set(Array.isArray(v) ? v : v ? [v
  * `showDone` or when `states` names done. `place`: a Set of epic ids (the map selection), or null for all.
  */
 export function filterRows(rows, f = {}) {
-  const words = String(f.text || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const query = parseQuery(f.text);
+  const now = f.now || Date.now();
   const states = asSet(f.states);
   const types = asSet(f.types);
   const place = f.place instanceof Set ? f.place : null;
-  const showDone = !!f.showDone || states.has('done');
+  const showDone = !!f.showDone || states.has('done') || queryShowsDone(f.text);
   return rows.filter((r) => {
     if (r.state === 'done' && !showDone) return false;
     if (states.size && !stateMatches(r, states)) return false;
@@ -241,10 +254,12 @@ export function filterRows(rows, f = {}) {
     if (f.model && r.model !== f.model) return false;
     if (f.project && r.project !== f.project) return false;
     if (f.label && !r.labels.includes(f.label)) return false;
-    if (words.length) {
-      const h = haystack(r);
-      if (!words.every(w => h.includes(w))) return false;
-    }
+    if (f.blocked && !r.blocked) return false;
+    if (f.hasCheck && !(r.checksOpen > 0)) return false;
+    if (f.hasNote && !(r.notes > 0)) return false;
+    if (f.created && !inRange(r.created, f.created, now)) return false;
+    if (f.updated && !inRange(r.updated || r.created, f.updated, now)) return false;
+    if (query.terms.length || query.words.length) return queryMatches(r, query, haystack, now);
     return true;
   });
 }

@@ -1,13 +1,30 @@
 // home-tickets-bar.js — the filter bar of the Home Tickets view (PRO119): a text box (`/` focuses it), state
 // chips with live counts (toggles), type toggles, group-by menu, lane and model menus, and the "show done"
-// switch, then one line in words saying what is shown. Built once; `paint` updates the counts and values in place.
+// switch, a second row of more filters (project, label, blocked, open checks, notes, created and updated dates; PRO148),
+// then one line in words saying what is shown. Built once; `paint` updates the counts and values in place.
 
 import { STATES } from '../../shared/home-ticket-rows.js';
+import { RANGES } from '../../shared/home-ticket-query.js';
 import { stateChipClass, el, setText } from './home-tickets-row.js';
 
 const TYPE_LABELS = [['epic', 'Epics'], ['task', 'Tasks'], ['subtask', 'Subtasks']];
 const GROUP_LABELS = [['none', 'Nothing'], ['place', 'Place'], ['epic', 'Epic'], ['state', 'State'], ['lane', 'Lane']];
 const fmt = n => n.toLocaleString('en-US');
+
+const RANGE_WORDS = { 7: 'in the last 7 days', 30: 'in the last 30 days', older: 'more than 30 days ago' };
+
+/** The new filters in words, for the summary line: "label auth, blocked, with open checks, updated in the last 7 days". */
+export function describeFilters(vs) {
+  const bits = [];
+  if (vs.project) bits.push(`project ${vs.project}`);
+  if (vs.label) bits.push(`label ${vs.label}`);
+  if (vs.blocked) bits.push('blocked');
+  if (vs.hasCheck) bits.push('with open checks');
+  if (vs.hasNote) bits.push('with notes');
+  if (vs.created) bits.push(`created ${RANGE_WORDS[vs.created]}`);
+  if (vs.updated) bits.push(`updated ${RANGE_WORDS[vs.updated]}`);
+  return bits.join(', ');
+}
 
 function select(label, className, options, onChange) {
   const wrap = el('label', `ht-field ${className}`);
@@ -39,7 +56,7 @@ export function createBar(on) {
   const row1 = el('div', 'ht-bar-row');
   const search = el('input', 'ht-search');
   search.type = 'search';
-  search.placeholder = 'Filter: id, title, place, epic, lane...  ( / )';
+  search.placeholder = 'Filter: words, or label:x project:y type:bug status:todo id:T1 ...  ( / )';
   search.setAttribute('aria-label', 'Filter tickets by text. Press slash to jump here.');
   search.dataset.hmKey = 'ht-search';
   search.autocomplete = 'off';
@@ -76,6 +93,26 @@ export function createBar(on) {
   done.addEventListener('click', () => on.onChange({ toggleDone: true }));
   row1.append(search, types, group.wrap, lane.wrap, model.wrap, done);
 
+  // PRO148: the old Search tab's filters, as menus and toggles
+  const row3 = el('div', 'ht-bar-row ht-more');
+  const project = select('Project', 'ht-project-sel', [['', 'All projects']], value => on.onChange({ project: value }));
+  const label = select('Label', 'ht-label-sel', [['', 'All labels']], value => on.onChange({ label: value }));
+  const created = select('Created', 'ht-created-sel', RANGES, value => on.onChange({ created: value }));
+  const updated = select('Updated', 'ht-updated-sel', RANGES, value => on.onChange({ updated: value }));
+  const flags = el('div', 'ht-types');
+  flags.setAttribute('role', 'group');
+  flags.setAttribute('aria-label', 'Ticket flags');
+  const flagBtns = new Map();
+  for (const [flag, text] of [['blocked', 'Blocked'], ['hasCheck', 'Has open checks'], ['hasNote', 'Has notes']]) {
+    const b = el('button', 'ht-toggle', text);
+    b.type = 'button';
+    b.dataset.hmKey = `flag-${flag}`;
+    b.addEventListener('click', () => on.onChange({ toggleFlag: flag }));
+    flags.appendChild(b);
+    flagBtns.set(flag, b);
+  }
+  row3.append(project.wrap, label.wrap, flags, created.wrap, updated.wrap);
+
   const row2 = el('div', 'ht-bar-row ht-states');
   row2.setAttribute('role', 'group');
   row2.setAttribute('aria-label', 'Filter by state');
@@ -105,7 +142,7 @@ export function createBar(on) {
   lineBtn2.type = 'button';
   lineBtn2.dataset.hmKey = 'ht-line-btn2';
   line.append(lineText, lineBtn, lineBtn2);
-  root.append(row1, row2, line);
+  root.append(row1, row3, row2, line);
 
   function paint(vs, model_, { placeName, filtersOn }) {
     if (search.value !== vs.text && document.activeElement !== search) search.value = vs.text;
@@ -113,6 +150,13 @@ export function createBar(on) {
     if (group.select.value !== vs.group) group.select.value = vs.group;
     fillOptions(lane.select, 'All lanes', model_.lanes);
     fillOptions(model.select, 'All models', model_.models);
+    fillOptions(project.select, 'All projects', model_.projects || []);
+    fillOptions(label.select, 'All labels', model_.labels || []);
+    for (const [sel, v] of [[project.select, vs.project], [label.select, vs.label], [created.select, vs.created], [updated.select, vs.updated]]) {
+      if (v && ![...sel.options].some(o => o.value === v)) sel.appendChild(new Option(v, v)); // a value from the address that no ticket has now
+      if (sel.value !== v) sel.value = v;
+    }
+    for (const [flag, b] of flagBtns) b.setAttribute('aria-pressed', vs[flag] ? 'true' : 'false');
     if (lane.select.value !== vs.lane) lane.select.value = vs.lane;
     if (model.select.value !== vs.model) model.select.value = vs.model;
     done.setAttribute('aria-checked', vs.showDone ? 'true' : 'false');
@@ -125,9 +169,10 @@ export function createBar(on) {
     const n = model_.shown.length;
     const noun = model_.total === 1 ? 'ticket' : 'tickets';
     const of = placeName ? model_.total : model_.all;
-    setText(lineText, placeName
-      ? `Showing ${placeName}: ${fmt(n)} of ${fmt(of)} ${noun}.`
-      : `Showing ${fmt(n)} of ${fmt(of)} ${of === 1 ? 'ticket' : 'tickets'}.`);
+    const words = describeFilters(vs);
+    setText(lineText, (placeName
+      ? `Showing ${placeName}: ${fmt(n)} of ${fmt(of)} ${noun}`
+      : `Showing ${fmt(n)} of ${fmt(of)} ${of === 1 ? 'ticket' : 'tickets'}`) + (words ? ` (${words}).` : '.'));
     lineBtn.hidden = !placeName;
     setText(lineBtn, 'Clear place');
     lineBtn.onclick = placeName ? on.onClearPlace : null;

@@ -2,7 +2,7 @@
 import { stripTicketParams } from '../../shared/home-ticket-params.js';
 
 const MAIN_TABS = new Set([
-  'tasks', 'search', 'projects', 'checks', 'metrics', 'memory', 'settings', 'home', 'automations',
+  'tasks', 'projects', 'checks', 'metrics', 'memory', 'settings', 'home', 'automations',
 ]);
 
 // Home tab query keys (home-state.js owns them): the selected box and the project whose map it is.
@@ -69,8 +69,9 @@ export function parseRoute() {
   // PRO172: so is the Overview tab; /dashboard/overview opens Home > Overview. The bare address and any unknown tab open Home.
   const planGone = rawTab === 'plan' || rawTab === 'runplan';
   const overviewGone = rawTab === 'overview';
+  const searchGone = rawTab === 'search'; // PRO148: the Search tab is Home > Tickets now
   const tab = rawTab === 'global-memory' ? 'memory'
-    : planGone || overviewGone ? 'home'
+    : planGone || overviewGone || searchGone ? 'home'
       : rawTab === 'automations' ? 'home'
         : rawTab;
   const route = { tab: MAIN_TABS.has(tab) ? tab : 'home' };
@@ -100,7 +101,7 @@ export function parseRoute() {
   } else if (route.tab === 'settings' && segments[1]) {
     route.settingsSubtab = decodeURIComponent(segments[1]);
   } else if (route.tab === 'home') {
-    Object.assign(route, parseHomeRoute(rawTab === 'automations' ? ['home', 'how-it-runs'] : planGone ? ['home', 'lanes'] : overviewGone ? ['home', 'overview'] : segments));
+    Object.assign(route, parseHomeRoute(rawTab === 'automations' ? ['home', 'how-it-runs'] : planGone ? ['home', 'lanes'] : searchGone ? ['home', 'tickets'] : overviewGone ? ['home', 'overview'] : segments));
     if (planGone && !route.where) route.allProjects = true; // Plan was never narrowed to a project or place
   }
 
@@ -309,12 +310,34 @@ export function isRoutingReady() {
 }
 
 /**
+ * PRO148: an old Search link (/dashboard/search?q=foo, or #search) opens Home > Tickets with the query in its filter
+ * box (`?tq=`), plus the old label/project facets. Rewrites the address in place, before the first route is parsed.
+ */
+export function migrateSearchAddress() {
+  const first = window.location.pathname.slice(getBasePath().length).replace(/^\/+/, '').split('/')[0];
+  if (first !== 'search' && window.location.hash !== '#search') return;
+  const old = new URLSearchParams(window.location.search || '');
+  const next = new URLSearchParams();
+  const q = old.get('q');
+  if (q) next.set('tq', q);
+  const label = (old.get('label') || '').split(',')[0];
+  const project = (old.get('project') || '').split(',')[0];
+  if (label) next.set('tlabel', label);
+  if (project) next.set('tproject', project);
+  if (old.get('blocked') === '1') next.set('tblocked', '1');
+  const qs = next.toString();
+  window.history.replaceState(null, '', `${getBasePath()}/home/tickets${qs ? `?${qs}` : ''}`);
+  try { localStorage.removeItem('dashboard.searchPageState'); } catch { /* storage off */ }
+}
+
+/**
  * Wire routing. Call once after modules are initialized.
  * @param {object} callbacks — see `deps` keys above plus getters
  */
 export function initRouting(callbacks) {
   Object.assign(deps, callbacks);
   deps.pendingTaskId = null;
+  migrateSearchAddress();
 
   const parsed = parseRoute();
   // Home fills what the address leaves out from what it remembers, before anything renders (PRO141).
