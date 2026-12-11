@@ -137,7 +137,7 @@ import { totalsLine, computeRunPlan, isLiveCheckedEpic, laneDisplayName, openEpi
 import { resolveCreateProject } from '../../shared/project-required.js';
 import { migrateTaskToProjectInDoc } from '../../shared/task-rename.js';
 import { listenCheckProblem,
-  REVIEW_SECTION, normalizeResult, normalizeCheckInput, noVideoReasonError, noProjectReasonError, noRefReasonError, splitLabelledAudio, soundCheckNamesClipsProblem, checkProjectGateProblem, addChecks, resultLines, followUpsOf, reviewComplete, allChecksTicked, epicOf, rollUpIntoEpic, epicsToUnpin,
+  REVIEW_SECTION, normalizeResult, normalizeCheckInput, noVideoReasonError, noProjectReasonError, noRefReasonError, splitLabelledAudio, soundCheckNamesClipsProblem, checkProjectGateProblem, addChecks, resultLines, followUpsOf, reviewComplete, allChecksTicked, epicOf, rollUpIntoEpic, pruneSupersededChecks, epicsToUnpin,
   rollUpAfterClose, unpinFromPlan, epicNeedsTal, settleMechanicalChecks, resolveUnverified, clearUnverified, checkOwnerProblem, checkWorthReviewerProblems, REVIEW_DONE_FAST_MS, reviewClosedTooFast,
   toCheckLink, DESIGN_BOARD_RE,
 } from '../../shared/review.js';
@@ -2071,6 +2071,9 @@ function cmdUpdate(argv) {
     const imgs = storeNoteImages(id, values['note-image']);
     if (imgs.length) note.images = imgs;
     task.notes.push(note);
+    // PRO160: "merged into <ID>" on a ticket whose replacement shipped drops the checks it left on its epic.
+    const epicRow = epicOf(doc, task);
+    if (epicRow) pruneSupersededChecks(doc, epicRow.task);
     changed = true;
   } else if (values['edit-note'] === undefined && values['note-text'] === undefined && values['note-image']?.length) {
     die('--note-image requires --add-note "..." or --edit-note N');
