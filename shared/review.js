@@ -913,6 +913,38 @@ export function epicOf(doc, task) {
   return null;
 }
 
+/**
+ * PRO160 (kind check-tal-should-not-get; FRO2504 -> FRO2522 -> FRO2591): a ticket whose note says "merged into <ID>"
+ * was replaced by that ticket. When <ID> has shipped (done, review or archive), what the old ticket asked Tal to
+ * check no longer exists. Returns the replacing id, or '' when the ticket is not superseded.
+ */
+export function supersededBy(doc, task) {
+  const notes = Array.isArray(task?.notes) ? task.notes : [];
+  for (let i = notes.length - 1; i >= 0; i--) {
+    const m = /\bmerged into ([A-Za-z]+\d+)\b/i.exec(String(notes[i]?.text || ''));
+    if (!m) continue;
+    const row = findRow(doc, m[1].toUpperCase());
+    if (row && (CLOSED_SECTIONS.has(row.section))) return row.task.id;
+  }
+  return '';
+}
+
+/**
+ * PRO160: drop the unticked checks a superseded child left on its epic (they read "<child>: ...").
+ * Returns the removed checks' texts; ticked checks stay as history.
+ */
+export function pruneSupersededChecks(doc, epic) {
+  const dropped = [];
+  if (!Array.isArray(epic?.checks)) return dropped;
+  epic.checks = epic.checks.filter((c) => {
+    const m = c && !c.checked && !c.handedTo ? /^([A-Za-z]+\d+):/.exec(String(c.text || '')) : null;
+    const row = m ? findRow(doc, m[1].toUpperCase()) : null;
+    if (row && supersededBy(doc, row.task)) { dropped.push(c.text); return false; }
+    return true;
+  });
+  return dropped;
+}
+
 /** Every ticket under `epicId`, at any depth. */
 function descendantsOf(doc, epicId) {
   const rows = flat(doc);
@@ -959,6 +991,8 @@ export function rollUpIntoEpic(doc, task, checkTexts, { now = new Date().toISOSt
     epic.result = mine;
   }
   removeStalePickChecks(epic, task.blockedBy);
+  pruneSupersededChecks(doc, epic);
+  if (supersededBy(doc, task)) checkTexts = [];
   const added = addChecks(epic, checkTexts.map((c) => (
     typeof c === 'object' && c ? { ...c, text: prefix(c.text) } : prefix(c)
   )), { now });
