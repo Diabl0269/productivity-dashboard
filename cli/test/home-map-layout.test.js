@@ -83,6 +83,15 @@ test('`what` shows only when the box has room for it', () => {
   assert.equal(layoutLevel(config, 'shop', 1400, 800).boxes.find(b => b.id === 'counter').showWhat, false, 'no `what` in the config');
 });
 
+test('a top-level box shows its `what` when name, what and foot fit (a 110px box)', () => {
+  const { config: c } = normalizeHomeConfig({ version: 1, groups: [
+    { id: 'a', name: 'A', what: 'Plain words.', areas: [{ id: 'a1', name: 'A1' }] },
+    { id: 'b', name: 'B', what: 'More plain words.', areas: [{ id: 'b1', name: 'B1' }] },
+  ] });
+  const top = layoutLevel(c, null, 300, 320); // two boxes stacked, each 117px high (the old rule wanted 122)
+  assert.ok(top.boxes.every(b => b.rect.h < 122 && b.rect.h >= 106 && b.showWhat));
+});
+
 test('treemap keeps order and fills the rect; grid keeps tiles at least the minimum size', () => {
   const r = treemap([3, 1, 1], { x: 0, y: 0, w: 1000, h: 600 }, 10);
   assert.equal(r.length, 3);
