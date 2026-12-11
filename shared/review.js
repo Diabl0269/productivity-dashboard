@@ -170,6 +170,11 @@ export function resultErrors(result, ref) {
 }
 
 const CHECK_OWNER_RULES = [
+  // FRO2776 (kind check-tal-should-not-get, "padded check"; PRO93's check-text lint): a check is the action Tal takes and what he
+  // should see. Reaching the screen is one short clause: never "run/open the app/site/project" and never the project name in brackets
+  // (the Open project button carries it).
+  ['a check starts from the action, not from setup: drop "run the site/app" and "open the project/app" (Tal opens it with the check\'s Open project button)', /\b(?:run|start|launch)\s+(?:the\s+)?(?:site|app)\b|\bopen the (?:project|app)\b/i],
+  ['a check never repeats the project name in brackets: the Open project button carries it', /\(\s*in\s+['"‘’“”][^'"‘’“”)]+['"‘’“”]\s*\)\s*[.!?]?\s*$/i],
   ['CI or a PR being green is yours to watch and verify', /\bCI\b[^.]{0,40}\b(green|passed|passes|pass|red|build|checks?|shards?)\b|\bPR\b[^.]{0,40}\bgreen\b|\bCI (build|run)\b/i],
   ['running a command or test suite is yours to do: run it yourself and put the result in --tests', /(^|[\s:])Run:\s|\brun (the |all |a |your )?(full )?(test suite|tests?|gate|lint)\b|\bTools\/|\bgit (status|diff|log)\b|\b(npm|pnpm|node) (run |test|--test)|\bci-local\b/i],
   ['opening older or saved projects is a compatibility check you can run yourself', /\bproject saved (before|with|in)\b|\bopen (a|an|the) (saved|older|previous|old) (project|patch|file)\b|\b(older|previous|old) (project|build|version|release)s?\b/i],

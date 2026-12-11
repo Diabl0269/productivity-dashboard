@@ -114,6 +114,26 @@ const ALLOWED = [
   'Press Run and the arp starts',
 ];
 
+test('checkOwnerProblem refuses a padded check: setup steps and the project name in brackets (FRO2776)', () => {
+  const PADDED = [
+    'Run site and open the Delay card: Feedback is in the Time lane',
+    'Start the app, then right-click the Delay card title',
+    'launch the site and look at the pricing page',
+    'Open the project, right-click the Delay card title, Edit Layout; drag Feedback over the Time lane',
+    'Open the app and drag Feedback over the Time lane',
+    "On the Delay card in Edit Layout, drag Feedback over the Time lane: the label reads Time lane (in 'FRO2639 column makes room')",
+    'Drag Feedback over the Time lane: the label reads Time lane (in "FRO2639 column makes room").',
+  ];
+  for (const t of PADDED) assert.ok(checkOwnerProblem(t, { project: 'a.agsproj', video: 'a.mp4' }), t);
+  const SHORT = [
+    'In Edit Layout on the Delay card, drag Feedback over the Time lane: the label reads "Time lane" and the card widens.',
+    'Press Run and the arp starts',
+    'The site header (in the dark theme) reads clearly',
+    'Start the arp from the Play button: the pattern follows the tempo',
+  ];
+  for (const t of SHORT) assert.equal(checkOwnerProblem(t, { project: 'a.agsproj', video: 'a.mp4' }), null, t);
+});
+
 test('checkOwnerProblem refuses real session-owned checks', () => {
   for (const t of REFUSED) assert.ok(checkOwnerProblem(t), t);
   assert.ok(checkOwnerProblem('Run: node --test'));
