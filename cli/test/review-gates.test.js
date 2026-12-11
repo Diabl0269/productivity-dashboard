@@ -59,7 +59,7 @@ const REFUSED = [
 const ALLOWED = [
   'Open the Key field menu on the transport: a Play the scale row shows its state',
   "Open Settings > Sound packs and click a pack's arrow",
-  'Open the project lane-custom-lfo, right-click the lane and pick Custom LFO',
+  'Right-click the lane in the lane-custom-lfo project and pick Custom LFO',
   'Run your finger along the strip: the glow follows it',
   'Press Run and the arp starts',
   'Pick Harmonics, then Stack harmonics and press Stack: peaks land on the harmonic lines; Cmd+Z removes them in one step',
