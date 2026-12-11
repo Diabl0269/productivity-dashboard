@@ -70,7 +70,7 @@ export function renderCheckGrid(ctx, task) {
       cb.disabled = true;
       cb.title = `Handed to ${c.handedTo}`;
     } else {
-      cb.addEventListener('change', () => toggleReviewCheck(task, c));
+      cb.addEventListener('change', () => toggleReviewCheck(task, c, ctx.checkRefresh ? { onRefresh: ctx.checkRefresh } : undefined));
     }
     pass.appendChild(cb);
     row.appendChild(pass);

@@ -68,6 +68,8 @@ test('sibling guard: every check list (Plan grid, ticket modal review panel, nee
   assert.match(review, /appendCheckText\(what, l\.text/, 'needs-Tal list line text');
   assert.doesNotMatch(review, /textWithIds\(c\.text/, 'raw check text bypasses the leading-id button');
   const detail = read('task-detail.js');
-  assert.match(detail, /appendCheckText\(text, c\.text/, 'ticket modal review panel');
+  // PRO162: the window draws the Plan's own grid (one renderer), so it can no longer lack a part of a check.
+  assert.match(detail, /buildCheckGrid\(task/, 'ticket modal review panel uses the Plan check grid');
+  assert.doesNotMatch(detail, /appendCheckText\(/, 'the modal draws no check text of its own');
   assert.doesNotMatch(detail, /text\.textContent = c\.text/, 'raw check text bypasses the leading-id button');
 });

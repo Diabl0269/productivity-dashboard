@@ -189,6 +189,10 @@ button.rp-chip-toggle:focus-visible { outline: 2px solid var(--accent); outline-
 .ce-clip .ce-audio, .td-review-checks .ce-clip .ce-audio { flex: 1 1 220px; width: auto; margin: 0; }
 .td-review-checks .ce-clips { margin: 4px 0 6px 26px; }
 
+/* PRO162: inside the ticket window the grid is narrow whatever the screen: pass | check, the note under it. */
+.td-check-grid .rp-check-row { grid-template-columns: 32px minmax(0, 1fr); }
+.td-check-grid .rp-check-row > :nth-child(3) { grid-column: 2; }
+.td-check-grid .rp-check-head { display: none; }
 @media (max-width: 699px) {
   .rp-check-row { grid-template-columns: 32px minmax(0, 1fr); }
   .rp-check-row > :nth-child(3) { grid-column: 2; }

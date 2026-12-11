@@ -21,7 +21,9 @@ const section = (id) => {
 const todo = section('todo').tasks.filter(t => t.project === 'bakery');
 const now = new Date().toISOString();
 section('review').tasks.push({ ...todo[0], id: 'BAK90', title: 'Receipt printer', reviewNotes: [],
-  checks: [{ text: 'It prints', checked: false }], result: { at: '2026-10-01T09:00:00Z', shipped: ['Prints'] },
+  checks: [{ text: 'It prints', checked: false, link: { label: 'Receipt board', url: 'https://example.com/board' },
+    noVideo: 'a printer, nothing to film', agentVerified: { at: '2026-10-01T09:30:00Z', result: 'pass', note: 'ran it' } },
+    { text: 'It cuts the paper', checked: false, noRef: 'no reference printer' }], result: { at: '2026-10-01T09:00:00Z', shipped: ['Prints'] },
   history: [{ event: 'moved', to: 'review', at: '2026-10-01T09:00:00Z' }] });
 // PRO158: a check card taller than a 720px window, entered review after BAK90 so BAK90 stays the oldest row.
 section('review').tasks.push({ ...todo[0], id: 'BAK80', title: 'Long till checklist', reviewNotes: [],
