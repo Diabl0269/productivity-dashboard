@@ -3,10 +3,10 @@
 import { onTabSwitch } from './search.js';
 import { syncUrl, isRoutingReady } from './routing.js';
 
-export let activeMainTab = 'home'; // tasks | search | projects | checks | memory | settings | metrics | home | automations
+export let activeMainTab = 'home'; // tasks | projects | checks | memory | settings | metrics | home | automations
 
 const MAIN_TAB_ORDER = [
-  'home', 'tasks', 'search', 'projects', 'memory', 'settings', 'metrics', 'checks', 'automations',
+  'home', 'tasks', 'projects', 'memory', 'settings', 'metrics', 'checks', 'automations',
 ];
 
 // Externally-configured tabs (config.json externalTabs) register themselves here so
@@ -19,7 +19,7 @@ export function registerExternalTab(id, refs) {
 }
 
 const MAIN_TAB_BTN_IDS = [
-  'homeTabBtn', 'tasksTabBtn', 'searchTabBtn', 'projectsTabBtn',
+  'homeTabBtn', 'tasksTabBtn', 'projectsTabBtn',
   'memoryTabBtn', 'settingsTabBtn', 'metricsTabBtn', 'checksTabBtn', 'automationsTabBtn',
 ];
 
@@ -122,14 +122,12 @@ export function switchMainTab(tab, opts = {}) {
   activeMainTab = tab;
 
   const tasksTabBtn = document.getElementById('tasksTabBtn');
-  const searchTabBtn = document.getElementById('searchTabBtn');
   const projectsTabBtn = document.getElementById('projectsTabBtn');
   const checksTabBtn = document.getElementById('checksTabBtn');
   const metricsTabBtn = document.getElementById('metricsTabBtn');
   const memoryTabBtn = document.getElementById('memoryTabBtn');
   const settingsTabBtn = document.getElementById('settingsTabBtn');
   const tasksPanel = document.getElementById('tasksPanel');
-  const searchPanel = document.getElementById('searchPanel');
   const projectsPanel = document.getElementById('projectsPanel');
   const checksPanel = document.getElementById('checksPanel');
   const metricsPanel = document.getElementById('metricsPanel');
@@ -147,7 +145,6 @@ export function switchMainTab(tab, opts = {}) {
   // Toggle .active and aria-selected on tab buttons
   const tabButtons = [
     { btn: tasksTabBtn, id: 'tasks' },
-    { btn: searchTabBtn, id: 'search' },
     { btn: projectsTabBtn, id: 'projects' },
     { btn: checksTabBtn, id: 'checks' },
     { btn: metricsTabBtn, id: 'metrics' },
@@ -164,7 +161,6 @@ export function switchMainTab(tab, opts = {}) {
   }
 
   tasksPanel.classList.toggle('active', tab === 'tasks');
-  if (searchPanel) searchPanel.classList.toggle('active', tab === 'search');
   if (projectsPanel) projectsPanel.classList.toggle('active', tab === 'projects');
   if (checksPanel) checksPanel.classList.toggle('active', tab === 'checks');
   if (metricsPanel) metricsPanel.classList.toggle('active', tab === 'metrics');
@@ -239,10 +235,6 @@ export function switchMainTab(tab, opts = {}) {
     import('./automations-view.js').then(m => m.onAutomationsTabShow()).catch(e => console.error('Automations failed to load:', e));
   }
 
-  if (tab === 'search') {
-    import('./search-page.js').then(m => m.onSearchTabShow()).catch(() => {});
-  }
-
   onTabSwitch(tab);
 
   if (!opts.fromRoute && isRoutingReady()) syncUrl();
@@ -253,7 +245,6 @@ export function initStateListeners() {
   initShortcutReveal();
 
   const tasksTabBtn = document.getElementById('tasksTabBtn');
-  const searchTabBtn = document.getElementById('searchTabBtn');
   const projectsTabBtn = document.getElementById('projectsTabBtn');
   const checksTabBtn = document.getElementById('checksTabBtn');
   const metricsTabBtn = document.getElementById('metricsTabBtn');
@@ -261,7 +252,6 @@ export function initStateListeners() {
   const settingsTabBtn = document.getElementById('settingsTabBtn');
 
   tasksTabBtn.addEventListener('click', () => switchMainTab('tasks'));
-  if (searchTabBtn) searchTabBtn.addEventListener('click', () => switchMainTab('search'));
   if (projectsTabBtn) projectsTabBtn.addEventListener('click', () => switchMainTab('projects'));
   if (checksTabBtn) checksTabBtn.addEventListener('click', () => switchMainTab('checks'));
   if (metricsTabBtn) metricsTabBtn.addEventListener('click', () => switchMainTab('metrics'));

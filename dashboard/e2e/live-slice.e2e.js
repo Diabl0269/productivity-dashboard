@@ -26,18 +26,23 @@ async (page) => {
   ok(state.stubs.length === 3 && state.stubs.every(([, stub, desc]) => stub && !desc), `archived tickets are stubs: ${JSON.stringify(state.stubs)}`);
   ok(/-live/.test(state.etag || ''), `the tag is the live representation: ${state.etag}`);
 
-  // The archived title is found by the search page (free text loads the archive in full), and its description matches.
-  await page.locator('#searchTabBtn').click();
-  await page.locator('#searchPageInput').fill('zebra-marker');
-  await page.locator('#searchPageResults .search-results-row').first().waitFor({ timeout: 10000 });
-  const rows = await page.locator('#searchPageResults .search-results-row').count();
+  // PRO148: the archived title is found by Home > Tickets with "show done" on (free text loads the archive in full),
+  // and its description matches. (This used to be the Search tab.)
+  await page.goto(`${origin}/dashboard/home/tickets?tdone=1`);
+  const box = page.locator('.ht-search');
+  const rowsEl = page.locator('.ht-body .ht-row:not(.ht-group)');
+  await box.waitFor({ timeout: 10000 });
+  await box.fill('zebra-marker');
+  await page.waitForFunction(() => document.querySelectorAll('.ht-body .ht-row:not(.ht-group)').length === 3, null, { timeout: 10000 });
+  const rows = await rowsEl.count();
   ok(rows === 3, `the description search found the three archived tickets once filled: ${rows}`);
-  await page.locator('#searchPageInput').fill('pomegranate');
-  await page.locator('#searchPageResults .search-results-row').first().waitFor();
-  ok(/Old archived pomegranate/.test(await page.locator('#searchPageResults').innerText()), 'the archived title is found');
+  await box.fill('pomegranate');
+  await page.waitForFunction(() => document.querySelectorAll('.ht-body .ht-row:not(.ht-group)').length === 1, null, { timeout: 10000 });
+  ok(/Old archived pomegranate/.test(await rowsEl.first().innerText()), 'the archived title is found');
 
   // Opening it shows the full description.
-  await page.locator('#searchPageResults .search-results-row').first().click();
+  await rowsEl.first().locator('.ht-title').click({ force: true });
+  await page.keyboard.press('Enter');
   await page.locator('#taskDetailOverlay.visible').waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll('#taskDetailOverlay textarea')].some(t => t.value.includes('pomegranate-zebra-marker')), null, { timeout: 10000 });
 

@@ -181,50 +181,6 @@
     opacity: 1;
   }
 
-  /* ── Search ── */
-  #searchPanel {
-    padding: 0;
-  }
-
-  .search-page {
-    padding: var(--space-3);
-    max-width: none;
-  }
-
-  .search-page-toolbar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .search-results-head {
-    display: none;
-  }
-
-  .search-results-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-1) var(--space-2);
-    padding: var(--space-3);
-  }
-
-  .search-col-id {
-    flex: 0 0 auto;
-  }
-
-  .search-col-title {
-    flex: 1 1 calc(100% - 5rem);
-    white-space: normal;
-    overflow: visible;
-    text-overflow: unset;
-  }
-
-  .search-results-row > .search-col:not(.search-col-id):not(.search-col-title) {
-    flex: 0 0 auto;
-    font-size: var(--text-xs);
-    color: var(--text-tertiary);
-  }
-
   /* ── Projects ── */
   #projectsPanel {
     min-height: 0;

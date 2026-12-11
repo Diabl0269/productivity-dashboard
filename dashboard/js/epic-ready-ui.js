@@ -26,6 +26,14 @@ export function stateToDoc(state) {
         // Readiness inputs (shared/epic-ready.js).
         description: t.description || '',
         blocked: !!t.blocked,
+        // Home > Tickets filters and query words (PRO148)
+        assignee: t.assignee || undefined,
+        model: t.model || undefined,
+        priority: t.priority || undefined,
+        energy: t.energy || undefined,
+        dueDate: t.dueDate || undefined,
+        snoozeUntil: t.snoozeUntil || undefined,
+        custom: t.custom || undefined,
         // Review queue inputs (shared/review.js reads these).
         links: t.links || [],
         waitingOn: t.waitingOn || undefined,

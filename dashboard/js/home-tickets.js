@@ -16,13 +16,17 @@ import { computeModel, loadViewState, saveViewState, writeUrl } from './home-tic
 import { createBar } from './home-tickets-bar.js';
 import { createTable } from './home-tickets-table.js';
 import { placeBoxId, el, setText } from './home-tickets-row.js';
+import { queryShowsDone } from '../../shared/home-ticket-query.js';
+import { ensureArchiveFull } from './tasks-full.js';
 import { isTaskDetailOpen } from './task-detail.js';
 import { isTaskCreateOpen } from './task-create.js';
 import './home-tickets-inspector.js';
 
 const isTyping = (n) => !!n && (n.tagName === 'INPUT' || n.tagName === 'TEXTAREA' || n.tagName === 'SELECT' || n.isContentEditable);
 const somethingOnTop = () => isTaskDetailOpen() || isTaskCreateOpen() || !!document.querySelector('dialog[open], .modal-overlay.visible, .modal.visible');
-const filtersOn = vs => !!(vs.text || vs.states.length || vs.types.length || vs.lane || vs.model || vs.label);
+const filtersOn = vs => !!(vs.text || vs.states.length || vs.types.length || vs.lane || vs.model || vs.label || vs.project
+  || vs.blocked || vs.hasCheck || vs.hasNote || vs.created || vs.updated);
+const CLEARED = { text: '', states: [], types: [], lane: '', model: '', label: '', project: '', blocked: false, hasCheck: false, hasNote: false, created: '', updated: '' };
 
 function toggled(list, value) { return list.includes(value) ? list.filter(x => x !== value) : [...list, value]; }
 
@@ -42,7 +46,7 @@ function render(root, ctx) {
   const bar = createBar({
     onChange: apply,
     onClearPlace: () => ctx.clearSelection(),
-    onClearFilters: () => apply({ text: '', states: [], types: [], lane: '', model: '', label: '' }),
+    onClearFilters: () => apply(CLEARED),
     onLeave: () => inst.table.el.focus({ preventScroll: true }),
   });
   const table = createTable(ctx, {
@@ -83,9 +87,10 @@ function render(root, ctx) {
 
   function apply(patch) {
     const vs = { ...inst.vs };
-    for (const k of ['text', 'group', 'lane', 'model', 'label', 'sort', 'dir', 'states', 'types']) if (k in patch) vs[k] = patch[k];
+    for (const k of ['text', 'group', 'lane', 'model', 'label', 'project', 'created', 'updated', 'blocked', 'hasCheck', 'hasNote', 'sort', 'dir', 'states', 'types']) if (k in patch) vs[k] = patch[k];
     if (patch.toggleState) vs.states = STATES.filter(s => toggled(vs.states, patch.toggleState).includes(s));
     if (patch.toggleType) vs.types = ['epic', 'task', 'subtask'].filter(s => toggled(vs.types, patch.toggleType).includes(s));
+    if (patch.toggleFlag) vs[patch.toggleFlag] = !vs[patch.toggleFlag];
     if (patch.toggleDone) vs.showDone = !vs.showDone;
     inst.vs = vs;
     persistSoon();
@@ -99,6 +104,8 @@ function render(root, ctx) {
 
   function refresh({ anim = 'none', reset = false } = {}) {
     if (!root.isConnected) return;
+    // PRO148: archived tickets arrive as stubs (no description); free text and `id:` search them in full, as the old Search tab did.
+    if ((inst.vs.text.trim() || inst.vs.hasNote || inst.vs.hasCheck) && (inst.vs.showDone || inst.vs.states.includes('done') || queryShowsDone(inst.vs.text))) ensureArchiveFull();
     const model = computeModel(ctx, inst.vs, { folds: inst.folds });
     inst.model = model;
     const placeName = selectedPlaceName(ctx);
