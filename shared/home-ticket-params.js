@@ -10,9 +10,14 @@
  *   hasTicketParams(search)                   -> true when any `t` parameter is present
  *   withTicketParams(search, view)            -> a full query string ('?a=b&tq=...' or '') with the `t` parameters replaced
  *   stripTicketParams(params)                 -> deletes every `t` parameter from a URLSearchParams
+ *
+ * PRO148: the Lanes view's filter row keeps its own `l` parameters the same way (?lq=mixer&lstate=ready,waiting&llane=frontend&lmodel=opus):
+ *   parseLaneParams(search) / laneParamsString(f) / hasLaneParams(search) / withLaneParams(search, f) / stripLaneParams(params)
+ * Each family leaves the other's parameters alone.
  */
 
 import { STATES, GROUPS, SORT_KEYS, TYPES } from './home-ticket-rows.js';
+import { LANE_STATES, DEFAULT_LANE_FILTER } from './lanes-filter.js';
 
 const KEYS = ['tq', 'tstate', 'ttype', 'tgroup', 'tsort', 'tdir', 'tdone', 'tlane', 'tmodel', 'tlabel', 'tproject', 'tblocked', 'tcheck', 'tnote', 'tcreated', 'tupdated'];
 const RANGE_VALUES = ['7', '30', 'older'];
@@ -91,5 +96,45 @@ export function withTicketParams(search, view) {
   const rest = p.toString();
   const mine = ticketParamsString(view);
   const all = [rest, mine].filter(Boolean).join('&');
+  return all ? `?${all}` : '';
+}
+
+// ===== PRO148: Home > Lanes filter row =====
+
+const LANE_KEYS = ['lq', 'lstate', 'llane', 'lmodel'];
+
+export function parseLaneParams(search) {
+  const p = new URLSearchParams(search || '');
+  return {
+    text: (p.get('lq') || '').slice(0, 200),
+    states: list(p.get('lstate'), LANE_STATES),
+    lane: (p.get('llane') || '').slice(0, 80),
+    model: (p.get('lmodel') || '').slice(0, 40),
+  };
+}
+
+export function laneParamsString(f) {
+  const v = { ...DEFAULT_LANE_FILTER, ...f };
+  const out = [];
+  if (v.text) out.push(['lq', v.text]);
+  if (v.states.length) out.push(['lstate', LANE_STATES.filter(s => v.states.includes(s)).join(',')]);
+  if (v.lane) out.push(['llane', v.lane]);
+  if (v.model) out.push(['lmodel', v.model]);
+  return out.map(([k, x]) => `${k}=${encodeURIComponent(x).replace(/%2C/g, ',')}`).join('&');
+}
+
+export function hasLaneParams(search) {
+  const p = new URLSearchParams(search || '');
+  return LANE_KEYS.some(k => p.has(k));
+}
+
+export function stripLaneParams(params) {
+  for (const k of LANE_KEYS) params.delete(k);
+  return params;
+}
+
+export function withLaneParams(search, f) {
+  const rest = stripLaneParams(new URLSearchParams(search || '')).toString();
+  const all = [rest, laneParamsString(f)].filter(Boolean).join('&');
   return all ? `?${all}` : '';
 }

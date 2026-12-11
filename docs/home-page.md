@@ -28,6 +28,24 @@ Arrows move inside the view switch and the inspector tabs.
 - **Map (2)**: the project drawn as boxes, from groups down to an area's parts, with live counts and dots.
 - **Lanes (3)**: Home > Lanes' For you, Ready, Auto queue and lanes, narrowed to the selected place. Ticking a
   check, the Auto switch and Alt+arrow moves in the Auto queue save exactly as they did on the old Home > Lanes (same code).
+  (PRO148) It is easy to manage:
+  - **Folds.** Each of the four sections folds from its heading with the same arrow as How it runs; the nav's counts stay
+    visible when a section is folded. One button at the end of the section nav says Collapse all or Expand all. What is
+    folded is remembered per section in the browser (localStorage `ch.home.lanes.folds`) and survives redraws and reloads.
+    The fold slides in 180 ms (none with reduced motion). A link or the nav that goes to a folded section unfolds it.
+  - **Filter row.** Sticky under the section nav (on a phone only the section row is sticky; the filter row scrolls): a text box
+    (id or title; `/` focuses it while Lanes is shown, Esc clears the text, then leaves), State chips, a Lane menu and a Model menu,
+    the same controls as Tickets. The chips are For you (the Needs you flag), Ready, Waiting, Running and In review: the item
+    states Lanes holds, taken from the same one-state-per-ticket rows as Tickets, so a chip means the same on both pages.
+    Chips toggle and combine (any of the chosen states). A line in words says what is shown ("Showing 4 of 19 tickets: lane
+    Frontend, model sonnet.") with Clear filters; the nav and heading counts are the filtered numbers.
+  - **How it narrows.** At the data level: `shared/lanes-filter.js` picks ticket ids from the rows and `shared/plan-scope.js`
+    (`scopePlan` / `scopeForYou` with an `extra` test) drops everything else from the plan, the decision cards and the Auto
+    queue before the Plan renderers draw it. Nothing is hidden by the DOM, and the Plan tab is untouched.
+  - **In the address.** `?lq=` text, `?lstate=` (comma list), `?llane=` (lane slug, `unassigned` for none), `?lmodel=`, kept like
+    Tickets' `t*` parameters (`shared/home-ticket-params.js`); they are dropped off the Lanes view, written back when you return.
+  - **Keeps its place.** A redraw (new tasks data, a tick, a filter, a fold, a closed ticket window) keeps the centre zone's
+    scroll offset and the focused control; the page does not jump to the top.
 - **Tickets (4)**: one table of every ticket (below).
 - **How it runs (5)**: the life of a note as a flow, then every automation and service with its state.
 

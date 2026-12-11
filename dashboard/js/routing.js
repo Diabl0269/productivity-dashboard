@@ -1,5 +1,5 @@
 // routing.js — URL ↔ dashboard state (History API, /dashboard/* paths)
-import { stripTicketParams } from '../../shared/home-ticket-params.js';
+import { stripTicketParams, stripLaneParams } from '../../shared/home-ticket-params.js';
 
 const MAIN_TABS = new Set([
   'tasks', 'projects', 'checks', 'metrics', 'memory', 'settings', 'home', 'automations',
@@ -164,6 +164,7 @@ export function buildSearchForRoute(route) {
   }
   const onHome = route.tab === 'home';
   if (!(onHome && route.homeView === 'tickets')) stripTicketParams(params); // the Tickets view's own t* parameters (PRO119)
+  if (!(onHome && route.homeView === 'lanes')) stripLaneParams(params); // the Lanes view's filter row, l* parameters (PRO148)
   for (const [key, param] of [['where', HOME_QUERY.where], ['homeProject', HOME_QUERY.project]]) {
     if (onHome && route[key]) params.set(param, route[key]);
     else params.delete(param);
