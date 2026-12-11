@@ -123,6 +123,7 @@ test('checkOwnerProblem refuses a padded check: setup steps and the project name
     'Open the app and drag Feedback over the Time lane',
     "On the Delay card in Edit Layout, drag Feedback over the Time lane: the label reads Time lane (in 'FRO2639 column makes room')",
     'Drag Feedback over the Time lane: the label reads Time lane (in "FRO2639 column makes room").',
+    "On the Delay card in Edit Layout, drag Feedback over the Time lane and press Esc (in 'FRO2639 column makes room'): does every lane width glide back?",
   ];
   for (const t of PADDED) assert.ok(checkOwnerProblem(t, { project: 'a.agsproj', video: 'a.mp4' }), t);
   const SHORT = [
