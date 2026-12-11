@@ -90,14 +90,23 @@ async (page) => {
   let tall = 0;
   for (const key of keys) {
     await page.locator(`[data-hm-key="${key}"]`).focus();
+    const isReview = await page.locator(`[data-hm-key="${key}"]`).evaluate(n => n.closest('.hm-run-row')?.dataset.kind === 'review');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(900);
+    if (isReview) {
+      // PRO162: a review opens its ticket window on the checks, not Lanes.
+      ok(await dialogOpen() && await view() === 'overview', `${key} opens the ticket window over Overview`);
+      await page.keyboard.press('Escape');
+      await settle();
+      ok((await focused()).key === key, `${key}: Esc returns the focus to the row: ${(await focused()).key}`);
+      continue;
+    }
     ok(await view() === 'lanes', `${key} opens Lanes`);
     const t = await titleSeen(key);
     if (t.cardHeight > 720) { tall++; ok(t.titleMarked && !t.cardMarked, `${key}: only the title of a tall card is marked: ${JSON.stringify(t)}`); }
     await back(key);
   }
-  ok(tall >= 1, 'one landed card is taller than the window');
+  // PRO162: the tall review card (BAK80) now opens the ticket window; a tall landed card shows only if a question is tall.
 
   // A question hidden by a For you tag chip: the filter is cleared and its card is landed on.
   await page.evaluate(() => localStorage.setItem('forYou.tag', 'design'));
@@ -145,12 +154,52 @@ async (page) => {
   await page.keyboard.press('Escape');
   await settle();
 
-  // A review row (the oldest, so shown first) opens its checks.
+  // PRO162: a review row opens its ticket window on the checks (Overview stays behind it), with everything the
+  // Plan page shows for a check; Esc closes it and the focus returns to the row.
   await overview();
-  await page.locator('[data-card="needs"] .hm-run-row[data-kind="review"] .hm-run-title').first().click();
+  const reviewRow = page.locator('[data-card="needs"] .hm-run-row[data-kind="review"]').first();
+  await reviewRow.locator('.hm-run-title').click();
   await settle();
-  f = await focused();
-  ok(f.review === 'BAK90' && /It prints/.test(f.text), `the review card is open on its checks: ${JSON.stringify(f)}`);
+  ok(await dialogOpen(), 'the review row opens the ticket window');
+  ok(await view() === 'overview', `Overview stays behind the window (${await view()})`);
+  const win = await page.evaluate(() => {
+    const box = document.querySelector('#tdBody .td-review');
+    const r = box?.getBoundingClientRect();
+    const a = document.activeElement;
+    return { tab: document.querySelector('.td-tab.active')?.dataset.tab, seen: !!r && r.top < innerHeight && r.bottom > 0,
+      onCheck: a.matches('.td-check-grid .rp-check-pass input') && !a.checked, aria: a.getAttribute('aria-label'),
+      rows: box?.querySelectorAll('.rp-check-row .rp-check-pass input').length,
+      what: [...document.querySelectorAll('#tdBody .td-check-grid .rp-check-what')].map(n => n.innerText.trim()) };
+  });
+  ok(win.tab === 'essentials' && win.seen, `the checks are in view on Essentials: ${JSON.stringify(win)}`);
+  ok(win.onCheck && /It prints/.test(win.aria), `the focus is on the first unticked check: ${win.aria}`);
+  ok(win.rows === 2, `both checks are drawn: ${win.rows}`);
+  ok(/Receipt board/.test(win.what[0]) && /No video: a printer/.test(win.what[0]) && /Agent verified/.test(win.what[0]), `the check shows its board link, no-video reason and agent badge: ${win.what[0]}`);
+  // Parity: the same check on the Plan (Lanes) page reads the same.
+  await page.keyboard.press('Escape');
+  await settle();
+  ok(!(await dialogOpen()), 'Esc closes the window');
+  ok(await page.evaluate(() => !!document.activeElement.closest('.hm-run-row[data-kind="review"]')), `the focus is back on the review row: ${(await focused()).key}`);
+  await page.goto(`${base}/dashboard/home/lanes?hproject=bakery`);
+  await settle();
+  await page.locator('[data-review="BAK90"] .rp-chip-toggle').click();
+  await settle();
+  const plan = await page.evaluate(() => [...document.querySelectorAll('[data-review="BAK90"] .rp-checks .rp-check-what')].map(n => n.innerText.trim()));
+  ok(JSON.stringify(plan) === JSON.stringify(win.what), `the window and the Plan show the same checks: ${JSON.stringify(plan)} vs ${JSON.stringify(win.what)}`);
+  // Guard (sibling-gap): every review entry on the Overview opens the window with every check the Plan shows.
+  await overview();
+  await page.locator('[data-hm-key="ov-more-needs"]').click();
+  await settle();
+  const ids = await page.locator('[data-card="needs"] .hm-run-row[data-kind="review"] button[data-ticket]').evaluateAll(b => b.map(x => x.dataset.ticket));
+  ok(ids.length >= 2, `the Needs you card lists reviews: ${ids}`);
+  for (const id of ids) {
+    await page.locator(`[data-card="needs"] .hm-run-row[data-kind="review"]:has(button[data-ticket="${id}"]) .hm-run-title`).click();
+    await settle();
+    const n = await page.evaluate(() => document.querySelectorAll('#tdBody .td-check-grid .rp-check-row .rp-check-pass input').length);
+    ok(await dialogOpen() && n > 0, `${id}: the window opens with its checks (${n})`);
+    await page.keyboard.press('Escape');
+    await settle();
+  }
 
   ok(!errors.length, `page errors: ${errors.join('; ')}`);
   return 'home-links e2e: OK';

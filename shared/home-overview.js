@@ -63,6 +63,8 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const byAtAsc = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 const itemTarget = (view, kind, id) => ({ view, focus: `${kind}:${id}` });
+// PRO162: a review opens its ticket window on the checks, not a jump to Lanes.
+const reviewTarget = id => ({ ticket: id, landOnChecks: true });
 // PRO158: "and N more" opens the card in place, so each card gets the rows it hides too.
 const cut = (items, rows) => ({ items: items.slice(0, rows), more: Math.max(0, items.length - rows), hidden: items.slice(rows) });
 // "Co-task: " says the ticket waits on you, which the Needs you card already says.
@@ -81,7 +83,7 @@ function needsYou(doc, keep, rows) {
     const line = todo > 0 ? `${todo} of ${plural(r.checks.total, 'check')} to do`
       : judge > 0 ? `${plural(judge, 'line')} only you can judge`
       : r.notes > 0 ? `${plural(r.notes, 'note')} to file` : 'Shipped: ready for your look';
-    items.push({ key: `review-${r.id}`, kind: 'review', id: r.id, title: bare(r.title), line, at: r.enteredAt || '', target: itemTarget('lanes', 'ticket', r.id) });
+    items.push({ key: `review-${r.id}`, kind: 'review', id: r.id, title: bare(r.title), line, at: r.enteredAt || '', target: reviewTarget(r.id) });
   }
   for (const c of groupAsks(openAsks(doc))) {
     if (!(c.ids || [c.id]).some(keep)) continue;
@@ -97,7 +99,7 @@ function needsYou(doc, keep, rows) {
   for (const c of n.checkRows) {
     if (listed.has(c.id)) continue;
     listed.add(c.id);
-    items.push({ key: `review-${c.id}`, kind: 'review', id: c.id, title: bare(c.title), line: `${c.checks.total - c.checks.done} of ${plural(c.checks.total, 'check')} to do`, at: c.enteredAt || '', target: itemTarget('lanes', 'ticket', c.id) });
+    items.push({ key: `review-${c.id}`, kind: 'review', id: c.id, title: bare(c.title), line: `${c.checks.total - c.checks.done} of ${plural(c.checks.total, 'check')} to do`, at: c.enteredAt || '', target: reviewTarget(c.id) });
   }
   items.sort(byAtAsc);
   const picks = (plan.picks || []).filter(p => p.stage === 'pick' && keep(p.id)).map(p => ({

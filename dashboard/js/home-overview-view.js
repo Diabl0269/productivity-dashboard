@@ -74,7 +74,7 @@ function readinessOf(doc) {
 
 function follow(ctx, target, from) {
   if (!target) return;
-  if (target.ticket) { refocusAfterTicket(); ctx.openTicket(target.ticket); return; }
+  if (target.ticket) { refocusAfterTicket(); ctx.openTicket(target.ticket, target.landOnChecks ? { landOnChecks: true } : undefined); return; }
   if (target.inspector) { document.querySelector(`.hm-insp-tab[data-id="${target.inspector}"]`)?.click(); return; }
   if (target.where) ctx.setSelection(target.where);
   if (target.view) setView(target.view);

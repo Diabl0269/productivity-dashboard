@@ -87,14 +87,11 @@ import {
   bindFieldLayoutDnD,
 } from './task-field-layout.js';
 import { promoteSubtaskInState } from '../../shared/subtasks.js';
-import { REVIEW_SECTION, reviewComplete, allChecksTicked, checkProgress, resultLines, groupChecksByProject } from '../../shared/review.js';
+import { REVIEW_SECTION, reviewComplete, allChecksTicked, checkProgress, resultLines } from '../../shared/review.js';
 import { askLines } from '../../shared/asks.js';
 import { renderResolvedAsks } from './asks-strip.js';
-import { idButton } from './ticket-id-button.js';
-import { appendCheckText } from './check-text.js';
-import { projectGroupHeader, playVideoButton, audioPlayer } from './check-evidence.js';
+import { buildCheckGrid } from './task-detail-checks.js';
 import { unsentNotes } from '../../shared/review-notes.js';
-import { reviewNoteAddRow, reviewNoteRow } from './review-notes-ui.js';
 import { NOTE_IMAGE_MAX_BYTES, uploadNoteImage, buildThumb, noteImageUrl } from './note-images-ui.js';
 import { mountTicketPicker, touchRecentTicket } from './ticket-picker.js';
 import {
@@ -153,6 +150,7 @@ export function openTaskDetail(task, opts = {}) {
     focusTitle = true,
     focusSubtaskIdx = null,
     expandSubtask = false,
+    landOnChecks = false,
   } = opts;
   if (!task) return;
   const overlay = document.getElementById('taskDetailOverlay');
@@ -162,6 +160,7 @@ export function openTaskDetail(task, opts = {}) {
   ensureTaskFieldDefaults(task);
   if (task.taskId) touchRecentTicket(task.taskId);
 
+  if (landOnChecks) activeDetailTab = 'essentials'; // PRO162: the checks sit at the top of Essentials
   activeTask = task;
   titleEditCancelled = false;
   pendingFocus = { focusTitle, focusSubtaskIdx, expandSubtask };
@@ -183,6 +182,7 @@ export function openTaskDetail(task, opts = {}) {
   document.querySelector('#tdClaudeSlot .cl-split')?._sync?.();
 
   requestAnimationFrame(() => {
+    if (landOnChecks && landOnReviewChecks()) return;
     if (Number.isInteger(focusSubtaskIdx)) {
       const ta = document.querySelector(`.td-subtask-textarea[data-idx="${focusSubtaskIdx}"]`);
       if (ta) {
@@ -197,7 +197,7 @@ export function openTaskDetail(task, opts = {}) {
       if (addBtn) addBtn.click();
       return;
     }
-    if (focusTitle && !refresh && titleInput) {
+    if (focusTitle && !refresh && !landOnChecks && titleInput) {
       titleInput.focus();
       titleInput.select();
     }
@@ -211,6 +211,19 @@ export function openTaskDetail(task, opts = {}) {
       if (activeTask === task && !isStub(task) && isTaskDetailOpen()) openTaskDetail(task, { focusTitle: false, fromRoute: true });
     });
   }
+}
+
+/**
+ * PRO162: bring the review checks into view and put the focus on the first check still to do (or the first
+ * one when all are ticked). False when the ticket shows no checks, so the normal landing runs.
+ */
+function landOnReviewChecks() {
+  const box = document.querySelector('#tdBody .td-review');
+  if (!box) return false;
+  const first = box.querySelector('.rp-check-pass input:not(:checked):not(:disabled)') || box.querySelector('.rp-check-pass input:not(:disabled)');
+  box.scrollIntoView({ block: 'start' });
+  if (first) first.focus({ preventScroll: true });
+  return true;
 }
 
 export function closeTaskDetail(opts = {}) {
@@ -2772,11 +2785,6 @@ function finishReviewIfComplete(task, ticked) {
 }
 
 /** Save a review-note change and redraw the panel. */
-function reviewNotesChanged(task) {
-  commit();
-  openTaskDetail(task, { focusTitle: false });
-}
-
 /**
  * Tick or untick one review check, from the ticket panel or the Plan's review card. Saves and
  * redraws; a finished review (last check ticked, no unsent notes) moves to Done.
@@ -2837,9 +2845,11 @@ function reviewRelationRow(label, ids) {
  */
 function buildReviewPanel(task, body) {
   const inReview = task.section === REVIEW_SECTION;
+  // An epic still in progress carries the checks of its finished children: the Plan card lists them too.
+  const showsChecks = (inReview || task.type === 'epic') && (task.checks || []).length > 0;
   const followUps = reviewFollowUps(task.taskId);
   const lines = [...resultLines(task.result), ...askLines(task)];
-  if (!inReview && !lines.length && !task.reviewOf && !followUps.length) return;
+  if (!inReview && !showsChecks && !lines.length && !task.reviewOf && !followUps.length) return;
 
   const box = document.createElement('div');
   box.className = 'td-review';
@@ -2893,58 +2903,14 @@ function buildReviewPanel(task, body) {
     box.appendChild(res);
   }
 
-  if (inReview && (task.checks || []).length) {
-    const list = document.createElement('div');
-    list.className = 'td-review-checks';
-    const addCheck = (c, idx) => {
-      const row = document.createElement('div');
-      row.className = 'td-subtask' + (c.checked ? ' done' : '');
-      const cb = document.createElement('span');
-      cb.className = 'checkbox' + (c.checked ? ' checked' : '');
-      cb.setAttribute('role', 'checkbox');
-      cb.setAttribute('aria-checked', c.checked ? 'true' : 'false');
-      cb.setAttribute('aria-label', 'Check ' + (idx + 1) + ': ' + (c.text || ''));
-      cb.setAttribute('tabindex', '0');
-      cb.addEventListener('click', () => {
-        toggleReviewCheck(task, c, { onRefresh: () => openTaskDetail(task, { focusTitle: false }) });
-      });
-      cb.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); cb.click(); }
-      });
-      const text = document.createElement('span');
-      text.className = 'td-review-check-text';
-      appendCheckText(text, c.text || '', id => idButton(id, 'rp-link rp-review-id'), t => document.createTextNode(t));
-      row.appendChild(cb);
-      row.appendChild(text);
-      if (c.handedTo) { text.appendChild(document.createTextNode(' → ')); text.appendChild(idButton(c.handedTo, 'rp-link rp-review-id')); }
-      const videoHost = c.video ? document.createElement('div') : null;
-      if (videoHost) row.appendChild(playVideoButton(c, idx + 1, videoHost));
-      list.appendChild(row);
-      if (videoHost) list.appendChild(videoHost);
-      if (c.audio) list.appendChild(audioPlayer(c, idx + 1));
-      if (c.noRef) list.appendChild(Object.assign(document.createElement('div'), { className: 'rp-check-muted', textContent: `No reference: ${c.noRef}` }));
-      unsentNotes(task).filter(x => x.check === c.text).forEach(x => list.appendChild(reviewNoteRow(task, x, { onChange: reviewNotesChanged })));
-      list.appendChild(reviewNoteAddRow(task, {
-        check: c.text, key: idx, placeholder: 'Note on this check… Enter saves', label: 'Note on check ' + (idx + 1), onChange: reviewNotesChanged,
-      }));
-    };
-    // Checks sharing a saved project sit together under one header; the rest keep their order after.
-    for (const group of groupChecksByProject(task.checks)) {
-      if (group.project) list.appendChild(projectGroupHeader(group.project));
-      group.items.forEach(({ check, index }) => addCheck(check, index));
-    }
-    box.appendChild(list);
-  }
-
-  if (inReview) {
-    const general = document.createElement('div');
-    general.className = 'td-review-notes-general';
-    const checkTexts = new Set((task.checks || []).map(c => c.text));
-    unsentNotes(task).filter(x => !x.check || !checkTexts.has(x.check)).forEach(x => general.appendChild(reviewNoteRow(task, x, { onChange: reviewNotesChanged })));
-    general.appendChild(reviewNoteAddRow(task, {
-      key: 'general', placeholder: 'General note or idea… Enter saves', label: 'General note', onChange: reviewNotesChanged,
+  // PRO162: the same check grid the Plan page draws (one renderer: run-plan-review.js renderCheckGrid), which
+  // also holds the notes for each check and the general note row.
+  if (showsChecks) {
+    box.appendChild(buildCheckGrid(task, {
+      getState,
+      refresh: () => openTaskDetail(task, { focusTitle: false }),
+      toast: showStatus,
     }));
-    box.appendChild(general);
   }
 
   const resolvedAsks = renderResolvedAsks(getState(), task);
