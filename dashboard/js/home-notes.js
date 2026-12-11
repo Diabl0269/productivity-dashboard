@@ -12,6 +12,7 @@ import { activeMainTab } from './state.js';
 import { noteKeyOpens, pageLabel } from '../../shared/home-keymap.js';
 import { NOTE_KINDS, addFreeNote, FREE_ID } from '../../shared/review-notes.js';
 import { laneDisplayName } from '../../shared/run-plan.js';
+import { laneProjectMap } from '../../shared/area-project.js';
 import { uploadNoteImage, buildThumb, acceptImageFiles, pastedImageFiles } from './note-images-ui.js';
 import { commitReviewChange, isTaskDetailOpen } from './task-detail.js';
 import { isTaskCreateOpen } from './task-create.js';
@@ -37,15 +38,17 @@ const lsDo = (fn) => { try { return fn(localStorage); } catch { return null; } }
 export function placeOptions(config) {
   const out = [];
   if (!config) return out;
+  const byLane = laneProjectMap(config); // PRO163: the one lane -> project map File review uses too
+  const projectOf = (lane, fallback) => (lane && byLane[lane]) || fallback;
   for (const g of config.groups || []) {
     const groupProject = (g.keywordProjects || []).find(Boolean) || null;
-    out.push({ id: g.id, name: g.name, label: g.name, depth: 0, lane: (g.lanes || [])[0] || null, project: groupProject });
+    out.push({ id: g.id, name: g.name, label: g.name, depth: 0, lane: (g.lanes || [])[0] || null, project: projectOf((g.lanes || [])[0], groupProject) });
     for (const a of g.areas || []) {
       const lane = (a.lanes || [])[0] || null;
       const project = (a.projects || [])[0] || groupProject;
-      out.push({ id: a.id, name: a.name, label: a.name, depth: 1, lane, project });
+      out.push({ id: a.id, name: a.name, label: a.name, depth: 1, lane, project: projectOf(lane, project) });
       for (const p of a.parts || []) {
-        out.push({ id: p.id, name: p.name, label: p.name, depth: 2, lane: (p.lanes || [])[0] || lane, project: (p.projects || [])[0] || project });
+        out.push({ id: p.id, name: p.name, label: p.name, depth: 2, lane: (p.lanes || [])[0] || lane, project: projectOf((p.lanes || [])[0] || lane, (p.projects || [])[0] || project) });
       }
     }
   }

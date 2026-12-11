@@ -146,6 +146,7 @@ import {
   NOTE_KINDS, addReviewNote, editReviewNote, setNoteState, parseNoteHandle, parseAskHandle, dismissAnswer, noteLine, unsentNotes, hasUnsentNotes, pendingReviewNotes,
 } from '../../shared/review-notes.js';
 import { planFiling, applyFiling, pendingAnswers } from '../../shared/review-filing.js';
+import { loadLaneProjects } from '../lib/lane-projects.js';
 import { proofGateProblem, splitForceReason } from '../../shared/proof-gate.js';
 import { openPrGate, inheritHeldCheckEvidence, NO_SYNTH_PROJECT } from '../lib/open-pr-gate.js';
 import { reviewOverlap, applyLinks, ticketAndEpic } from '../lib/ask-overlap.js';
@@ -3457,6 +3458,8 @@ const SUBCOMMANDS = {
   split:         cmdSplit,
 };
 
+const FILING_SUBCOMMANDS = new Set(['notes', 'answer', 'ask', 'asks']);
+
 export default async function tasks(argv) {
   const sub = argv[0];
 
@@ -3464,6 +3467,8 @@ export default async function tasks(argv) {
     print(USAGE);
     process.exit(0);
   }
+
+  if (FILING_SUBCOMMANDS.has(sub)) loadLaneProjects(); // PRO163: File review files app lanes under their child project
 
   const handler = SUBCOMMANDS[sub];
   if (!handler) {

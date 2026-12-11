@@ -20,6 +20,7 @@ import { epicOf, allChecksTicked, REVIEW_SECTION } from './review.js';
 import { unsentNotes, hasUnsentNotes, freeNotes, freeSource, freeHandle, isFreeSource, FREE_ID } from './review-notes.js';
 import { laneDisplayName } from './run-plan.js';
 import { autoByDefault } from './epic-ready.js';
+import { projectForArea } from './area-project.js';
 
 /** Sections whose epics still take new work. */
 export const OPEN_SECTIONS = ['inbox', 'backlog', 'todo', 'in-progress'];
@@ -31,6 +32,10 @@ const isLater = (epic) => /\(later\)\s*$/i.test(epic.title || '');
 const sameProject = (a, b) => (a || null) === (b || null);
 const capFirst = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 const lowerFirst = (s) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+
+/** Lane -> project map used when a caller passes none; the CLI sets it from the project's home config (PRO163). */
+let defaultLaneProjects = null;
+export function setDefaultLaneProjects(map) { defaultLaneProjects = map || null; }
 
 /** Sections whose answered asks the notes run picks up (the work is closed: nobody will read the answer). */
 const ANSWER_SECTIONS = ['done', REVIEW_SECTION, 'archive'];
@@ -116,9 +121,11 @@ function ownEpicWhileOpen(all, doc, task) {
 /**
  * Where every unsent note would go. `ticket` limits it to one noted ticket.
  * Returns { groups: [{ area, epic: { id|null, title, section, isNew, project }, items:
- * [{ handle, noteKind, title, sourceId }] }], unrouted: [{ handle, reason }] }.
+ * [{ handle, noteKind, title, sourceId, project }] }], unrouted: [{ handle, reason }] }.
+ * PRO163: `laneProjects` (lane -> project, shared/area-project.js) files a note saved under the umbrella project into
+ * the child project of its area (an app lane -> Frontend); `item.project` is the project its ticket gets.
  */
-export function planFiling(doc, { ticket } = {}) {
+export function planFiling(doc, { ticket, laneProjects = defaultLaneProjects } = {}) {
   const all = rows(doc);
   const groups = [];
   const unrouted = [];
@@ -145,7 +152,8 @@ export function planFiling(doc, { ticket } = {}) {
   for (const { task, note, handle, item: base } of entries) {
     const item = { handle, ...base };
     const area = noteArea(doc, task, note);
-    const project = task.project || null;
+    const project = projectForArea(task.project || null, area, laneProjects, doc.meta?.projects);
+    item.project = project; // own-epic branches below put the ticket back on its source's project
     let epic = null;
     let key;
     if (!area) {
@@ -153,6 +161,7 @@ export function planFiling(doc, { ticket } = {}) {
       if (own && OPEN_SECTIONS.includes(own.section)) {
         epic = { id: own.task.id, title: own.task.title, section: own.section, isNew: false, project: own.task.project || null };
         key = `own|${own.task.id}`;
+        item.project = task.project || null;
       } else {
         unrouted.push({ handle, reason: 'needs an area' });
         continue;
@@ -163,6 +172,7 @@ export function planFiling(doc, { ticket } = {}) {
       const own = ownEpicWhileOpen(all, doc, task);
       epic = { id: own.task.id, title: own.task.title, section: own.section, isNew: false, project: own.task.project || null };
       key = `own|${own.task.id}`;
+      item.project = task.project || null;
     } else if (note.kind === 'idea') {
       const hit = findEpic(all, area, project, OPEN_SECTIONS, t => isLater(t) || t.title === `${laneDisplayName(area)}: later`);
       epic = hit
@@ -220,9 +230,10 @@ function fileAnswer(item, { byId, add, epicId, now, out }) {
   const ask = (src?.asks || []).find(a => a && a.n === item.askN);
   if (!src || !ask || ask.state !== 'answered' || ask.filedAs) return;
   const ui = (src.labels || []).includes('ui') ? ['ui'] : [];
-  const id = out.newId(src.project || null);
+  const project = item.project !== undefined ? item.project : src.project || null;
+  const id = out.newId(project);
   add('todo', makeTask(id, item.title, {
-    parentId: epicId, project: src.project || null, reviewOf: src.id, now, section: 'todo', labels: ['model:sonnet', ...ui], description: describeAnswer(src, ask),
+    parentId: epicId, project, reviewOf: src.id, now, section: 'todo', labels: ['model:sonnet', ...ui], description: describeAnswer(src, ask),
   }));
   ask.filedAs = id;
   src.updated = now.slice(0, 10);
@@ -282,30 +293,31 @@ export function applyFiling(doc, plan, { newId, now = new Date().toISOString() }
       const note = free ? freeNote : (src?.reviewNotes || []).find(x => `${src.id}#${x.n}` === item.handle);
       if (!src || !note || note.state !== 'new') continue;
       const ui = (src.labels || []).includes('ui') ? ['ui'] : [];
-      const base = { parentId: epicId, project: src.project || null, reviewOf: free ? undefined : src.id, now };
+      const project = item.project !== undefined ? item.project : src.project || null;
+      const base = { parentId: epicId, project, reviewOf: free ? undefined : src.id, now };
       const text = note.text.trim() || IMAGE_ONLY_TEXT;
       const created = [];
       let filedId;
       if (note.kind === 'idea') {
-        filedId = newId(src.project || null);
+        filedId = newId(project);
         created.push(filedId);
         // PRO108: the ticket's section follows its epic. Under a todo / in-progress epic an idea is
         // runnable work (a backlog child there is skipped by auto-run); only a backlog epic keeps it in backlog.
         const ideaSection = e.section === 'todo' || e.section === 'in-progress' ? 'todo' : 'backlog';
         add(ideaSection, makeTask(filedId, item.title, { ...base, section: ideaSection, labels: ['model:sonnet', ...ui], description: describe(src, note, text) }));
       } else if (note.kind === 'design') {
-        const pickId = newId(src.project || null);
+        const pickId = newId(project);
         created.push(pickId);
         add('todo', makeTask(pickId, `Co-task: pick ${lowerFirst(text)}`.slice(0, TITLE_MAX), {
           ...base, section: 'todo', labels: ['design', 'model:opus', ...ui], description: describe(src, note, text),
         }));
-        filedId = newId(src.project || null);
+        filedId = newId(project);
         created.push(filedId);
         add('todo', makeTask(filedId, titleOf(`${text}, per the pick`), {
           ...base, section: 'todo', labels: ['model:sonnet', ...ui], blockedBy: [pickId], description: describe(src, note, text),
         }));
       } else {
-        filedId = newId(src.project || null);
+        filedId = newId(project);
         created.push(filedId);
         add('todo', makeTask(filedId, item.title, { ...base, section: 'todo', labels: ['model:sonnet', ...ui], description: describe(src, note, text) }));
       }
