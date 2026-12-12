@@ -12,14 +12,15 @@ import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { METRICS_SCHEMA } from '../../shared/metrics-schema.js';
+import { tokenHeaders } from './helpers/token.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
 const freePort = () => new Promise(resolve => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => resolve(p)); }); });
-function request(port, method, urlPath) {
+function request(port, method, urlPath, headers = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, method, path: urlPath }, res => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers }, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString() }));
@@ -54,7 +55,7 @@ test('serve.js: /api/metrics returns the payload; since and project are honoured
     if (proj) assert.equal(JSON.parse((await request(port, 'GET', `/api/metrics?project=${proj}`)).body).filters.project, proj);
     assert.equal((await request(port, 'GET', '/api/metrics?since=soon')).status, 400);
     assert.equal((await request(port, 'GET', '/api/metrics/collect')).status, 405);
-    const c = await request(port, 'POST', '/api/metrics/collect');
+    const c = await request(port, 'POST', '/api/metrics/collect', tokenHeaders(dir));
     assert.equal(c.status, 200, c.body);
     const out = JSON.parse(c.body);
     assert.equal(out.ok, true);

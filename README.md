@@ -410,6 +410,10 @@ You can also manage scheduled agents through the Claude Desktop app UI:
 
 ## API Endpoints
 
+**Who may call it** (`server/local-auth.js`): requests must name `127.0.0.1:<port>` or `localhost:<port>` and, when they carry an `Origin`, come from that same address; no CORS headers are sent. Everything except `GET`, `HEAD` and `OPTIONS` also needs the header `X-Dashboard-Token`. The token is created once in `$CH_HOME/.local-token` (or `~/.config/productivity-dashboard/local-token` when the data lives in the repo) and the dashboard page gets it automatically; a script reads it from the file. `POST /api/save` writes only `tasks.json`, `CLAUDE.md` and `memory/**/*.md`.
+
+**Cloud inbox** (`scripts/cloud-inbox-tick.mjs`): applies the `ch tasks` commands cloud sessions file on the backup repo's `cloud-inbox` branch. The autorun tick runs it every 10 minutes; it logs to `~/Library/Logs/productivity-dashboard-cloud-inbox.log`, records each command in `$CH_HOME/cloud-inbox-applied.jsonl` so none runs twice, and always exits 0.
+
 The `serve.js` server provides:
 
 | Endpoint | Method | Description |

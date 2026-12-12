@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { estimatorFor, formatRange, usd, accuracyReport, estimateAtStartOf } from '../../shared/cost-estimate.js';
 import { buildMetricsPayload } from '../../shared/metrics-payload.js';
 import { costLine } from '../../dashboard/js/ticket-cost-ui.js';
+import { tokenHeaders } from './helpers/token.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CH = path.join(ROOT, 'ch');
@@ -206,9 +207,9 @@ test('ch metrics estimate: one ticket, an epic per child, the samples summary, j
 });
 
 const freePort = () => new Promise(resolve => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => resolve(p)); }); });
-function get(port, urlPath, method = 'GET') {
+function get(port, urlPath, method = 'GET', headers = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, method, path: urlPath }, res => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers }, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString() }));
@@ -241,7 +242,7 @@ test('serve.js: /api/metrics/ticket-cost and /api/metrics/estimates', async () =
     assert.equal(many.T1.highUSD, 4.75);
     assert.equal(many.NOPE, null);
     assert.equal((await get(port, '/api/metrics/ticket-cost')).status, 400);
-    assert.equal((await get(port, '/api/metrics/estimates', 'POST')).status, 405);
+    assert.equal((await get(port, '/api/metrics/estimates', 'POST', tokenHeaders(dir))).status, 405);
   } finally {
     child.kill();
     fs.rmSync(dir, { recursive: true, force: true });

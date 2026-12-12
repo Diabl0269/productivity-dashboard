@@ -12,6 +12,7 @@ import net from 'node:net';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { tokenHeaders } from './helpers/token.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -63,7 +64,7 @@ test('serve.js: /tasks.json gzip, 304 and compact baseContent save', async () =>
     // A save whose baseContent is the compact text (what a gzip client holds) is not a conflict.
     const doc = JSON.parse(compact);
     const save = await request(port, 'POST', '/api/save', {
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...tokenHeaders(dir) },
       body: JSON.stringify({ path: 'tasks.json', content: JSON.stringify(doc, null, 2), baseContent: compact }),
     });
     assert.equal(save.status, 200, save.raw.toString());

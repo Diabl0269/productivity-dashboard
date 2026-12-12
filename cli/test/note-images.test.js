@@ -20,6 +20,7 @@ import {
 } from '../../shared/note-images.js';
 import { loadTasksJson, serializeTasksJson } from '../../dashboard/js/tasks-json.js';
 import { editNoteAt, appendNote } from '../../dashboard/js/task-fields.js';
+import { tokenHeaders } from './helpers/token.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_SAMPLE = path.join(__dirname, 'fixtures/tasks.sample.json');
@@ -236,9 +237,10 @@ test('editNoteAt: edit, stamp, keep at, bounds, images', () => {
 function freePort() {
   return new Promise((resolve) => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => resolve(p)); }); });
 }
+let auth = {}; // the running server's local token header
 function request(port, method, urlPath, body) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers: body ? { 'Content-Type': 'application/json' } : {} }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers: body ? { 'Content-Type': 'application/json', ...auth } : {} }, (res) => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
@@ -258,6 +260,7 @@ test('serve.js: upload then GET returns bytes and type; bad requests are rejecte
       try { await request(port, 'GET', '/api/memory-manifest'); break; } catch { await new Promise(r => setTimeout(r, 100)); }
     }
     const png = makePng(3, 3);
+    auth = tokenHeaders(dir);
     const up = await request(port, 'POST', '/api/note-image', { ticketId: 'T1', filename: 'a.png', dataBase64: png.toString('base64') });
     assert.equal(up.status, 200, up.body.toString());
     const { path: rel } = JSON.parse(up.body.toString());
