@@ -12,11 +12,13 @@ const CHUNK = 200;
 
 let getState = null;
 let getRenderTasks = null;
+let onFilled = null;
 
 /** Late-bound like the other modules (tasks-main.js wires it) so this file never imports the view code. */
-export function setFullCallbacks({ stateFn, renderFn }) {
+export function setFullCallbacks({ stateFn, renderFn, filledFn }) {
   getState = stateFn;
-  getRenderTasks = renderFn || null;
+  getRenderTasks = renderFn || null; // after the whole archive: re-run filters and searches
+  onFilled = filledFn || null; // after single tickets: nothing on screen changed, only caches are old
 }
 
 export function isStub(task) { return !!task && task.stub === true; }
@@ -42,7 +44,16 @@ function applyTickets(state, tickets) {
     const canon = baseCanonOf(full.id);
     // Unedited: its serialised form is still what the base holds for the stub.
     if (canon === null || JSON.stringify(serializeTicketRow(hit.row)) !== canon) continue;
-    Object.assign(hit.row, { ...loadTicketRow(full, hit.section), id: hit.row.id });
+    const loaded = { ...loadTicketRow(full, hit.section), id: hit.row.id };
+    // PRO177: the open panel keeps nodes it already drew, so a list they hold stays the same array.
+    for (const [key, value] of Object.entries(loaded)) {
+      const current = hit.row[key];
+      if (Array.isArray(current) && Array.isArray(value) && current !== value) {
+        current.splice(0, current.length, ...value);
+        loaded[key] = current;
+      }
+    }
+    Object.assign(hit.row, loaded);
     filled.push(full);
     changed = true;
   }
@@ -59,8 +70,10 @@ async function fetchTickets(query) {
   } catch { return null; }
 }
 
-function finish(state, tickets) {
-  if (applyTickets(state, tickets)) getRenderTasks?.()();
+function finish(state, tickets, { redraw = false } = {}) {
+  if (!applyTickets(state, tickets)) return;
+  if (redraw) getRenderTasks?.()();
+  else onFilled?.();
 }
 
 const inflight = new Map(); // ticket id -> promise of its chunk
@@ -106,7 +119,7 @@ export function ensureArchiveFull() {
   run.promise = (async () => {
     const tickets = await fetchTickets('section=archive');
     if (!tickets) { archiveRun = null; return false; }
-    finish(state, tickets);
+    finish(state, tickets, { redraw: true });
     run.remaining = stubCount(state);
     run.done = true;
     return true;

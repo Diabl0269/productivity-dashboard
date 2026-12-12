@@ -29,6 +29,7 @@ import { isTaskDetailOpen } from './task-detail.js';
 import { isTaskCreateOpen } from './task-create.js';
 import { needsYou } from '../../shared/home-needs-you.js';
 import { landOn } from './home-jump.js';
+import { holdForData, lanesDataReady } from './loading.js';
 import { selectedTag, setSelectedTag } from './ask-tag-ui.js';
 import { selectedEpicIds, projectScopeOf, scopeIds, selectedPlaceName } from './home-where.js';
 import { fillEpicEstimates } from './ticket-cost-ui.js';
@@ -271,8 +272,12 @@ function foldSection(sec, id, label, count, folds, onFold) {
 function draw(root, ctx, page, { animate = false } = {}) {
   const scroller = root.closest('.hm-centre');
   const keepTop = scroller ? scroller.scrollTop : 0; // PRO148: a redraw never jumps the page
+  // PRO177: one placeholder until the first data; a view that has drawn never goes back to it.
+  const held = !!root.querySelector('.load-wait');
+  if (!mounted?.drawn && holdForData(root, lanesDataReady(ctx.state(), ctx.home()), 'Loading lanes')) return;
+  if (mounted) mounted.drawn = true;
   root.textContent = '';
-  const wrap = el('div', 'hl' + ((animate || swapNext) && !reducedMotion() ? ' hl-swap' : ''));
+  const wrap = el('div', 'hl' + ((animate || swapNext || held) && !reducedMotion() ? ' hl-swap' : ''));
   swapNext = false;
   root.appendChild(wrap);
   installHover(wrap, ctx.state);
@@ -426,6 +431,7 @@ registerHomeView({
   id: 'lanes',
   label: 'Lanes',
   key: 3,
+  repaintsOnConfig: true,
   render(root, ctx) {
     const page = createPlanCtx({
       getState: ctx.state,
@@ -495,12 +501,13 @@ registerStripItem({
     const set = mounted ? (placeScope(ctx)?.set || null) : scopeIds(ctx);
     const shows = set ? scopeTest(ctx.doc(), set) : () => true;
     let n = { count: 0, decisions: 0, reviews: 0 };
-    try { if (state?.tasks) n = forYouNeeds(ctx.doc(), shows); } catch { /* stays 0 */ }
+    const waiting = !state?.sections?.length && !state?.loadFailed; // PRO177: no "0" before the tasks are in
+    try { if (!waiting && state?.tasks) n = forYouNeeds(ctx.doc(), shows); } catch { /* stays 0 */ }
     const btn = el('button', 'hl-strip-btn');
     btn.type = 'button';
     btn.dataset.hmKey = 'strip-for-you';
-    btn.append(el('span', 'hm-strip-label', 'For you'), el('span', 'hm-strip-count hl-strip-count', String(n.count)));
-    btn.appendChild(el('span', 'hm-strip-note', `${n.decisions} ${n.decisions === 1 ? 'decision' : 'decisions'} · ${n.reviews} to review`));
+    btn.append(el('span', 'hm-strip-label', 'For you'), el('span', 'hm-strip-count hl-strip-count', waiting ? '…' : String(n.count)));
+    btn.appendChild(el('span', 'hm-strip-note', waiting ? 'loading' : `${n.decisions} ${n.decisions === 1 ? 'decision' : 'decisions'} · ${n.reviews} to review`));
     btn.setAttribute('aria-label', `For you: ${n.count} in all, ${n.decisions} decision${n.decisions === 1 ? '' : 's'} and ${n.reviews} to review. Open the Lanes view at For you`);
     btn.addEventListener('click', () => {
       if (mounted) { scrollToSection(mounted.root.querySelector('.hl') || mounted.root, 'foryou'); return; }

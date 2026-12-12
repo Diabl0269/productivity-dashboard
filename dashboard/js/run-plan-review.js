@@ -122,7 +122,7 @@ export function renderCheckGrid(ctx, task) {
       what.appendChild(el('span', 'rp-check-muted', `No video: ${c.noVideo}`));
     }
     // PRO100: the exact build the project opens in (and whether it has the change), or why there is no project.
-    for (const extra of [checkBuildChip(task, c, allTasks(ctx), ctx.redraw), noProjectNote(c)]) {
+    for (const extra of [checkBuildChip(task, c, allTasks(ctx)), noProjectNote(c)]) {
       if (extra) { what.appendChild(document.createTextNode(' ')); what.appendChild(extra); }
     }
     if (c.audio) what.appendChild(audioPlayer(c, i + 1));
@@ -366,7 +366,7 @@ export function renderReviewList(ctx, items, asks = [], interps = []) {
     li.appendChild(el('div', 'rp-title', item.title));
     const shipped = item.result?.shipped?.[0];
     if (shipped) li.appendChild(el('div', 'rp-why', truncate(shipped, SHIPPED_MAX)));
-    const build = buildFreshnessNote(task, allTasks(ctx), ctx.redraw);
+    const build = buildFreshnessNote(task, allTasks(ctx));
     if (build) li.appendChild(build);
     const from = reviewOfNote(item.reviewOf);
     if (from) li.appendChild(from);
