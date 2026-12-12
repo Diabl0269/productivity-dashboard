@@ -21,6 +21,7 @@ import { unsentNotes, hasUnsentNotes, freeNotes, freeSource, freeHandle, isFreeS
 import { laneDisplayName } from './run-plan.js';
 import { autoByDefault } from './epic-ready.js';
 import { projectForArea } from './area-project.js';
+import { unansweredPickBlock } from './pick-close-guard.js';
 
 /** Sections whose epics still take new work. */
 export const OPEN_SECTIONS = ['inbox', 'backlog', 'todo', 'in-progress'];
@@ -350,7 +351,7 @@ export function applyFiling(doc, plan, { newId, now = new Date().toISOString() }
 
   for (const id of touched) {
     const row = rows(doc).find(r => r.task.id === id);
-    if (!row || row.section !== REVIEW_SECTION || hasUnsentNotes(row.task) || !allChecksTicked(row.task)) continue;
+    if (!row || row.section !== REVIEW_SECTION || hasUnsentNotes(row.task) || !allChecksTicked(row.task) || unansweredPickBlock(row.task)) continue;
     const from = sec(REVIEW_SECTION);
     from.tasks = from.tasks.filter(t => t !== row.task);
     row.task.checked = true;
