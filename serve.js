@@ -5,6 +5,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { loadToken, tokenPath, refusal, withToken, savablePath } = require('./server/local-auth.js');
 
 const PORT = process.env.PORT || process.argv[2] || 3000;
 const ROOT = __dirname;
@@ -127,7 +128,7 @@ function resolveFsDocRef(ref, allowedRoots) {
 }
 
 const MIME_TYPES = {
-  '.html': 'text/html', '.css': 'text/css', '.js': 'application/javascript',
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'application/javascript',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json',
   '.md': 'text/markdown', '.png': 'image/png',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
@@ -212,6 +213,8 @@ setInterval((() => {
   };
 })(), 500).unref();
 
+const LOCAL_TOKEN = loadToken(tokenPath({ dataRoot: DATA_ROOT, root: ROOT }));
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   const label = `${req.method} ${url.pathname}`;
@@ -223,15 +226,20 @@ const server = http.createServer(async (req, res) => {
     if (ms > 1500) console.log(`[slow] ${label} took ${(ms / 1000).toFixed(1)}s`);
   });
 
-  // CORS headers for all responses
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
-  };
+  // No Access-Control-Allow-* headers anywhere: only this server's own pages may read or change things
+  // (server/local-auth.js). The empty object keeps the route modules' signature.
+  const corsHeaders = {};
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+
+  const refused = refusal(req, LOCAL_TOKEN);
+  if (refused) {
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: refused }));
+    return;
+  }
 
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, corsHeaders);
+    res.writeHead(204);
     res.end();
     return;
   }
@@ -338,9 +346,9 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = JSON.parse(await readBody(req));
       const relPath = body.path;
-      if (!relPath || (!relPath.endsWith('.md') && !relPath.endsWith('.json'))) {
-        res.writeHead(400, { ...corsHeaders, 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Only .md and .json files allowed' }));
+      if (!savablePath(relPath)) {
+        res.writeHead(403, { ...corsHeaders, 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Only tasks.json, CLAUDE.md and memory/*.md can be saved' }));
         return;
       }
       if (relPath === 'tasks.json') {
@@ -372,13 +380,7 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify({ ok: true }));
         return;
       }
-      const saveRoot = rootFor(relPath);
-      const absPath = path.resolve(saveRoot, relPath);
-      if (!absPath.startsWith(saveRoot)) {
-        res.writeHead(403, { ...corsHeaders, 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Path outside project root' }));
-        return;
-      }
+      const absPath = path.resolve(rootFor(relPath), relPath);
       const dir = path.dirname(absPath);
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
       if (body.baseContent !== undefined && fs.existsSync(absPath)) {
@@ -1082,7 +1084,20 @@ const server = http.createServer(async (req, res) => {
   }
 
   // Static file serving
-  const relPath = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+  let relPath;
+  try {
+    relPath = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+  } catch {
+    res.writeHead(400);
+    res.end('Bad request');
+    return;
+  }
+  // Nothing hidden is served (.git, .claude, the local token), and no ".." survives percent-decoding.
+  if (relPath.split(/[\\/]/).some((seg) => seg.startsWith('.'))) {
+    res.writeHead(404);
+    res.end('Not found');
+    return;
+  }
   const serveRoot = rootFor(relPath);
   let filePath = path.join(serveRoot, relPath);
   if (filePath.endsWith('/')) filePath = path.join(filePath, 'index.html');
@@ -1108,8 +1123,8 @@ const server = http.createServer(async (req, res) => {
         if (fs.existsSync(spaIndex)) {
           // PRO127: the <base> goes into the HTML itself so nested routes load ./styles and ./js from /dashboard/
           import('./server/spa-index.js').then(({ withBase }) => {
-            res.writeHead(200, { ...corsHeaders, 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
-            res.end(withBase(fs.readFileSync(spaIndex, 'utf8'), url.pathname));
+            res.writeHead(200, { ...corsHeaders, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+            res.end(withToken(withBase(fs.readFileSync(spaIndex, 'utf8'), url.pathname), LOCAL_TOKEN));
           });
           return;
         }
@@ -1122,6 +1137,10 @@ const server = http.createServer(async (req, res) => {
     const mime = MIME_TYPES[ext] || 'application/octet-stream';
     const noCache = ['.html', '.js', '.css', '.json'].includes(ext);
     res.writeHead(200, { ...corsHeaders, 'Content-Type': mime, ...(noCache && { 'Cache-Control': 'no-store' }) });
+    if (filePath === path.join(ROOT, 'dashboard', 'index.html')) {
+      res.end(withToken(fs.readFileSync(filePath, 'utf8'), LOCAL_TOKEN));
+      return;
+    }
     fs.createReadStream(filePath).pipe(res);
   });
 });

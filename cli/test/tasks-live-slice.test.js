@@ -18,6 +18,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { writeTasksDoc, readTasksDoc, readTasksText, readTasksLiveTextWithSignature, ticketPath, tasksEtag, tasksRev } from '../../shared/tasks-files.js';
 import { liveSlice, stubOf, isStub } from '../../shared/tasks-slice.js';
+import { tokenHeaders } from './helpers/token.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(here, '../..');
@@ -181,7 +182,7 @@ test('serve.js: GET /api/tickets by ids and by section, bad id is 400', async ()
     assert.equal((await request(port, 'GET', '/api/tickets?ids=Z1,../x', { headers: ID })).status, 400);
     assert.equal((await request(port, 'GET', '/api/tickets', { headers: ID })).status, 400);
     assert.equal((await request(port, 'GET', `/api/tickets?ids=${Array.from({ length: 501 }, (_, i) => `T${i}`).join(',')}`, { headers: ID })).status, 400);
-    assert.equal((await request(port, 'POST', '/api/tickets', { headers: { 'Content-Type': 'application/json' }, body: '{}' })).status === 405, false, 'POST is still the save route');
+    assert.equal((await request(port, 'POST', '/api/tickets', { headers: { 'Content-Type': 'application/json', ...tokenHeaders(root) }, body: '{}' })).status === 405, false, 'POST is still the save route');
   });
 });
 
@@ -206,7 +207,9 @@ async function withTab(root, fn, { hook } = {}) {
       const method = init?.method || 'GET';
       log.push({ method, url: p, body: init?.body });
       if (hook) { const r = await hook(p, method, init); if (r) return r; }
-      return real(`http://127.0.0.1:${port}${p.startsWith('/') ? p : '/' + p}`, init);
+      // The served page's injected script adds the token to the dashboard's writes; do the same here.
+      const sent = method === 'GET' ? init : { ...init, headers: { ...init.headers, ...tokenHeaders(root) } };
+      return real(`http://127.0.0.1:${port}${p.startsWith('/') ? p : '/' + p}`, sent);
     };
     try {
       ticketIo.resetTicketSave();

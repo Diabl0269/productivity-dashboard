@@ -19,6 +19,7 @@ import {
   writeTasksDoc, readTasksDoc, tasksRev, tasksChangesSince, bumpTasksRev, revPath, REV_LOG_MAX, REV_IDS_MAX,
 } from '../../shared/tasks-files.js';
 import { patchTasksDoc } from '../../shared/tasks-changes.js';
+import { tokenHeaders } from './helpers/token.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(here, '../..');
@@ -191,7 +192,7 @@ test('serve.js: a per-ticket save answers with the new revision', async () => {
     const first = await request(port, 'GET', '/tasks.json', { headers: { 'Accept-Encoding': 'identity' } });
     const base = JSON.parse(first.text).sections[0].tasks[0];
     const body = JSON.stringify({ baseEtag: first.headers.etag, changes: [{ id: 'T1', base, next: { ...base, title: 'saved' } }], moves: [], removes: [] });
-    const res = await request(port, 'POST', '/api/tickets', { headers: { 'Content-Type': 'application/json' }, body });
+    const res = await request(port, 'POST', '/api/tickets', { headers: { 'Content-Type': 'application/json', ...tokenHeaders(root) }, body });
     assert.equal(res.status, 200, res.text);
     assert.equal(JSON.parse(res.text).rev, tasksRev(root).rev);
   });

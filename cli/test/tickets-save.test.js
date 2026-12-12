@@ -19,6 +19,7 @@ import {
   writeTasksDoc, readTasksDoc, readTasksText, ticketPath, indexPath, tasksEtag, splitDoc,
 } from '../../shared/tasks-files.js';
 import { hasStubTicket, applyTicketSave } from '../../shared/tasks-ticket-save.js';
+import { tokenHeaders } from './helpers/token.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(here, '../..');
@@ -274,9 +275,9 @@ test('single-file layout: the per-ticket save rewrites the one file', async () =
 });
 
 const freePort = () => new Promise(resolve => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => resolve(p)); }); });
-function request(port, method, urlPath, body) {
+function request(port, method, urlPath, body, auth = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers: { 'Content-Type': 'application/json' } }, res => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers: { 'Content-Type': 'application/json', ...auth } }, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString() }));
@@ -296,17 +297,18 @@ test('serve.js: POST /api/tickets saves one ticket; the whole-tracker save refus
     for (let i = 0; i < 50; i++) {
       try { await request(port, 'GET', '/api/memory-manifest'); break; } catch { await new Promise(r => setTimeout(r, 100)); }
     }
+    const auth = tokenHeaders(root);
     const base = fileJson(root, 'A1');
     const ok = await request(port, 'POST', '/api/tickets', JSON.stringify({
       changes: [{ id: 'A1', base, next: { ...base, title: 'over http' } }], moves: [], removes: [],
-    }));
+    }), auth);
     assert.equal(ok.status, 200, ok.text);
     assert.equal(fileJson(root, 'A1').title, 'over http');
 
     const sliced = readTasksDoc(root);
     sliced.sections[2].tasks = sliced.sections[2].tasks.map(stubOf);
-    const refused = await request(port, 'POST', '/api/save', JSON.stringify({ path: 'tasks.json', content: docText(sliced) }));
-    assert.equal(refused.status, 400);
+    const refused = await request(port, 'POST', '/api/save', JSON.stringify({ path: 'tasks.json', content: docText(sliced) }), auth);
+    assert.equal(refused.status, 400, refused.text);
     assert.equal(fileJson(root, 'Z1').description, 'long description of Z1');
   } finally {
     child.kill();

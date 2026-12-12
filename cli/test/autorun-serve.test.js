@@ -11,14 +11,16 @@ import http from 'node:http';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { tokenHeaders } from './helpers/token.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
 const freePort = () => new Promise(resolve => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+let auth = {}; // the running server's local token header
 function request(port, method, urlPath, body) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers: { 'Content-Type': 'application/json' } }, res => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers: { 'Content-Type': 'application/json', ...auth } }, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString() }));
@@ -40,6 +42,7 @@ test('serve.js: /api/autorun reads defaults, validates, merge-writes autorun.jso
     for (let i = 0; i < 50; i++) {
       try { await request(port, 'GET', '/api/memory-manifest'); break; } catch { await new Promise(r => setTimeout(r, 100)); }
     }
+    auth = tokenHeaders(dir);
     // Missing file: all defaults, switch on.
     let r = await request(port, 'GET', '/api/autorun');
     assert.equal(r.status, 200, r.body);

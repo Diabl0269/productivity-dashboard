@@ -16,6 +16,7 @@ import {
   tasksLayout, readTasksDoc, readTasksText, writeTasksDoc, writeSplit, splitDoc,
   migrateToSplit, layoutWarnings, stringifyDoc, indexPath, ticketPath, ticketsDir, singlePath,
 } from '../../shared/tasks-files.js';
+import { tokenHeaders } from './helpers/token.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_SAMPLE = path.join(__dirname, 'fixtures/tasks.sample.json');
@@ -219,7 +220,7 @@ async function withServer(home, fn) {
       child.stdout.on('data', d => { if (String(d).includes('Dashboard:')) resolve(); });
       child.on('exit', code => reject(new Error(`serve.js exited ${code}`)));
     });
-    await fn(`http://127.0.0.1:${port}`);
+    await fn(`http://127.0.0.1:${port}`, tokenHeaders(home));
   } finally {
     child.kill();
   }
@@ -228,7 +229,7 @@ async function withServer(home, fn) {
 test('serve.js serves the assembled document and saves back into tasks.d', async () => {
   const home = tmpHome();
   assert.equal(runCli(['tasks', 'split'], home).status, 0);
-  await withServer(home, async (base) => {
+  await withServer(home, async (base, headers) => {
     // identity: the byte-for-byte text (a gzip client gets the compact document, PRO165)
     const got = await fetch(`${base}/tasks.json`, { headers: { 'Accept-Encoding': 'identity' } });
     assert.equal(got.status, 200);
@@ -242,6 +243,7 @@ test('serve.js serves the assembled document and saves back into tasks.d', async
     first.title = 'Saved from the dashboard';
     const save = await fetch(`${base}/api/save`, {
       method: 'POST',
+      headers,
       body: JSON.stringify({ path: 'tasks.json', content: JSON.stringify(doc), baseContent: JSON.stringify(JSON.parse(text)) }),
     });
     assert.equal(save.status, 200, await save.text());
@@ -251,16 +253,17 @@ test('serve.js serves the assembled document and saves back into tasks.d', async
     // A stale base is a conflict and writes nothing.
     const stale = await fetch(`${base}/api/save`, {
       method: 'POST',
+      headers,
       body: JSON.stringify({ path: 'tasks.json', content: text, baseContent: text }),
     });
     assert.equal(stale.status, 409);
     assert.equal(JSON.parse(fs.readFileSync(ticketPath(home, first.id), 'utf8')).title, 'Saved from the dashboard');
 
     // Backup and restore through the dashboard endpoints.
-    const b = await (await fetch(`${base}/api/tasks-backup`, { method: 'POST' })).json();
+    const b = await (await fetch(`${base}/api/tasks-backup`, { method: 'POST', headers })).json();
     assert.ok(b.name);
     const files = fs.readdirSync(ticketsDir(home)).length;
-    const restore = await fetch(`${base}/api/tasks-restore`, { method: 'POST', body: JSON.stringify({ name: b.name }) });
+    const restore = await fetch(`${base}/api/tasks-restore`, { method: 'POST', headers, body: JSON.stringify({ name: b.name }) });
     assert.equal(restore.status, 200);
     assert.equal(fs.readdirSync(ticketsDir(home)).length, files);
   });
