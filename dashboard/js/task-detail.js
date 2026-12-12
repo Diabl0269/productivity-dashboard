@@ -7,6 +7,8 @@
 
 import { markChanged } from './tasks-io.js';
 import { isStub, ensureFull } from './tasks-full.js';
+import { showPending, clearPending, patchBoxes, keepFilled, revealBoxes } from './task-detail-fill.js';
+import { keepFocusAndScroll } from './home-keep.js';
 import { createClaudeLaunchButton } from './claude-launch.js';
 import { todayStr } from './tasks-parser.js';
 import { deleteTask, moveTask } from './tasks-board.js';
@@ -205,12 +207,29 @@ export function openTaskDetail(task, opts = {}) {
 
   if (!opts.fromRoute && isRoutingReady()) syncUrl();
 
-  // PRO168: an archive ticket opens as a stub; show it now, load the full ticket, then rebuild if still open.
+  // PRO168: an archive ticket opens as a stub; show it now, load the full ticket, then fill its panes (PRO177).
   if (isStub(task) && task.taskId) {
+    showPending(document.getElementById('tdBody'));
     ensureFull([task.taskId]).then(() => {
-      if (activeTask === task && !isStub(task) && isTaskDetailOpen()) openTaskDetail(task, { focusTitle: false, fromRoute: true });
+      if (activeTask === task && isTaskDetailOpen()) fillDetailBoxes(task);
     });
   }
+}
+
+/** PRO177: swap in what the full ticket holds, box by box. A ticket that could not load just loses its loader. */
+function fillDetailBoxes(task) {
+  const body = document.getElementById('tdBody');
+  if (!body) return;
+  const waited = clearPending(body);
+  if (!waited.length) return;
+  if (isStub(task)) return; // could not load: show what the stub has
+  const fresh = document.createElement('div');
+  fresh.className = body.className;
+  buildPanels(task, fresh);
+  keepFilled(body, fresh, '.td-focus-cost');
+  keepFocusAndScroll(body, () => patchBoxes(body, fresh));
+  revealBoxes(waited);
+  document.querySelector('#tdClaudeSlot .cl-split')?._sync?.();
 }
 
 /**
@@ -342,8 +361,7 @@ const DETAIL_TABS = [
 let activeDetailTab = 'essentials';
 let lastBuiltTaskId = null;
 
-function buildPanels(task) {
-  const body = document.getElementById('tdBody');
+function buildPanels(task, body = document.getElementById('tdBody')) {
   if (!body) return;
   // Rebuilding the same ticket (pin a panel, toggle a column, live refresh) keeps
   // the scroll position instead of jumping back to the top.

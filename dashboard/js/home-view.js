@@ -136,6 +136,18 @@ function redrawView() {
   if (def) repaint(def, current.el, current.ctx);
 }
 
+// PRO177: a view that draws everything from ctx (def.repaintsOnConfig) stays mounted when the config answers, so
+// nothing on screen is replaced. Others, and another project's page, are mounted anew.
+function applyConfigToView() {
+  const project = getProject();
+  if (!homeView(current.id)?.repaintsOnConfig || (current.project && current.project !== project)) {
+    mountView(current.id, { animate: false });
+    return;
+  }
+  current.project = project;
+  redrawView();
+}
+
 // ===== data =====
 
 async function loadHome() {
@@ -217,7 +229,7 @@ function onChange(event) {
       paintWhere();
       redrawInspector();
       for (const item of mountedItems) repaint(item.def, item.root, item.ctx);
-      if (current) mountView(current.id, { animate: false });
+      if (current) applyConfigToView();
       break;
     case 'registry':
       paintViewTabs();
@@ -297,6 +309,15 @@ export function refreshHomeView() {
   redrawInspector();
   for (const item of mountedItems) repaint(item.def, item.root, item.ctx);
   notify({ type: 'tasks' });
+}
+
+/** PRO177: tickets were filled in place (PRO168): the cached doc is old. Nothing on screen changes. */
+export function dropHomeDoc() { docCache = null; }
+
+/** PRO177: the archive loaded in full: only Tickets searches its text, so only that view (when showing) redraws. */
+export function refreshForFilledArchive() {
+  dropHomeDoc();
+  if (shell && isShowing() && current?.id === 'tickets') redrawView();
 }
 
 /** The registered view ids in switch order (for tests and other modules). */

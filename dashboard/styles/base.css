@@ -979,3 +979,11 @@ body.show-shortcuts .tab-shortcut {
   /* Overview stats: 2x2 grid */
   .task-summary-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* PRO177: the one loader. It fades in only when the wait passes ~150 ms. Under reduced motion it still waits,
+   then appears without a fade (the doubled class outranks the views' `* { animation: none !important }`). */
+.load-wait { font-size: 13px; color: var(--text-muted); padding: 8px 0; animation: load-wait-in 200ms ease 150ms both; }
+@keyframes load-wait-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .load-wait.load-wait { animation: load-wait-in 1ms linear 150ms both !important; }
+}
