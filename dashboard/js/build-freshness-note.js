@@ -3,6 +3,7 @@
 // an epic card reads its children's links, since the epic has none of its own.
 
 import { cardPrLinks, rollUpFreshness } from '../../shared/build-freshness-rollup.js';
+import { lateSlot, lookupLanded } from './loading.js';
 
 // Build freshness per PR link: url -> result, or null when nothing applies (kept for the page's life).
 const freshnessByUrl = new Map();
@@ -15,12 +16,17 @@ function el(tag, className, text) {
   return node;
 }
 
+/** True while a card has a PR link whose lookup has not answered yet. */
+export function freshnessWaiting(task, tasks) {
+  return typeof fetch === 'function' && cardPrLinks(task, tasks).some(({ url }) => !freshnessByUrl.has(url));
+}
+
 /**
  * The rolled-up freshness line of a review card ({ text, kind, ... }), or null while loading / when no
- * rule applies. `tasks` is every ticket (flat, dashboard shape); `rerender` is called once a lookup
- * lands. Fetches lazily. (PRO100: also read per check, see check-build-ui.js.)
+ * rule applies. `tasks` is every ticket (flat, dashboard shape). Fetches lazily; when a lookup lands the
+ * waiting nodes fill in place (lookupLanded). (PRO100: also read per check, see check-build-ui.js.)
  */
-export function buildFreshnessLine(task, tasks, rerender) {
+export function buildFreshnessLine(task, tasks) {
   const links = cardPrLinks(task, tasks);
   const entries = links.map(({ ticketId, url }) => {
     if (!freshnessByUrl.has(url) && !freshnessPending.has(url) && typeof fetch === 'function') {
@@ -28,7 +34,7 @@ export function buildFreshnessLine(task, tasks, rerender) {
       fetch(`/api/build-freshness?url=${encodeURIComponent(url)}`).then(r => (r.ok ? r.json() : null)).catch(() => null).then((res) => {
         freshnessPending.delete(url);
         freshnessByUrl.set(url, res && res.state ? res : null);
-        if (res && res.state && typeof rerender === 'function') rerender();
+        lookupLanded();
       });
     }
     return { ticketId, result: freshnessByUrl.has(url) ? freshnessByUrl.get(url) : undefined };
@@ -36,15 +42,35 @@ export function buildFreshnessLine(task, tasks, rerender) {
   return rollUpFreshness(entries, task?.taskId);
 }
 
-/** The "Your app: ..." note of a review card, or null (same lookup as buildFreshnessLine). */
-export function buildFreshnessNote(task, tasks, rerender) {
-  const line = buildFreshnessLine(task, tasks, rerender);
-  if (!line) return null;
-  const note = el('div', `rp-build rp-build-${line.kind}`, line.unknown ? line.text : `Your app: ${line.text}`);
+function fillNote(note, line) {
+  note.textContent = '';
+  note.className = `rp-build rp-build-${line.kind}`;
+  note.appendChild(document.createTextNode(line.unknown ? line.text : `Your app: ${line.text}`));
   if (line.staleIds) note.appendChild(document.createTextNode(`. Behind: ${line.staleIds.join(', ')}`));
   if (line.command) {
     note.appendChild(document.createTextNode('. Update: '));
     note.appendChild(el('code', null, line.command));
   }
-  return note;
+}
+
+/** True when a configured build rule covers one of the card's PR links, so a line will most likely come. */
+function lineExpected(task, tasks) {
+  const patterns = (globalThis.window?.dashboardConfig?.buildFreshness || []).map(r => r?.prPattern).filter(Boolean);
+  return cardPrLinks(task, tasks).some(({ url }) => patterns.some(p => url.includes(p)));
+}
+
+/**
+ * The "Your app: ..." note of a review card, or null when there is nothing to say. While the lookup is out it is
+ * an empty node, filled in place when the answer lands; it holds a line's height only when one is expected, so a
+ * link no rule covers never leaves a gap that closes again.
+ */
+export function buildFreshnessNote(task, tasks) {
+  if (!buildFreshnessLine(task, tasks) && !freshnessWaiting(task, tasks)) return null;
+  return lateSlot('div', (note) => {
+    const line = buildFreshnessLine(task, tasks);
+    const waiting = !line && freshnessWaiting(task, tasks);
+    if (line) fillNote(note, line);
+    else note.className = waiting && lineExpected(task, tasks) ? 'rp-build-slot' : 'rp-build-none';
+    return waiting;
+  });
 }

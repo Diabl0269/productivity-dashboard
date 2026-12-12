@@ -122,7 +122,12 @@ try {
 async function tryLoadTasksViaHttp() {
   try {
     const result = await loadTasksViaHttp();
-    if (!result) return false;
+    if (!result) {
+      // PRO177: Home stops waiting and draws what it has; the retry below still brings the tasks in.
+      taskState.loadFailed = true;
+      import('./home-view.js').then(m => m.refreshHomeView()).catch(() => {});
+      return false;
+    }
     loadTaskFromHttp(result.parsed);
     startTasksHttpWatching();
     tasksLoaded = true;

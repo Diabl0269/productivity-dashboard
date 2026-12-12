@@ -11,6 +11,7 @@ import { parse } from '../lib/args.js';
 import { print, jsonOut } from '../lib/output.js';
 import { load, save, sectionById, todayStr } from '../lib/tasks-store.js';
 import { pickWithoutBoard } from '../../shared/pick-without-board.js';
+import { unansweredPickBlock } from '../../shared/pick-close-guard.js';
 import { appendHistory } from '../lib/schema.js';
 import { closeIfReviewComplete, reviewReadyToClose } from '../../shared/review.js';
 import { openEpicReadiness, readinessLabel, autoQueueOrder, withAutoLabel, isAuto, LATER_TITLE, unrunnableBlockers, blockerWarningText } from '../../shared/epic-ready.js';
@@ -36,7 +37,7 @@ function applyAuto(doc, { dryRun }) {
   // Finished reviews first: every check ticked and nothing else held (the tick paths close these too; this sweeps old ones).
   for (const sec of doc.sections.filter(x => x.id === 'review')) {
     for (const t of [...sec.tasks]) {
-      if (!reviewReadyToClose(t, 'review')) continue;
+      if (!reviewReadyToClose(t, 'review') || unansweredPickBlock(t)) continue; // PRO180: an unanswered pick stays
       if (dryRun) { lines.push(`closed ${t.id}: every check ticked`); continue; }
       const c = closeIfReviewComplete(doc, t, { note: 'every check ticked (ready --apply-auto)' });
       if (!c) continue;

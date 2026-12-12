@@ -271,7 +271,7 @@ test('ensureFull loads an archived ticket in place; editing it keeps description
     assert.equal(find(state, 'Z1'), row, 'same object');
     assert.equal(row.stub, false);
     assert.equal(row.description, 'long description of Z1');
-    assert.ok(renders() >= 1, 'the tasks re-rendered');
+    assert.equal(renders(), 0, 'no global redraw for single tickets (PRO177)');
     assert.equal(log.filter((l) => l.url.startsWith('/api/tickets?ids=')).length, 1);
     assert.equal(JSON.parse(loader.getLastTaskContent()).sections[2].tasks[0].description, 'long description of Z1', 'the base holds it in full');
 

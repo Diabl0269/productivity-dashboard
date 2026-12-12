@@ -178,6 +178,8 @@ button.rp-chip-toggle:focus-visible { outline: 2px solid var(--accent); outline-
 .ce-image { display: block; max-width: 100%; width: 520px; margin-top: 6px; border-radius: 6px; }
 .td-review-checks .ce-video { margin: 4px 0 6px 26px; }
 .rp-build { font-size: 12px; margin-top: 4px; color: var(--text-muted, inherit); }
+.rp-build-slot { font-size: 12px; margin-top: 4px; min-height: 1lh; } /* PRO177: holds the note's line until it lands */
+.rp-build-none, .rp-check-build:empty { display: none; }
 .rp-build-stale { color: var(--warning, #b45309); }
 .rp-build-unknown { font-style: italic; }
 .rp-build code { font-family: ui-monospace, monospace; user-select: all; }

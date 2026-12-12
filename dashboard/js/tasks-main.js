@@ -129,7 +129,12 @@ setBackupCallbacks({
 
 setFullCallbacks({
   stateFn: () => taskState,
-  renderFn: () => renderTasks,
+  // PRO177: the archive's text arrived: redraw the task views (cards show it) and re-run their search, not every page.
+  renderFn: () => () => {
+    renderFilteredViews();
+    import('./home-view.js').then(m => m.refreshForFilledArchive()).catch(() => {});
+  },
+  filledFn: () => { import('./home-view.js').then(m => m.dropHomeDoc()).catch(() => {}); },
 });
 
 setTimerCallbacks({

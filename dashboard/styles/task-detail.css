@@ -2430,3 +2430,10 @@
 .td-epic-ready-no { color: var(--text-secondary); }
 .td-epic-auto { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); cursor: pointer; }
 .td-epic-auto input { width: 16px; height: 16px; }
+
+/* PRO177: a pane of an archived ticket still on its way keeps its space under a loader, then fades in. */
+.td-pending { position: relative; }
+.td-pending > :not(.load-wait) { visibility: hidden !important; }
+.td-pending > .load-wait { position: absolute; top: var(--space-3); left: var(--space-5); }
+.td-arrived > * { animation: load-wait-in 160ms ease both; }
+@media (prefers-reduced-motion: reduce) { .td-arrived > * { animation: none; } }

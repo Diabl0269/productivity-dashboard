@@ -2,7 +2,7 @@
 //
 // Extension points (a feature module imports these, registers at import time, and gets one import
 // line in home-registry.js; nothing else in the shell changes):
-//   registerHomeView({ id, label, key, render(root, ctx), update?(root, ctx), dispose?(root),
+//   registerHomeView({ id, label, key, render(root, ctx), update?(root, ctx), repaintsOnConfig?, dispose?(root),
 //                      saveState?(root) -> json, restoreState?(json) })   restoreState runs just before render
 //   registerInspectorTab({ id, label, render(root, ctx) })
 //   registerTopBarItem({ id, slot, render(root, ctx) })   slot: 'search' | 'palette' | 'note' | 'usage'
