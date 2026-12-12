@@ -148,6 +148,7 @@ import {
 import { planFiling, applyFiling, pendingAnswers } from '../../shared/review-filing.js';
 import { loadLaneProjects } from '../lib/lane-projects.js';
 import { proofGateProblem, splitForceReason } from '../../shared/proof-gate.js';
+import { unansweredPickBlock, UNANSWERED_PICK_ALLOWED } from '../../shared/pick-close-guard.js';
 import { openPrGate, inheritHeldCheckEvidence, NO_SYNTH_PROJECT } from '../lib/open-pr-gate.js';
 import { reviewOverlap, applyLinks, ticketAndEpic } from '../lib/ask-overlap.js';
 import { addAsk, askByError, askLines, countAsks, asksNotice, openAskBlock, bareWaitError } from '../../shared/asks.js';
@@ -211,6 +212,20 @@ function assertNoOpenAsk(task) {
 
 function assertNoOpenSubtasks(task, force) {
   if (!force && openSubtasks(task).length) die(openSubtasksMessage(task.id, task, { cli: true }));
+}
+
+/**
+ * PRO180: every way a session closes a ticket (from `fromSectionId`) goes through this. A design pick with a
+ * board and no recorded answer is refused; `--allow-unanswered-pick "<why>"` records the reason and lets it close.
+ */
+function assertPickAnswered(task, fromSectionId, allow) {
+  const reason = allow?.trim();
+  if (allow !== undefined && !reason) die('--allow-unanswered-pick needs a reason: --allow-unanswered-pick "<why>"');
+  if (fromSectionId === 'done' || fromSectionId === 'archive') return;
+  const why = unansweredPickBlock(task);
+  if (!why) return;
+  if (!reason) die(why);
+  task.decisions = [...(task.decisions || []), { at: new Date().toISOString(), text: UNANSWERED_PICK_ALLOWED + reason }];
 }
 
 /**
@@ -886,10 +901,11 @@ function cmdMove(argv) {
     section: { type: 'string',  short: 's' },
     json:    { type: 'boolean', short: 'j' },
     force:   { type: 'boolean' },
+    'allow-unanswered-pick': { type: 'string' },
   });
 
   const [id, targetSectionId] = positionals;
-  if (!id || !targetSectionId) die('usage: ch tasks move <id> <section> [--force]');
+  if (!id || !targetSectionId) die('usage: ch tasks move <id> <section> [--force] [--allow-unanswered-pick "<why>"]');
 
   if (!isSectionId(targetSectionId)) {
     die(`unknown section "${targetSectionId}". Valid: ${SECTION_IDS.join(', ')}`);
@@ -907,6 +923,7 @@ function cmdMove(argv) {
     assertReviewNotClosedBySession(task, fromSection.id, values.force);
     assertNoOpenSubtasks(task, values.force);
   }
+  if (isClosedSection(targetSectionId)) assertPickAnswered(task, fromSection.id, values['allow-unanswered-pick']);
   const epicBefore = targetSectionId === 'done' ? epicOf(doc, task)?.task.id : null;
 
   if (targetSectionId === REVIEW_SECTION) ensureSections(doc);
@@ -1204,6 +1221,7 @@ function cmdReview(argv) {
     'allow-parked': { type: 'string' },
     'allow-design-no-checks': { type: 'string' },
     'allow-no-report': { type: 'string' },
+    'allow-unanswered-pick': { type: 'string' },
     'held-pr':     { type: 'string' },
     'try-steps':   { type: 'string' },
     'add-link':    { type: 'string', multiple: true },
@@ -1232,6 +1250,8 @@ function cmdReview(argv) {
     const today = todayStr();
     const moved = [];
     for (const child of children) {
+      const unanswered = unansweredPickBlock(child);
+      if (unanswered) { printErr(`review: left in review: ${unanswered}`); continue; }
       // AGE162: a held "Try on branch" check was gated when it was filed (older ones carry the generic text); skip it here.
       const checkItems = (child.checks || []).filter(c => !c.checked).map(c => ({ text: c.text, project: c.project, video: c.video, audio: c.audio, clips: c.clips, noRef: c.noRef, image: c.image, link: c.link, taste: c.taste, noVideo: c.noVideo, noProject: c.noProject, agentVerified: c.agentVerified, heldPr: c.heldPr }));
       assertChecksAreTals(checkItems.filter(c => !(c.heldPr && /^Try on branch\b/i.test(c.text))), values['allow-check-owner']);
@@ -1456,6 +1476,8 @@ function cmdReview(argv) {
   const overlap = reviewOverlap(doc, task, checkItems, { askTexts: values.ask || [], sameJudgement: !!values['same-judgement'], notSame: values['not-same'] });
   if (overlap.error) die(`review: ${overlap.error}`);
   applyLinks(overlap.links);
+  // After --design-link / --add-link are on the ticket: FRO2771's board arrived in the review call itself.
+  assertPickAnswered(task, fromSection.id, values['allow-unanswered-pick']);
 
   if (result) task.result = result;
   if (evidenceRels.length) task.reviewEvidence = [...new Set([...(task.reviewEvidence || []), ...evidenceRels])];
@@ -1617,10 +1639,11 @@ function cmdDone(argv) {
     section: { type: 'string',  short: 's' },
     json:    { type: 'boolean', short: 'j' },
     force:   { type: 'boolean' },
+    'allow-unanswered-pick': { type: 'string' },
   });
 
   const id = positionals[0];
-  if (!id) die('usage: ch tasks done <id> [--force]');
+  if (!id) die('usage: ch tasks done <id> [--force] [--allow-unanswered-pick "<why>"]');
 
   const doc = load();
   const { task, section: fromSection } = resolveTask(doc, id, values.section);
@@ -1629,6 +1652,7 @@ function cmdDone(argv) {
     assertReviewNotClosedBySession(task, fromSection.id, values.force);
     assertNoOpenSubtasks(task, values.force);
   }
+  assertPickAnswered(task, fromSection.id, values['allow-unanswered-pick']);
   const epicBefore = epicOf(doc, task)?.task.id;
 
   const doneSection = sectionById(doc, 'done');
@@ -1747,6 +1771,7 @@ function cmdUpdate(argv) {
     'subtask-text':  { type: 'string' },
     'add-check':     { type: 'string', multiple: true },
     'allow-check-owner': { type: 'boolean' },
+    'allow-unanswered-pick': { type: 'string' },
     'check-check':   { type: 'string' },  // N (1-based) as string
     'uncheck-check': { type: 'string' },
     'verify-check':  { type: 'string' },   // N (1-based): record an agent verification (never ticks)
@@ -2361,7 +2386,13 @@ function cmdUpdate(argv) {
   }
   // Ticking the last check of a ticket in review finishes it.
   let movedToDone = false;
-  if (reviewComplete(task, taskSection.id, { ticked })) {
+  if (values.check && !wasChecked && !isClosedSection(taskSection.id)) assertPickAnswered(task, taskSection.id, values['allow-unanswered-pick']);
+  // PRO180: ticking is never refused, but an unanswered pick stays in review.
+  const completes = reviewComplete(task, taskSection.id, { ticked });
+  const unanswered = completes && !values['allow-unanswered-pick'] ? unansweredPickBlock(task) : '';
+  if (unanswered) printErr(`update: left in review: ${unanswered}`);
+  if (completes && !unanswered) {
+    assertPickAnswered(task, taskSection.id, values['allow-unanswered-pick']);
     assertNoOpenSubtasks(task, values.force);
     const doneSection = sectionById(doc, 'done');
     if (!doneSection) die('section "done" not found in document. Try \'ch tasks lint --fix\'');
@@ -3329,7 +3360,7 @@ Subcommands:
          ui/audio tickets (label on the ticket or its epic): each --unverified line starts with taste: / hardware: /
          outside: / consent:, and the review needs --evidence (or a check with a file attached) or a tagged
          --unverified line; --force "<why>" overrides and records the reason on the ticket
-         [--result-json '<json>'] [--file-left] [--design-link URL] [--allow-check-owner] [--allow-parked "<why>"] [--allow-design-no-checks "<why>"] [--allow-no-report "<why>"] [--json]
+         [--result-json '<json>'] [--file-left] [--design-link URL] [--allow-check-owner] [--allow-parked "<why>"] [--allow-design-no-checks "<why>"] [--allow-no-report "<why>"] [--allow-unanswered-pick "<why>"] [--json]
          --check-project / --check-video / --check-audio attach a saved .agsproj / short .mp4 / .wav (or .mp3 .m4a .ogg .flac) to the Nth --check of this call; every audio clip is named (repeat N=<label>=<path>,
          e.g. 2=ours=a.wav 2="real tawny owl"=b.wav), the text uses each name, and a lone clip needs --check-no-ref N=<reason> (3-200 chars); --check-no-video N=<reason> (3-200 chars) says why a check has no video (not with a video on the same check) (Open project / Play video / audio player
          in Home > Lanes); the path is absolute or relative to $CH_HOME/evidence, must lie inside it and exist; --result-json checks may be
