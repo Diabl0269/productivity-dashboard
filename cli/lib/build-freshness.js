@@ -67,14 +67,19 @@ export function commitInfo(repo, ref, run = defaultRun) {
   return sha ? { sha, at } : null;
 }
 
-/** The merge commit of PR #n: the newest commit whose subject ends "(#n)", else null. */
+/**
+ * The merge commit of PR #n: the newest commit on HEAD or origin's default branch whose subject ends
+ * "(#n)", else null. Never any other ref (PRO-build-chip): after a repo restarts its PR numbering, a
+ * stash or old branch still holds the old "(#n)" commits, and an open PR then read as "needs a newer
+ * build" which no rebuild could clear.
+ */
 export function findMergeCommit(repo, number, run = defaultRun) {
-  for (const scope of [['HEAD'], ['--all']]) {
-    const r = run('git', ['-C', repo, 'log', '-1', '--fixed-strings', `--grep=(#${number})`, '--format=%H%x09%cI', ...scope]);
-    if (r.code === 0 && r.out) {
-      const [sha, at] = r.out.split('\t');
-      if (sha) return { sha, at };
-    }
+  for (const ref of ['HEAD', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main']) {
+    const r = run('git', ['-C', repo, 'log', '--fixed-strings', `--grep=(#${number})`, '--format=%H%x09%cI%x09%s', ref, '--']);
+    if (r.code !== 0 || !r.out) continue;
+    // --grep also matches the body: a later commit that only mentions the PR is not its merge.
+    const hit = r.out.split('\n').map(line => line.split('\t')).find(([, , subject]) => subject?.endsWith(`(#${number})`));
+    if (hit) return { sha: hit[0], at: hit[1] };
   }
   return null;
 }
@@ -117,7 +122,12 @@ export function checkFreshness(rules, url, run = defaultRun) {
 export function createFreshnessChecker({ run = defaultRun, ttlMs = 120000, now = Date.now } = {}) {
   const cache = new Map();
   return (rules, url) => {
-    const key = `${url}`;
+    // A rebuild rewrites the plist / file, so its mtime in the key makes a new build answer at once.
+    const source = matchPr(rules, url)?.rule.buildCommit;
+    const file = source?.plist || source?.file;
+    let built = 0;
+    if (typeof file === 'string') { try { built = fs.statSync(expandHome(file)).mtimeMs; } catch { built = 0; } }
+    const key = `${url}\n${built}`;
     const hit = cache.get(key);
     if (hit && now() - hit.at < ttlMs) return hit.value;
     const value = checkFreshness(rules, url, run);

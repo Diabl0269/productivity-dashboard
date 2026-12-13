@@ -57,6 +57,56 @@ test('findMergeCommit finds the commit whose subject ends (#N)', () => {
   assert.equal(findMergeCommit(dir, 3), null);
 });
 
+// Guard (bug kind: a lookup by a bare number that is reused): after a repo restarts PR numbering, old
+// "(#N)" commits survive on stashes and old branches and must never decide a new PR's freshness.
+test('an open PR whose number only an off-main commit carries is unknown, never stale', () => {
+  const { dir, c2 } = makeRepo();
+  git(dir, 'checkout', '-q', '-b', 'old-history', 'v1.0.0');
+  fs.writeFileSync(path.join(dir, 'old'), 'old');
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'old numbering (#45)');
+  git(dir, 'checkout', '-q', 'main');
+  fs.writeFileSync(path.join(dir, 'a'), 'wip');
+  git(dir, 'stash', 'push', '-q', '-m', 'wip (#45)');
+  fs.writeFileSync(path.join(dir, 'build.txt'), c2);
+  assert.equal(findMergeCommit(dir, 45), null);
+  assert.equal(checkFreshness([rule(dir, { file: path.join(dir, 'build.txt') })], PR(45)).state, 'unknown');
+});
+
+test('a commit that only mentions (#N) in its body is not the merge of PR N', () => {
+  const { dir, c1 } = makeRepo();
+  git(dir, 'commit', '-q', '--allow-empty', '-m', 'docs: notes', '-m', 'follows (#1)');
+  assert.equal(findMergeCommit(dir, 1)?.sha, c1);
+});
+
+test('a PR merged on origin but not pulled yet is still found', () => {
+  const { dir, c1, c2 } = makeRepo();
+  git(dir, 'update-ref', 'refs/remotes/origin/main', c2);
+  git(dir, 'reset', '-q', '--hard', c1);
+  assert.equal(findMergeCommit(dir, 2)?.sha, c2);
+});
+
+test('the checker sees a rebuild at once, inside its ttl', () => {
+  const { dir, c1, c2 } = makeRepo();
+  const file = path.join(dir, 'build.txt');
+  fs.writeFileSync(file, c1);
+  fs.utimesSync(file, 1, 1);
+  const check = createFreshnessChecker({ ttlMs: 60000, now: () => 0 });
+  const rules = [rule(dir, { file })];
+  assert.equal(check(rules, PR(2)).state, 'stale');
+  fs.writeFileSync(file, c2);
+  assert.equal(check(rules, PR(2)).state, 'current');
+});
+
+test('an unmerged held PR does not hide what the merged ones say', () => {
+  const held = { taskId: 'C2', parentId: 'E1', links: [{ url: PR(45) }], checks: [{ heldPr: { pr: PR(45) } }] };
+  const tasks = [T('E1', null), T('C1', 'E1', PR(1)), held];
+  const links = cardPrLinks(tasks[0], tasks);
+  assert.deepEqual(links.map(l => !!l.held), [false, true]);
+  const results = { [PR(1)]: { state: 'current' }, [PR(45)]: { state: 'unknown' } };
+  assert.equal(rollUpFreshness(links.map(l => ({ ...l, result: results[l.url] })), 'E1').kind, 'current');
+});
+
 test('checkFreshness: build at c1 has PR 1 (current) but not PR 2 (stale)', () => {
   const { dir, c1 } = makeRepo();
   const rules = [rule(dir, { file: path.join(dir, 'build.txt') })];

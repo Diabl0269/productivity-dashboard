@@ -2,8 +2,9 @@
 // and whether that build has the change. Nothing is shown when no build is configured or known.
 
 import { checkBuildInfo, noProjectLine } from '../../shared/check-build.js';
-import { buildFreshnessLine, freshnessWaiting } from './build-freshness-note.js';
-import { lateSlot, lookupLanded } from './loading.js';
+import { buildFreshnessLine } from './build-freshness-note.js';
+import { lateSlot, lookupLanded, onReturn } from './loading.js';
+import { splitLeadingTicketId } from '../../shared/leading-ticket-id.js';
 
 let reviewApp; // undefined = not asked yet, null = none configured, { app, builtAt } = the newest build
 let pending = false;
@@ -15,15 +16,17 @@ function el(tag, className, text) {
   return node;
 }
 
-function loadReviewApp() {
-  if (reviewApp !== undefined || pending || typeof fetch !== 'function') return;
+function loadReviewApp(again = false) {
+  if ((reviewApp !== undefined && !again) || pending || typeof fetch !== 'function') return;
   pending = true;
   fetch('/api/review-app').then(r => (r.ok ? r.json() : null)).catch(() => null).then((res) => {
     pending = false;
-    reviewApp = res && res.app ? res : null;
+    if (res || !again) reviewApp = res && res.app ? res : null; // a failed re-ask keeps the old answer
     lookupLanded();
   });
 }
+
+onReturn(() => { if (reviewApp !== undefined) loadReviewApp(true); });
 
 function fillChip(chip, info) {
   chip.textContent = '';
@@ -42,10 +45,13 @@ export function checkBuildChip(task, check, tasks) {
   loadReviewApp();
   // FRO2246: a held check opens its branch's build (held-pr-ui owns that); never name main's newest build on it.
   if (!check?.project || check.heldPr || reviewApp === null) return null;
+  // An epic's "<ID>: ..." check is about that child's PR only: one behind sibling must not mark them all.
+  const lead = splitLeadingTicketId(check.text);
+  const subject = (lead && (tasks || []).find(t => t?.taskId === lead.id)) || task;
   return lateSlot('span', (chip) => {
-    const info = checkBuildInfo(check, reviewApp, buildFreshnessLine(task, tasks));
+    const info = checkBuildInfo(check, reviewApp, buildFreshnessLine(subject, tasks));
     if (info) fillChip(chip, info);
-    return reviewApp === undefined || freshnessWaiting(task, tasks);
+    return true; // stays a slot while on screen, so a later answer repaints it
   });
 }
 

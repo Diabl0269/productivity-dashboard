@@ -16,15 +16,20 @@ const prUrls = (task) => (Array.isArray(task?.links) ? task.links : [])
 /**
  * The PR links a card should check: [{ ticketId, url }]. The ticket's own links first, then those
  * of every ticket under it (children, and their children), so an epic card sees its children's PRs.
- * `tasks` is a flat list of dashboard-shaped tickets ({ taskId, parentId, links }).
+ * `tasks` is a flat list of dashboard-shaped tickets ({ taskId, parentId, links }). A link some check
+ * holds as an unmerged PR (checks[].heldPr.pr) is marked `held`.
  */
 export function cardPrLinks(task, tasks) {
   const out = [];
   const seen = new Set();
-  const add = (t) => prUrls(t).forEach(url => {
-    const key = `${t.taskId}\n${url}`;
-    if (!seen.has(key)) { seen.add(key); out.push({ ticketId: t.taskId, url }); }
-  });
+  const held = new Set();
+  const add = (t) => {
+    for (const c of t.checks || []) if (c?.heldPr?.pr) held.add(c.heldPr.pr);
+    prUrls(t).forEach(url => {
+      const key = `${t.taskId}\n${url}`;
+      if (!seen.has(key)) { seen.add(key); out.push({ ticketId: t.taskId, url }); }
+    });
+  };
   if (!task) return out;
   add(task);
   const visited = new Set([task.taskId]);
@@ -39,18 +44,18 @@ export function cardPrLinks(task, tasks) {
     }
     level = next;
   }
-  return out;
+  return out.map(l => (held.has(l.url) ? { ...l, held: true } : l));
 }
 
 /**
  * Roll per-link results up to one card line. `entries` are [{ ticketId, result }] with result
  * undefined (still loading), null or { state: null } (no rule matches that link), or a freshness
- * result. Returns null when nothing is known yet or no link has a rule, else
+ * result. A `held` entry with no merge commit is an unmerged PR: it says nothing about main's build. Returns null when nothing is known yet or no link has a rule, else
  * { text, command?, kind: 'current'|'stale'|'unknown', staleIds? } (worst state wins:
  * stale, then unknown, then current). `staleIds` omits `ownId` (a ticket's own PR needs no label).
  */
 export function rollUpFreshness(entries, ownId = null) {
-  const applicable = entries.filter(e => e.result && e.result.state);
+  const applicable = entries.filter(e => e.result && e.result.state && !(e.held && e.result.state === 'unknown'));
   if (!applicable.length || entries.some(e => e.result === undefined)) return null;
   let worst = 'current';
   for (const e of applicable) if (RANK[e.result.state] > RANK[worst]) worst = e.result.state;

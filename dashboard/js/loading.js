@@ -35,6 +35,11 @@ export function lateSlot(tag, paint) {
   return node;
 }
 
+/** Run `fn` each time the user comes back to the page (they may have rebuilt the app meanwhile). */
+export function onReturn(fn) {
+  globalThis.addEventListener?.('focus', fn);
+}
+
 /** A lookup answered: fill the waiting nodes that are still on screen, in place. */
 export function lookupLanded() {
   for (const slot of slots) {
