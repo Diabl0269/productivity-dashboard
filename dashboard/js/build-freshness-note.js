@@ -3,11 +3,24 @@
 // an epic card reads its children's links, since the epic has none of its own.
 
 import { cardPrLinks, rollUpFreshness } from '../../shared/build-freshness-rollup.js';
-import { lateSlot, lookupLanded } from './loading.js';
+import { lateSlot, lookupLanded, onReturn } from './loading.js';
 
-// Build freshness per PR link: url -> result, or null when nothing applies (kept for the page's life).
+// Build freshness per PR link: url -> result, or null when nothing applies. Asked again when the user
+// returns to the page, the old answer staying on screen until the new one lands.
 const freshnessByUrl = new Map();
 const freshnessPending = new Set();
+
+function lookUp(url) {
+  if (freshnessPending.has(url) || typeof fetch !== 'function') return;
+  freshnessPending.add(url);
+  fetch(`/api/build-freshness?url=${encodeURIComponent(url)}`).then(r => (r.ok ? r.json() : null)).catch(() => null).then((res) => {
+    freshnessPending.delete(url);
+    freshnessByUrl.set(url, res && res.state ? res : null);
+    lookupLanded();
+  });
+}
+
+onReturn(() => { for (const url of freshnessByUrl.keys()) lookUp(url); });
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -28,16 +41,9 @@ export function freshnessWaiting(task, tasks) {
  */
 export function buildFreshnessLine(task, tasks) {
   const links = cardPrLinks(task, tasks);
-  const entries = links.map(({ ticketId, url }) => {
-    if (!freshnessByUrl.has(url) && !freshnessPending.has(url) && typeof fetch === 'function') {
-      freshnessPending.add(url);
-      fetch(`/api/build-freshness?url=${encodeURIComponent(url)}`).then(r => (r.ok ? r.json() : null)).catch(() => null).then((res) => {
-        freshnessPending.delete(url);
-        freshnessByUrl.set(url, res && res.state ? res : null);
-        lookupLanded();
-      });
-    }
-    return { ticketId, result: freshnessByUrl.has(url) ? freshnessByUrl.get(url) : undefined };
+  const entries = links.map(({ ticketId, url, held }) => {
+    if (!freshnessByUrl.has(url)) lookUp(url);
+    return { ticketId, held, result: freshnessByUrl.has(url) ? freshnessByUrl.get(url) : undefined };
   });
   return rollUpFreshness(entries, task?.taskId);
 }
@@ -71,6 +77,6 @@ export function buildFreshnessNote(task, tasks) {
     const waiting = !line && freshnessWaiting(task, tasks);
     if (line) fillNote(note, line);
     else note.className = waiting && lineExpected(task, tasks) ? 'rp-build-slot' : 'rp-build-none';
-    return waiting;
+    return true; // stays a slot while on screen, so a later answer repaints it
   });
 }
