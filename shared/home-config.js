@@ -22,13 +22,31 @@ export const HOME_CONFIG_VERSION = 1;
 
 const TOP_KEYS = ['version', 'title', 'repos', 'groups', 'cables', 'decorations', 'services', 'automations', 'automationDefaults', 'couldMerge', 'lifecycle', 'fallback', 'pages', 'page', 'queues'];
 const LEGACY_KEYS = ['repos', 'groups', 'keywordProjects', 'areas', 'cables', 'fallback', 'pages', 'page'];
-const GROUP_KEYS = ['id', 'name', 'what', 'areas', 'keywordProjects', 'box', 'page', 'covers', 'chip'];
-const BOX_KEYS = ['id', 'name', 'what', 'lanes', 'match', 'projects', 'box', 'page', 'covers', 'parts', 'fold'];
+const GROUP_KEYS = ['id', 'name', 'what', 'brief', 'areas', 'keywordProjects', 'box', 'page', 'covers', 'chip'];
+const BOX_KEYS = ['id', 'name', 'what', 'brief', 'lanes', 'match', 'projects', 'box', 'page', 'covers', 'parts', 'fold'];
 
 /** The optional one-line `what` of a group, area or part: { what } when given, else nothing (the shape stays as before). */
 function whatOf(raw, where, errors) {
   const v = strOrNull(raw, 'what', where, errors);
   return v === null ? {} : { what: v };
+}
+/** AGE426: `brief` is 2 to 4 short plain-language lines, each at most 120 characters (the suite's guard uses the same numbers). */
+export const BRIEF_MIN_ITEMS = 2;
+export const BRIEF_MAX_ITEMS = 4;
+export const BRIEF_MAX_CHARS = 120;
+
+/** The optional `brief` of a group, area or part: { brief } when valid, else nothing. A bad one is reported and ignored whole. */
+function briefOf(raw, where, errors) {
+  const list = strList(raw, 'brief', where, errors);
+  if (raw.brief === undefined || raw.brief === null) return {};
+  const lines = list.map(x => x.trim());
+  const rule = `needs ${BRIEF_MIN_ITEMS} to ${BRIEF_MAX_ITEMS} short lines of at most ${BRIEF_MAX_CHARS} characters each`;
+  if (lines.length !== raw.brief.length || lines.length < BRIEF_MIN_ITEMS || lines.length > BRIEF_MAX_ITEMS
+    || lines.some(l => !l || l.length > BRIEF_MAX_CHARS)) {
+    errors.push(`${where}: "brief" ${rule}, got ${shown(raw.brief)}; ignored.`);
+    return {};
+  }
+  return { brief: lines };
 }
 const LEGACY_AREA_KEYS = [...BOX_KEYS, 'group'];
 const CABLE_KEYS = ['from', 'to', 'path', 'label', 'summary'];
@@ -54,6 +72,7 @@ function normBox(raw, where, errors, ctx, { level, known = BOX_KEYS }) {
     id: boxId,
     name: nameOf(raw, here, errors, boxId),
     ...whatOf(raw, here, errors),
+    ...briefOf(raw, here, errors),
     lanes: strList(raw, 'lanes', here, errors),
     match: regex(raw, 'match', here, errors),
     projects: strList(raw, 'projects', here, errors),
@@ -111,6 +130,7 @@ function normGroup(raw, i, errors, ctx, legacyAreas = null) {
     id: gid,
     name: nameOf(raw, here, errors, gid),
     ...whatOf(raw, here, errors),
+    ...briefOf(raw, here, errors),
     keywordProjects: kp === undefined || kp === null ? null : strList(raw, 'keywordProjects', here, errors, { allowNull: true }),
     box: rect(raw, 'box', here, errors),
     page: strOrNull(raw, 'page', here, errors),
