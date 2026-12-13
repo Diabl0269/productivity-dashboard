@@ -926,9 +926,9 @@ export function nextStep(card, { task, section = '', isLive } = {}) {
   return card?.kind === 'merge' && !hasOptions ? lead.trim() : lead + tail;
 }
 
-/** Plain lines for a ticket's own asks, shown with its result: "Ask: <q>" (+ how it ended). */
-export function askLines(task) {
-  return (task?.asks || []).filter(Boolean).map((a) => {
+/** Plain lines for a ticket's own asks, shown with its result: "Ask: <q>" (+ how it ended). `skip`: keys of open asks drawn as cards instead (AGE431). */
+export function askLines(task, { skip } = {}) {
+  return (task?.asks || []).filter(a => a && !(a.state === 'open' && skip?.has(String(a.n)))).map((a) => {
     const by = a.by ? ` (by ${a.by})` : '';
     const pr = a.mergePr ? ` [${a.mergePr}]` : '';
     const opts = a.options?.length ? ` [${a.options.map(o => `${o.key}: ${o.text}`).join(' | ')}]` : '';

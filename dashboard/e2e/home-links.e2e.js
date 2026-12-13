@@ -90,11 +90,11 @@ async (page) => {
   let tall = 0;
   for (const key of keys) {
     await page.locator(`[data-hm-key="${key}"]`).focus();
-    const isReview = await page.locator(`[data-hm-key="${key}"]`).evaluate(n => n.closest('.hm-run-row')?.dataset.kind === 'review');
+    const isReview = await page.locator(`[data-hm-key="${key}"]`).evaluate(n => ['review', 'question'].includes(n.closest('.hm-run-row')?.dataset.kind)); // AGE431: a question opens its window too
     await page.keyboard.press('Enter');
     await page.waitForTimeout(900);
     if (isReview) {
-      // PRO162: a review opens its ticket window on the checks, not Lanes.
+      // PRO162: a review opens its ticket window on the checks, not Lanes; AGE431: a question on its card.
       ok(await dialogOpen() && await view() === 'overview', `${key} opens the ticket window over Overview`);
       await page.keyboard.press('Escape');
       await settle();
@@ -116,11 +116,13 @@ async (page) => {
   await other.locator('.hm-run-id').focus();
   await page.keyboard.press('Enter');
   await settle();
-  ok((await focused()).ask && /Question 2/.test((await focused()).text), `the filtered question is landed on: ${JSON.stringify(await focused())}`);
-  ok(!await dialogOpen(), 'no ticket window');
-  ok(await page.evaluate(() => !localStorage.getItem('forYou.tag')), 'the tag filter is cleared');
-  await titleSeen('filtered question');
-  await back(otherKey);
+  // AGE431: the question row opens its ticket window on the question card (the tag filter does not matter there).
+  ok(await dialogOpen() && await view() === 'overview', 'the filtered question opens the ticket window');
+  ok(await page.evaluate(() => !!document.activeElement.closest('#tdBody .td-ask-list') && /Question 2/.test(document.activeElement.closest('li').textContent)), `the window is on the Question 2 card: ${JSON.stringify(await focused())}`);
+  await page.keyboard.press('Escape');
+  await settle();
+  ok((await focused()).key === otherKey, `Esc returns the focus to the row: ${(await focused()).key}`);
+  await page.evaluate(() => localStorage.removeItem('forYou.tag')); // the window leaves the For you chip alone
 
   // A remembered scroll never wins over a link: leave Lanes scrolled to its end, then follow a row.
   await page.locator('[data-hm-key="view-lanes"]').click();
@@ -131,26 +133,22 @@ async (page) => {
   await settle();
   await overview();
 
-  // A question row: Enter opens the question with its options, and no ticket window.
+  // A question row: Enter opens its ticket window on the question card with its options.
   const row = page.locator('[data-card="needs"] .hm-run-row[data-kind="question"]').first();
   const idKey = await row.locator('.hm-run-id').getAttribute('data-hm-key');
   await row.locator('.hm-run-id').focus();
   await page.keyboard.press('Enter');
   await settle();
-  f = await focused();
-  ok(f.ask && f.seen && /Round/.test(f.text), `the question card is focused: ${JSON.stringify(f)}`);
-  ok(!await dialogOpen(), 'no ticket window');
-  await back(idKey);
+  ok(await dialogOpen() && await page.evaluate(() => !!document.activeElement.closest('#tdBody .td-ask-list') && /Round/.test(document.activeElement.closest('li').textContent)),
+    'the window is on the question card with its options');
+  await page.keyboard.press('Escape');
+  await settle();
+  ok((await focused()).key === idKey, 'Esc returns the focus to the row');
 
-  // Shift+Enter and "Open ticket" open the ticket.
+  // Shift+Enter opens the plain ticket window (no landing).
   await page.keyboard.press('Shift+Enter');
   await settle();
   ok(await dialogOpen() && await view() === 'overview', 'Shift+Enter opens the ticket');
-  await page.keyboard.press('Escape');
-  await settle();
-  await row.locator('.hm-ov-open').click();
-  await settle();
-  ok(await dialogOpen(), 'Open ticket opens the ticket');
   await page.keyboard.press('Escape');
   await settle();
 

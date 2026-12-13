@@ -112,15 +112,15 @@ export function makeCard({ id, title, follow, target, label, onMore }) {
     e.preventDefault();
     follow(row._jump, row.querySelector('button[data-ticket]'));
   }, true);
-  // PRO162: a review row opens its ticket window on the checks (Shift keeps the plain ticket window).
+  // PRO162: a review row opens its ticket window on the checks, AGE431: a question row on its card (Shift keeps the plain ticket window).
   list.addEventListener('click', (e) => {
-    const row = e.target.closest('.hm-run-row[data-kind="review"]');
+    const row = e.target.closest('.hm-run-row[data-kind="review"], .hm-run-row[data-kind="question"]'); // AGE431: a question lands on its card
     const id = row?.querySelector('button[data-ticket]')?.dataset.ticket;
     if (!row || !id || e.shiftKey || e.target.closest('a, .hm-run-epic, .hm-run-action')) return;
     e.stopPropagation();
     e.preventDefault();
     if (!row.contains(document.activeElement)) row.querySelector('.hm-run-id')?.focus({ preventScroll: true }); // a mouse click: Esc comes back to this row
-    follow({ ticket: id, landOnChecks: true });
+    follow(row.dataset.kind === 'question' ? { ticket: id, landOnAsk: true } : { ticket: id, landOnChecks: true });
   }, true);
   // A free note has no ticket: its row (and its "Note" chip) opens the card's own place, the Notes tab.
   list.addEventListener('click', (e) => {
