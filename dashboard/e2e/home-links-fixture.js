@@ -27,8 +27,9 @@ section('review').tasks.push({ ...todo[0], id: 'BAK90', title: 'Receipt printer'
   history: [{ event: 'moved', to: 'review', at: '2026-10-01T09:00:00Z' }] });
 // PRO158: a check card taller than a 720px window, entered review after BAK90 so BAK90 stays the oldest row.
 section('review').tasks.push({ ...todo[0], id: 'BAK80', title: 'Long till checklist', reviewNotes: [],
-  checks: Array.from({ length: 30 }, (_, i) => ({ text: `Till step ${i + 1} behaves`, checked: false })),
-  result: { at: '2026-10-02T09:00:00Z', shipped: ['Checklist'] }, history: [{ event: 'moved', to: 'review', at: '2026-10-02T09:00:00Z' }] });
+  // PRO189: a 35-line result above a grid whose first 24 checks are ticked, so the first check to do sits far below the fold.
+  checks: Array.from({ length: 30 }, (_, i) => ({ text: `Till step ${i + 1} behaves`, checked: i < 24 })),
+  result: { at: '2026-10-02T09:00:00Z', shipped: Array.from({ length: 35 }, (_, i) => `Shipped line ${i + 1} of the till rework`) }, history: [{ event: 'moved', to: 'review', at: '2026-10-02T09:00:00Z' }] });
 // Idle in-progress epics: "Running now" lists them, so it has an "and N more" too.
 for (let i = 201; i < 207; i++) {
   section('in-progress').tasks.push({ ...todo[3], id: `BAK${i}`, title: `Idle shelf ${i}`, reviewNotes: [], history: [{ event: 'moved', to: 'in-progress', at: now }] });
