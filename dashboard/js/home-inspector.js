@@ -65,7 +65,7 @@ export function buildInspector(body, makeCtx) {
   openBtn.dataset.hmKey = 'insp-open-sheet';
   openBtn.setAttribute('aria-controls', 'hmInspPane');
   openBtn.setAttribute('aria-label', 'Show the inspector');
-  openBtn.title = 'Show the inspector';
+  openBtn.title = 'Show the inspector (\\)';
   openBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>';
   openBtn.addEventListener('click', () => setOpen(true, { focus: true }));
   const backdrop = el('div', 'hm-insp-backdrop');
@@ -154,7 +154,7 @@ function paintState(open, narrow, focus) {
   refs.toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   const label = open ? 'Hide the inspector' : 'Show the inspector';
   refs.toggle.setAttribute('aria-label', label);
-  refs.toggle.title = label;
+  refs.toggle.title = `${label} (\\)`;
   refs.tabs.inert = !open;
   refs.pane.inert = !open;
   // A shut sheet is hidden whole (the toggle inside goes with it); a collapsed desktop column keeps its toggle.
@@ -165,6 +165,15 @@ function paintState(open, narrow, focus) {
 
 /** Open the inspector (the column, or the sheet on a narrow screen), whichever way it is shut. */
 export function openInspector() { setOpen(true, { focus: true }); }
+
+/** The `\\` key: open or collapse the inspector, keeping the tab it was on. Focus inside a panel that shuts moves to its toggle. */
+export function toggleInspector() {
+  if (!refs) return;
+  const open = refs.body.dataset.inspector !== 'open';
+  const inside = refs.aside.contains(document.activeElement);
+  setOpen(open, { focus: inside });
+  if (!open && inside && !narrowMq?.matches) refs.toggle.focus();
+}
 
 /** Open or collapse the inspector column (or, under 900 px, the bottom sheet, which is never saved); collapsed content is inert. */
 export function setOpen(open, { quiet = false, focus = false } = {}) {

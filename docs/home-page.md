@@ -95,6 +95,7 @@ modal) or the palette or this sheet is open, or outside the Home tab. `Mod` is C
 | `/` | Open the palette (a view with a search box of its own keeps this key) |
 | `n` | Write a note with no ticket, on every page except Tasks, where n adds a ticket (handled by the Note button) |
 | **Views** | |
+| `\` | Open or close the right panel (Notes and the other tabs); it keeps the tab it was on |
 | `1` | Go to Overview |
 | `2` | Go to Map |
 | `3` | Go to Lanes |
