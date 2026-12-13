@@ -6,7 +6,7 @@
 import { registerInspectorTab } from './home-state.js';
 import { renderMarkdown } from './home-markdown.js';
 import { openReader, openDiagram } from './home-pages-overlay.js';
-import { allBoxes, nearestPage, PROJECT_BOX } from '../../shared/home-pages-config.js';
+import { allBoxes, nearestPage, howLead, PROJECT_BOX } from '../../shared/home-pages-config.js';
 import { boxOfWhere } from '../../shared/home-config.js';
 import { cachedPage, loadPage, loadPageSummary, imageUrl, pagePathOf, pageStateFor, onPagesChange } from './home-pages-data.js';
 
@@ -155,6 +155,33 @@ function aboutBlock(config, box, ctx) {
   return d;
 }
 
+/** AGE426: the box's own one-liner and its short brief, before any page text. */
+function leadBlock(lead) {
+  const wrap = el('div', 'hp-lead');
+  if (lead.what) wrap.appendChild(el('p', 'hp-what', lead.what));
+  if (lead.brief.length) {
+    const ul = el('ul', 'hp-brief');
+    for (const line of lead.brief) ul.appendChild(el('li', '', line));
+    wrap.appendChild(ul);
+  }
+  return wrap.children.length ? wrap : null;
+}
+
+/** The full page behind a closed fold (animated like the "may be out of date" fold); the page is built on first open. */
+function fullFold(summaryText, buildBody) {
+  const d = el('details', 'hp-full');
+  d.appendChild(el('summary', 'hp-full-sum', summaryText));
+  let built = false;
+  d.addEventListener('toggle', () => {
+    if (!d.open || built) return;
+    built = true;
+    const body = el('div', 'hp-full-body');
+    buildBody(body);
+    d.appendChild(body);
+  });
+  return d;
+}
+
 function renderHow(root, ctx) {
   const config = ctx.config();
   root.classList.add('hp-panel');
@@ -169,12 +196,15 @@ function renderHow(root, ctx) {
   const target = nearestPage(config, boxId || PROJECT_BOX);
 
   const head = el('h3', 'hm-insp-title', box ? box.name : config.title || 'Everything');
+  const lead = box ? howLead(config, box.id) : null;
+  const leadEl = lead && leadBlock(lead);
+  const intro = () => { root.appendChild(head); if (leadEl) root.appendChild(leadEl); };
   if (!target) {
-    root.appendChild(head);
+    intro();
     if (box) {
       const cached = cachedPage(box.id);
       if (!cached) loadPage(box.id).then(() => ctx.redraw());
-      root.appendChild(emptyBlock(box.name, cached));
+      if (!leadEl) root.appendChild(emptyBlock(box.name, cached));
     } else root.appendChild(el('p', 'hm-muted', 'Pick a place to read how it works.'));
     const nav = insideNav(config, boxId, ctx);
     if (nav) root.appendChild(nav);
@@ -189,54 +219,73 @@ function renderHow(root, ctx) {
     loadPage(target.box, { force: !!page }).then(next => { if (!page || JSON.stringify(next) !== JSON.stringify(page)) ctx.redraw(); });
   }
   if (!page) {
-    root.appendChild(head);
+    intro();
     root.appendChild(el('p', 'hm-muted hp-loading', 'Loading the page...'));
     if (box) root.appendChild(aboutBlock(config, box, ctx));
     return;
   }
-  if (page.error) { root.appendChild(head); root.appendChild(el('p', 'hm-muted', `The page could not be loaded: ${page.error}`)); return; }
+  if (page.error) { intro(); root.appendChild(el('p', 'hm-muted', `The page could not be loaded: ${page.error}`)); return; }
   if (page.missing) {
-    root.appendChild(head);
-    root.appendChild(emptyBlock(target.name, page));
+    intro();
+    if (!leadEl) root.appendChild(emptyBlock(target.name, page));
     if (box) root.appendChild(aboutBlock(config, box, ctx));
     return;
   }
 
-  root.appendChild(el('h3', 'hm-insp-title', page.title || target.name));
-  const meta = el('p', 'hp-meta');
   const when = page.updated ? `updated ${shortDate(page.updated)}` : 'no update date';
-  meta.textContent = target.inherited
-    ? `No page for ${box.name}: showing ${target.name}'s page (${when}).`
-    : `${target.name} · ${when}`;
-  root.appendChild(meta);
-  if (page.stale) root.appendChild(staleBlock(page));
   const notes = [...(page.problems || []), ...(page.notices || [])];
-  if (notes.length) {
+  const addNotes = (into) => {
+    if (!notes.length) return;
     const d = el('details', 'hp-notes');
     d.appendChild(el('summary', 'hp-notes-sum', `${notes.length} note${notes.length === 1 ? '' : 's'} about this page`));
     const ul = el('ul', 'hp-notes-list');
     for (const n of notes) ul.appendChild(el('li', '', n));
     d.appendChild(ul);
-    root.appendChild(d);
+    into.appendChild(d);
+  };
+  const wideButton = () => {
+    const bar = el('div', 'hp-actions');
+    const wide = el('button', 'hp-btn', 'Open wide');
+    wide.type = 'button';
+    wide.dataset.hmKey = 'page-wide';
+    wide.title = 'Read the page in a wide view';
+    wide.addEventListener('click', () => openReader({
+      title: page.title || target.name,
+      trigger: wide,
+      build: (body, close) => {
+        if (page.stale) body.appendChild(staleBlock(page));
+        renderPage(body, page, ctx, { wide: true, close });
+      },
+    }));
+    bar.appendChild(wide);
+    return bar;
+  };
+
+  if (box) {
+    // AGE426: the box's own words first; the full page (own, or the parent's) behind a closed fold.
+    intro();
+    if (lead.ownPage && page.stale) root.appendChild(staleBlock(page));
+    root.appendChild(wideButton());
+    root.appendChild(fullFold(
+      lead.ownPage ? `Read the full page \u00b7 ${when}` : `Read the full page of ${target.name} (${box.name} has none of its own) \u00b7 ${when}`,
+      (body) => {
+        if (!lead.ownPage && page.stale) body.appendChild(staleBlock(page));
+        addNotes(body);
+        const doc = el('div', 'hp-doc hp-doc-narrow');
+        renderPage(doc, page, ctx);
+        body.appendChild(doc);
+      },
+    ));
+  } else {
+    root.appendChild(el('h3', 'hm-insp-title', page.title || target.name));
+    root.appendChild(el('p', 'hp-meta', `${target.name} \u00b7 ${when}`));
+    if (page.stale) root.appendChild(staleBlock(page));
+    addNotes(root);
+    root.appendChild(wideButton());
+    const doc = el('div', 'hp-doc hp-doc-narrow');
+    renderPage(doc, page, ctx);
+    root.appendChild(doc);
   }
-  const bar = el('div', 'hp-actions');
-  const wide = el('button', 'hp-btn', 'Open wide');
-  wide.type = 'button';
-  wide.dataset.hmKey = 'page-wide';
-  wide.title = 'Read the page in a wide view';
-  wide.addEventListener('click', () => openReader({
-    title: page.title || target.name,
-    trigger: wide,
-    build: (body, close) => {
-      if (page.stale) body.appendChild(staleBlock(page));
-      renderPage(body, page, ctx, { wide: true, close });
-    },
-  }));
-  bar.appendChild(wide);
-  root.appendChild(bar);
-  const doc = el('div', 'hp-doc hp-doc-narrow');
-  renderPage(doc, page, ctx);
-  root.appendChild(doc);
   const nav = insideNav(config, boxId, ctx);
   if (nav) root.appendChild(nav);
   if (box) root.appendChild(aboutBlock(config, box, ctx));

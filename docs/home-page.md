@@ -183,13 +183,14 @@ Keys starting with `$` (like `$comment`) are ignored. Any other unknown key is r
 - **`fallback`**: the id of the area that takes epics no area claims (see "Where an epic belongs"); the last
   area when left out.
 - **`groups`**: the top level of the map, e.g. "Shop floor" and "Kitchen". Each group has an `id`, a
-  `name` and its `areas`, and may have `what`, `chip` (`true` draws it as one small chip under the other top-level boxes, for work behind the product such as running the company), `box`, `page`, `covers` and `keywordProjects` (the projects
+  `name` and its `areas`, and may have `what`, `brief`, `chip` (`true` draws it as one small chip under the other top-level boxes, for work behind the product such as running the company), `box`, `page`, `covers` and `keywordProjects` (the projects
   whose ticket titles may be matched by its areas' `match` patterns; `null` in the list means tickets
   with no project).
 - **`areas`** (inside a group): the places work belongs to. An area has:
   - `id`: letters, digits, `-` and `_`; unique across every group, area and part (it goes in the address).
   - `name`: what the page shows.
   - `what`: optional one line saying what the place is (groups and parts have it too).
+  - `brief`: optional list of 2 to 4 short plain-language lines (each at most 120 characters: what it does, what goes in, what comes out). Home > Map's "How it works" tab leads with `what` and the `brief`; the full page (the box's own, else its parent's) sits behind a closed "Read the full page" fold and "Open wide". A box with no page of its own shows no parent text until that fold is opened. Groups and parts have it too; a list outside 2 to 4 lines or with a longer line is reported and ignored.
   - `lanes`: tracker lanes whose tickets belong here.
   - `match`: a pattern (regular expression, any case) tested against ticket titles.
   - `projects`: tracker projects whose tickets belong here.
