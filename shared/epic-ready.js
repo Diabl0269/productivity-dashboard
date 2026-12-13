@@ -24,13 +24,16 @@ const COMPUTER_USE_TEXT = /computer use|open\/save panel|menu bar|voiceover|anot
 const SKIPPED_FOR_TAL_RUN = /waits? for a run Tal starts|left for a run Tal starts/i;
 const skippedForTalRun = t => (Array.isArray(t.decisions) ? t.decisions : [])
   .some(d => SKIPPED_FOR_TAL_RUN.test(typeof d === 'string' ? d : String((d && d.text) || '')));
-/** A `wait-until:YYYY-MM-DD` label keeps a ticket out of automatic runs until that day (UTC) starts; returns the date while it still waits, else null. */
+/** A `wait-until:YYYY-MM-DD` label or a future `snoozeUntil` date keeps a ticket out of automatic runs until that day (UTC) starts; returns the (latest) date while it still waits, else null (PRO181). */
 export function waitUntilDate(t, nowMs = Date.now()) {
+  const dates = [];
   for (const l of labelsOf(t)) {
     const m = /^wait-until:\s*(\d{4}-\d{2}-\d{2})$/.exec(l);
-    if (m && Date.parse(m[1]) > nowMs) return m[1];
+    if (m) dates.push(m[1]);
   }
-  return null;
+  if (typeof t?.snoozeUntil === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.snoozeUntil)) dates.push(t.snoozeUntil);
+  const waiting = dates.filter(d => Date.parse(d) > nowMs).sort();
+  return waiting.length ? waiting[waiting.length - 1] : null;
 }
 /** PRO144: an epic still on File review's stub description (not refined into a real In plain words section). */
 export function isStubEpic(task) {
