@@ -13,6 +13,9 @@ import { mergeTicket } from '../../shared/tasks-merge.js';
 import { httpSaveTickets, getLastTaskContent, setLastTaskContent, getLastTaskEtag, setLastTaskEtag, setLastTaskRev, retag } from './http-loader.js';
 
 const canonText = (row) => JSON.stringify(row);
+// The base and a sent payload must never share objects with the state rows: screens edit `result` in place,
+// which would change the base too, and the server would read the edit as "nothing changed".
+const copy = (v) => JSON.parse(JSON.stringify(v));
 
 /** The loaded document indexed for comparing: kept while the loaded text is the same string. */
 let base = null; // { text, raw: Map, canon: Map, sections: [{ id, name, ids }], topRaw, topCanon }
@@ -66,7 +69,7 @@ function applyFill(tickets) {
   for (const t of tickets) {
     const cur = base.raw.get(t.id);
     if (!cur || cur.stub !== true || t.stub === true) continue;
-    base.raw.set(t.id, t);
+    base.raw.set(t.id, copy(t));
     base.canon.set(t.id, canonText(serializeTicketRow(loadTicketRow(t, sectionOf.get(t.id) || ''))));
     changed = true;
   }
@@ -122,6 +125,7 @@ async function saveChanged(state) {
   const diff = buildTicketSave(base, local);
   if (diff.fallback) return { done: false, why: diff.fallback };
   if (isEmptyTicketSave(diff.payload)) return { done: true, merged: false };
+  diff.payload = copy(diff.payload);
 
   let res;
   try {
@@ -146,7 +150,7 @@ async function saveChanged(state) {
   for (const c of diff.payload.changes) {
     const m = (res.merged || []).find(x => x.id === c.id);
     const stored = m ? m.ticket : c.next;
-    base.raw.set(c.id, stored);
+    base.raw.set(c.id, copy(stored));
     base.canon.set(c.id, canonText(serializeTicketRow(loadTicketRow(stored, ''))));
   }
   for (const r of diff.payload.removes) if (!(res.kept || []).includes(r.id)) { base.raw.delete(r.id); base.canon.delete(r.id); }

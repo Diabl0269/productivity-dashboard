@@ -24,6 +24,8 @@ import { asksFromState, renderAskCard } from './asks-strip.js';
 import { tagChip, reviewTag, renderTagFilter, effectiveTag, filterByTag } from './ask-tag-ui.js';
 import { renderInterpretationCard } from './interpretation-card.js';
 import { markChanged } from './tasks-io.js';
+import { ensureFull } from './tasks-full.js';
+import { showStatus } from './state.js';
 import { renderFileBar } from './run-plan-notes-bar.js';
 import { hideFinished, setHideFinished, buildSwitch, switchGroup, finishedCount } from './hide-finished-switch.js';
 import { el, truncate, shortDate, threadAnchor, reviewOfNote, SHIPPED_MAX } from './run-plan-util.js';
@@ -216,7 +218,7 @@ export function renderNeedsTalLines(ctx, lines, epicId) {
     const cb = el('input');
     cb.type = 'checkbox';
     cb.setAttribute('aria-label', `Pass ${l.from}: ${l.text}`);
-    cb.addEventListener('change', () => tickNeedsTalLine(ctx, l, epicId));
+    cb.addEventListener('change', () => { cb.disabled = true; tickNeedsTalLine(ctx, l, epicId); });
     pass.appendChild(cb);
     row.appendChild(pass);
     const what = el('div', 'rp-check-what');
@@ -246,7 +248,13 @@ export function renderNeedsTalLines(ctx, lines, epicId) {
 }
 
 /** PRO112: ticking a needs-tal line resolves it on the source ticket and the epic's rolled-up copy (what `--resolve-unverified` does). */
-function tickNeedsTalLine(ctx, line, epicId) {
+async function tickNeedsTalLine(ctx, line, epicId) {
+  // PRO168: an old source ticket is an archive stub; edit the full ticket, never the stub.
+  if (!await ensureFull([line.from, epicId])) {
+    showStatus('NOT SAVED: could not load the archived ticket. Try the tick again.');
+    ctx.redraw();
+    return;
+  }
   const tickets = [ctx.findTicket(line.from), ctx.findTicket(epicId)].filter(Boolean);
   if (!resolveNeedsTalLine(tickets, line.text)) return;
   tickets.forEach(markChanged);
