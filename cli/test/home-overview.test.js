@@ -74,7 +74,7 @@ test('Needs you: reviews, questions and readings, oldest first, each a link', ()
   assert.deepEqual(n.items.map(i => [i.kind, i.id]), [['question', 'T2'], ['review', 'T4']]);
   assert.equal(n.items[1].line, '1 of 2 checks to do');
   assert.equal(n.items[0].line, 'Round or square knob?');
-  assert.deepEqual(n.items[0].target, { view: 'lanes', focus: 'ask:T2#1' });
+  assert.deepEqual(n.items[0].target, { ticket: 'T2', landOnAsk: true });
   assert.deepEqual(n.items[1].target, { ticket: 'T4', landOnChecks: true });
 });
 
@@ -247,8 +247,9 @@ test('every Needs you row names one item, and every card hands over the rows it 
   const full = model(bakery(), { rows: 100 });
   const small = model(bakery(), { rows: 1 });
   for (const i of full.needsYou.items) {
-    // PRO162 (sibling-gap guard): a review opens its ticket window on the checks; the rest jump to a card in Lanes.
+    // PRO162 (sibling-gap guard): a review opens its ticket window on the checks; AGE431: a question on its card; the rest jump to a card in Lanes.
     if (i.kind === 'review') assert.deepEqual(i.target, { ticket: i.id, landOnChecks: true }, `${i.id}: review opens the window on its checks`);
+    else if (i.kind === 'question') assert.deepEqual(i.target, { ticket: i.id, landOnAsk: true }, `${i.id}: question opens the window on its card`);
     else assert.match(i.target.focus, /^(ask|interp|ticket):./);
   }
   const keys = list => list.map(i => i.key).sort();

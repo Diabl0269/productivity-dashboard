@@ -93,6 +93,7 @@ import { REVIEW_SECTION, reviewComplete, allChecksTicked, checkProgress, resultL
 import { askLines } from '../../shared/asks.js';
 import { renderResolvedAsks } from './asks-strip.js';
 import { buildCheckGrid } from './task-detail-checks.js';
+import { buildAskCards, ticketAskCards, cardAskKeys } from './task-detail-asks.js';
 import { unsentNotes } from '../../shared/review-notes.js';
 import { NOTE_IMAGE_MAX_BYTES, uploadNoteImage, buildThumb, noteImageUrl } from './note-images-ui.js';
 import { mountTicketPicker, touchRecentTicket } from './ticket-picker.js';
@@ -153,6 +154,7 @@ export function openTaskDetail(task, opts = {}) {
     focusSubtaskIdx = null,
     expandSubtask = false,
     landOnChecks = false,
+    landOnAsk = false,
   } = opts;
   if (!task) return;
   const overlay = document.getElementById('taskDetailOverlay');
@@ -162,7 +164,7 @@ export function openTaskDetail(task, opts = {}) {
   ensureTaskFieldDefaults(task);
   if (task.taskId) touchRecentTicket(task.taskId);
 
-  if (landOnChecks) activeDetailTab = 'essentials'; // PRO162: the checks sit at the top of Essentials
+  if (landOnChecks || landOnAsk) activeDetailTab = 'essentials'; // PRO162: the checks sit at the top of Essentials
   activeTask = task;
   titleEditCancelled = false;
   pendingFocus = { focusTitle, focusSubtaskIdx, expandSubtask };
@@ -184,6 +186,7 @@ export function openTaskDetail(task, opts = {}) {
   document.querySelector('#tdClaudeSlot .cl-split')?._sync?.();
 
   requestAnimationFrame(() => {
+    if (landOnAsk && landOnQuestion()) return;
     if (landOnChecks && landOnReviewChecks()) return;
     if (Number.isInteger(focusSubtaskIdx)) {
       const ta = document.querySelector(`.td-subtask-textarea[data-idx="${focusSubtaskIdx}"]`);
@@ -236,6 +239,15 @@ function fillDetailBoxes(task) {
  * PRO162: bring the review checks into view and put the focus on the first check still to do (or the first
  * one when all are ticked). False when the ticket shows no checks, so the normal landing runs.
  */
+/** AGE431: scroll the first open question card into view and focus its first answer button. */
+function landOnQuestion() {
+  const card = document.querySelector('#tdBody .td-ask-list > li');
+  if (!card) return false;
+  card.scrollIntoView({ block: 'start' });
+  (card.querySelector('.rp-ask-option, .rp-actions button') || card).focus?.({ preventScroll: true });
+  return true;
+}
+
 function landOnReviewChecks() {
   const box = document.querySelector('#tdBody .td-review');
   if (!box) return false;
@@ -2866,11 +2878,17 @@ function buildReviewPanel(task, body) {
   // An epic still in progress carries the checks of its finished children: the Plan card lists them too.
   const showsChecks = (inReview || task.type === 'epic') && (task.checks || []).length > 0;
   const followUps = reviewFollowUps(task.taskId);
-  const lines = [...resultLines(task.result), ...askLines(task)];
-  if (!inReview && !showsChecks && !lines.length && !task.reviewOf && !followUps.length) return;
+  // AGE431: an open question is drawn as its card (answer buttons), so its text line is dropped.
+  const askCards = ticketAskCards(getState(), task);
+  const hasCards = askCards.asks.length > 0 || askCards.interps.length > 0;
+  const lines = [...resultLines(task.result), ...askLines(task, { skip: cardAskKeys(task, askCards) })];
+  if (!inReview && !showsChecks && !hasCards && !lines.length && !task.reviewOf && !followUps.length) return;
 
   const box = document.createElement('div');
   box.className = 'td-review';
+
+  const questions = hasCards ? buildAskCards(task, { getState, refresh: () => openTaskDetail(task, { focusTitle: false }) }) : null;
+  if (questions) box.appendChild(questions);
 
   if (inReview) {
     const { done, total } = checkProgress(task);
@@ -2939,7 +2957,7 @@ function buildReviewPanel(task, body) {
     box.appendChild(reviewRelationRow('Follow-ups from review:', followUps.map(t => t.taskId)));
   }
 
-  body.appendChild(sectionPanel(inReview ? 'Ready for review' : 'Review', box));
+  body.appendChild(sectionPanel(inReview ? 'Ready for review' : (questions && !showsChecks && !lines.length ? 'Open questions' : 'Review'), box));
 }
 
 /** Work tab: set or clear "From review of". */
@@ -3003,7 +3021,8 @@ export function initTaskDetail() {
   }
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isTaskDetailOpen()) {
+    // AGE431: an Escape a field inside the window already handled (an answer's text box) is not a second one for the window.
+    if (e.key === 'Escape' && !e.defaultPrevented && isTaskDetailOpen()) {
       closeTaskDetail();
     }
   });

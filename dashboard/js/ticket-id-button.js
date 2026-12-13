@@ -13,11 +13,12 @@ export function setTicketLookup(getter, missing) { getState = getter; onMissing 
 /**
  * Open a ticket's detail in place (no navigation); tells the user if the ticket is gone.
  * PRO162: `{ landOnChecks: true }` opens it on its review checks (Essentials tab, first open check focused).
+ * AGE431: `{ landOnAsk: true }` opens it on its first open question (first answer button focused).
  */
 export function openTicket(id, opts = {}) {
   for (const list of Object.values(getState?.()?.tasks || {})) {
     const task = (list || []).find(t => t.taskId === id);
-    if (task) { openTaskDetail(task, opts.landOnChecks ? { landOnChecks: true } : {}); return; }
+    if (task) { openTaskDetail(task, opts.landOnChecks ? { landOnChecks: true } : opts.landOnAsk ? { landOnAsk: true } : {}); return; }
   }
   onMissing?.(`Ticket ${id} not found`);
 }

@@ -13,8 +13,10 @@ Arrows move inside the view switch and the inspector tabs.
 
 - **Overview (1)**: one sentence ("In Mixer: 1 thing needs you. 3 running, 2 ready.") and cards: Needs you,
   Running now, On the agenda, Finished lately, Open notes, Where the work is, Health. Every row opens its ticket.
-  A link goes to the thing it names: a "Needs you" row opens that question or reading in Lanes (Shift+Enter or
-  its "Ticket ↗" opens the ticket window); a review row opens the ticket window itself, on Essentials with the checks in
+  A link goes to the thing it names: a "Needs you" reading opens in Lanes; a question row opens its ticket window on the question card
+  (the same card Lanes draws, option buttons included; an epic's window also shows its children's questions, and a
+  ticket's window always shows its own open questions and readings at the top of Essentials; Shift+Enter opens the
+  plain window); a review row opens the ticket window itself, on Essentials with the checks in
   view and the first unticked check focused (the window draws the Plan page's own check grid: picture, video, audio,
   design link, badges, build and project buttons, notes; Esc closes it and the focus returns to the row) and lands with the card's top just below the section nav (as far as the page scrolls), clearing a For you tag
   filter that hides it. Esc goes back to the Overview, on the link you followed. An item the page does not show opens

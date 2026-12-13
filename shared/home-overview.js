@@ -65,6 +65,8 @@ const byAtAsc = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1
 const itemTarget = (view, kind, id) => ({ view, focus: `${kind}:${id}` });
 // PRO162: a review opens its ticket window on the checks, not a jump to Lanes.
 const reviewTarget = id => ({ ticket: id, landOnChecks: true });
+// AGE431: a question opens its ticket window on the question card, not a jump to Lanes.
+const askTarget = id => ({ ticket: id, landOnAsk: true });
 // PRO158: "and N more" opens the card in place, so each card gets the rows it hides too.
 const cut = (items, rows) => ({ items: items.slice(0, rows), more: Math.max(0, items.length - rows), hidden: items.slice(rows) });
 // "Co-task: " says the ticket waits on you, which the Needs you card already says.
@@ -87,7 +89,7 @@ function needsYou(doc, keep, rows) {
   }
   for (const c of groupAsks(openAsks(doc))) {
     if (!(c.ids || [c.id]).some(keep)) continue;
-    items.push({ key: `ask-${c.id}-${c.key}`, kind: 'question', id: c.id, title: bare(c.title), line: c.text || '', at: c.at || '', target: itemTarget('lanes', 'ask', c.members.map(m => `${m.id}#${m.key}`).join('+')) });
+    items.push({ key: `ask-${c.id}-${c.key}`, kind: 'question', id: c.id, title: bare(c.title), line: c.text || '', at: c.at || '', target: askTarget(c.id) });
   }
   for (const i of openInterpretations(doc)) {
     if (!keep(i.id)) continue;
