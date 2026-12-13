@@ -80,3 +80,19 @@ export function nearestPage(config, boxId) {
   }
   return null;
 }
+
+/**
+ * What the "How it works" tab opens with for a box (AGE426): its own `what` and `brief` first, and the full
+ * page (its own, else the nearest ancestor's) one press away, never in the open view. `brief` is [] when the
+ * box has none (then `what` stands alone). Returns null for an unknown id.
+ * { name, what, brief, full: nearestPage result | null, ownPage }
+ */
+export function howLead(config, boxId) {
+  let box = null;
+  for (const g of config?.groups || []) {
+    for (const b of [g, ...(g.areas || []).flatMap(a => [a, ...(a.parts || [])])]) if (b.id === boxId) box = b;
+  }
+  if (!box) return null;
+  const full = nearestPage(config, boxId);
+  return { name: box.name, what: box.what || '', brief: Array.isArray(box.brief) ? box.brief : [], full, ownPage: !!full && !full.inherited };
+}
