@@ -28,6 +28,7 @@ export const BUILTIN_KEYS = [
   { id: 'map-arrows', keys: ['.', ','], label: 'On the Map, with a box focused: step through its arrows (each is read out)', group: 'Map', scope: 'page' },
   { id: 'map-follow', keys: ['f'], label: 'On the Map: follow the arrow you stopped on to the box at its other end', group: 'Map', scope: 'page' },
   { id: 'escape', keys: ['Esc'], label: 'Close the topmost thing; with nothing open, clear the selected place', group: 'Close', scope: 'page' },
+  { id: 'inspector', keys: ['\\'], label: 'Open or close the right panel (Notes and the other tabs); it keeps the tab it was on', group: 'Views', scope: 'page' },
   { id: 'help', keys: ['?'], label: 'Show this sheet of keys', group: 'Help', scope: 'page' },
   { id: 'zones', keys: ['Tab'], label: 'Move to the next zone (a list keeps one Tab stop; arrows move inside it)', group: 'Help', scope: 'page' },
   { id: 'tabs', keys: ['Mod+1-9'], label: 'Switch dashboard tab', group: 'Dashboard', scope: 'page' },
@@ -54,6 +55,17 @@ export function pageLabel(tab) { return PAGE_LABELS[tab] || null; }
 export function noteKeyOpens({ tab, key, metaKey, ctrlKey, altKey, typing, dialogOpen }) {
   if (key !== 'n' && key !== 'N') return false;
   if (tab === 'tasks') return false;
+  if (metaKey || ctrlKey || altKey) return false;
+  return !typing && !dialogOpen;
+}
+
+/**
+ * Does the `\` key open or close the Home inspector (the right panel)? Only on Home, never with a modifier,
+ * while typing (a note box keeps the character) or with a dialog open. Pure: reads plain fields.
+ */
+export function inspectorKeyToggles({ tab, key, metaKey, ctrlKey, altKey, typing, dialogOpen }) {
+  if (key !== '\\') return false;
+  if (tab !== 'home') return false;
   if (metaKey || ctrlKey || altKey) return false;
   return !typing && !dialogOpen;
 }
