@@ -252,7 +252,10 @@ function landOnReviewChecks() {
   const box = document.querySelector('#tdBody .td-review');
   if (!box) return false;
   const first = box.querySelector('.rp-check-pass input:not(:checked):not(:disabled)') || box.querySelector('.rp-check-pass input:not(:disabled)');
-  box.scrollIntoView({ block: 'start' });
+  // PRO189: the box starts with the result text, so scrolling to its top left a deep grid below the fold. Bring
+  // the first check to do (or the grid) into the middle of the pane; focus without scrolling so it stays put.
+  const target = first?.closest('.rp-check-row') || first || box.querySelector('.td-check-grid') || box;
+  target.scrollIntoView({ block: 'center' });
   if (first) first.focus({ preventScroll: true });
   return true;
 }

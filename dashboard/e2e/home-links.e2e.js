@@ -199,6 +199,30 @@ async (page) => {
     await settle();
   }
 
+  // PRO189: a long result and a first unticked check deep in the grid: the focused checkbox is inside the visible
+  // pane (not just the review box overlapping the window), and a later rebuild of the same ticket keeps it there.
+  await overview();
+  await page.locator('[data-hm-key="ov-more-needs"]').click();
+  await settle();
+  await page.locator('[data-card="needs"] .hm-run-row[data-kind="review"]:has(button[data-ticket="BAK80"]) .hm-run-title').click();
+  await settle();
+  const inPane = () => page.evaluate(() => {
+    const a = document.activeElement.getBoundingClientRect();
+    const p = document.querySelector('#tdBody .td-tab-panes').getBoundingClientRect();
+    return { aria: document.activeElement.getAttribute('aria-label'), inside: a.height > 0 && a.top >= p.top && a.bottom <= p.bottom,
+      a: [a.top, a.bottom], pane: [p.top, p.bottom], lines: document.querySelectorAll('#tdBody .td-review .rp-result-line, #tdBody .td-review li').length };
+  });
+  let deep = await inPane();
+  ok(/Till step 25 /.test(deep.aria) && deep.inside, `BAK80: the first check to do is focused and inside the visible pane: ${JSON.stringify(deep)}`);
+  await page.waitForTimeout(3000); // a live refresh / URL sync re-open must not move it back
+  deep = await inPane();
+  ok(/Till step 25 /.test(deep.aria) && deep.inside, `BAK80: still inside the pane after a refresh: ${JSON.stringify(deep)}`);
+  await page.keyboard.press('Space');
+  await settle();
+  ok(await page.evaluate(() => [...document.querySelectorAll('#tdBody .td-check-grid input')].find(i => /Till step 25 /.test(i.getAttribute('aria-label')))?.checked), 'Space ticks the focused check');
+  await page.keyboard.press('Escape');
+  await settle();
+
   ok(!errors.length, `page errors: ${errors.join('; ')}`);
   return 'home-links e2e: OK';
 }
