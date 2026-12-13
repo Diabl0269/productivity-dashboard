@@ -331,3 +331,35 @@ test('free notes added in the tab and by `ch` meanwhile both survive the per-tic
   const index = JSON.parse(fs.readFileSync(indexPath(root), 'utf8'));
   assert.deepEqual(index.meta.freeNotes.map(n => n.text).sort(), ['from the CLI', 'from the box']);
 });
+
+// review-state-loss: a tick on an archived ticket's needs-tal line is edited on its stub, whose `result` holds
+// only `unverified`. Those removals must reach the stored result; the stub's result must never replace it.
+const LINES = ['needs-tal: taste: one', 'needs-tal: taste: two'];
+const storedResult = { at: '2026-01-03T00:00:00.000Z', shipped: ['built it'], unverified: LINES };
+const stubSave = (edit) => {
+  const stored = archived('Z1');
+  stored.result = JSON.parse(JSON.stringify(storedResult));
+  const base = { ...stubOf(stored), result: { unverified: [...LINES] } };
+  const next = JSON.parse(JSON.stringify(base));
+  edit(next);
+  const index = { version: 1, sections: [{ id: 'archive', name: 'Archive', tasks: ['Z1'] }] };
+  const out = applyTicketSave(index, () => JSON.parse(JSON.stringify(stored)), { changes: [{ id: 'Z1', base, next }] });
+  return out.writes.get('Z1');
+};
+
+test('a needs-tal line removed on an archive stub is removed from the stored result', () => {
+  const written = stubSave((t) => { t.result.unverified = [LINES[1]]; });
+  assert.deepEqual(written.result, { ...storedResult, unverified: [LINES[1]] });
+  assert.equal(written.description, 'long description of Z1');
+});
+
+test('removing the last lines on a stub keeps the rest of the stored result', () => {
+  const written = stubSave((t) => { delete t.result.unverified; });
+  assert.deepEqual(written.result, { at: storedResult.at, shipped: storedResult.shipped });
+});
+
+test('another edit of a stub leaves the stored result alone', () => {
+  const written = stubSave((t) => { t.title = 'renamed'; });
+  assert.equal(written.title, 'renamed');
+  assert.deepEqual(written.result, storedResult);
+});

@@ -5,6 +5,7 @@
 import { NOTE_KINDS, addReviewNote, editReviewNote, setNoteState } from '../../shared/review-notes.js';
 import { laneDisplayName } from '../../shared/run-plan.js';
 import { showStatus } from './state.js';
+import { isStub, ensureFull } from './tasks-full.js';
 import { uploadNoteImage, buildThumb, noteImageUrl, acceptImageFiles, pastedImageFiles } from './note-images-ui.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -164,6 +165,8 @@ export function reviewNoteAddRow(task, { check, key, placeholder, label, onChang
     if (savingKeys.has(stagedKey) || (!text && !staged.length)) return;
     savingKeys.add(stagedKey);
     try {
+      // PRO168: a note on an archive stub goes on the full ticket (filled in place), never on the stub.
+      if (isStub(task) && !await ensureFull([task.taskId])) throw new Error('NOT SAVED, could not load the archived ticket');
       const images = [];
       for (const item of staged) images.push(await uploadNoteImage(task, item.file));
       addReviewNote(task, { text, kind: kind.value, check, images });

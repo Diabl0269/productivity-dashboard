@@ -166,7 +166,22 @@ export function mergeTicket(b, l, c) {
     const rows = mergeHistory(l[k], c[k]);
     if (rows.length) m[k] = rows; else delete m[k];
   }
+  if (base.stub === true) applyStubResult(m, base, l, c);
   return m;
+}
+
+/**
+ * PRO168: an archive stub's `result` holds only `unverified`, so it never replaces the stored one: keep
+ * current's and drop just the lines removed on the stub (a needs-tal tick). Without this current wins
+ * whole (both sides differ) and the tick is lost.
+ */
+function applyStubResult(m, base, l, c) {
+  if (c.result === undefined) { delete m.result; return; }
+  m.result = clone(c.result);
+  const gone = (base.result?.unverified || []).filter(x => !(l.result?.unverified || []).includes(x));
+  if (!gone.length || !m.result?.unverified) return;
+  const keep = m.result.unverified.filter(x => !gone.includes(x));
+  if (keep.length) m.result.unverified = keep; else delete m.result.unverified;
 }
 
 /**

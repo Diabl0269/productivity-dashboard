@@ -410,3 +410,103 @@ test('the slice keeps full exactly what Home "Finished lately" reads (its FINISH
   assert.equal(isStub(b), true, 'closed before the window: stub');
   assert.equal(closedAtMs(inside), Date.parse(inside.history[0].at), 'home-overview re-exports the same closedAtMs');
 });
+
+// ---- ticking / noting a needs-tal line whose source ticket is an archive stub (review-state-loss) ----
+
+/** Just enough DOM to draw the needs-tal rows and fire their listeners. */
+class FakeEl {
+  constructor(tag) {
+    Object.assign(this, { tag, children: [], listeners: {}, dataset: {}, style: {}, value: '', className: '', isConnected: true });
+    this.classList = { add() {}, remove() {}, toggle() {}, contains: () => false };
+  }
+  appendChild(n) { this.children.push(n); return n; }
+  append(...n) { this.children.push(...n); }
+  addEventListener(type, fn) { this.listeners[type] = fn; }
+  setAttribute() {}
+  querySelector() { return null; }
+  querySelectorAll() { return []; }
+  contains() { return false; }
+  focus() {}
+  all() { return [this, ...this.children.flatMap((c) => (c.all ? c.all() : []))]; }
+}
+const LINE = 'needs-tal: taste: does it feel right';
+const needsTalDoc = () => {
+  const doc = docOf();
+  doc.sections[0].tasks.push(tk('E1', { type: 'epic', result: { unverified: [`Z5: ${LINE}`] } }));
+  doc.sections[2].tasks.push(archived('Z5', 60, { parentId: 'E1', result: { at: iso(60), shipped: ['built'], unverified: [LINE] } }));
+  return doc;
+};
+const until = async (ok) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 10)); };
+
+async function withNeedsTalRow(run, opts) {
+  globalThis.document = { getElementById: () => el(), createElement: (t) => new FakeEl(t), createTextNode: (t) => ({ t }), addEventListener() {}, querySelectorAll: () => [], body: el() };
+  globalThis.window = globalThis;
+  globalThis.requestAnimationFrame ||= () => 0;
+  const io = await import(path.join(js, 'tasks-io.js'));
+  const { renderNeedsTalLines } = await import(path.join(js, 'run-plan-review.js'));
+  const root = makeRoot(needsTalDoc());
+  await withTab(root, async ({ state, log }) => {
+    io.setIOCallbacks({ stateFn: () => state, renderFn: () => () => {}, parseFn: () => () => {} });
+    let redraws = 0;
+    const ctx = { findTicket: (id) => find(state, id) || null, redraw: () => { redraws++; }, doc: { sections: [] }, getState: () => state };
+    const box = renderNeedsTalLines(ctx, [{ from: 'Z5', text: 'taste: does it feel right' }], 'E1');
+    assert.equal(find(state, 'Z5').stub, true);
+    await run({ state, log, root, io, box, redraws: () => redraws });
+    state.hasChanges = false; // no save timer may outlive the server
+  }, opts);
+}
+
+test('ticking a needs-tal line of an archived ticket loads it in full and the tick is stored', async () => {
+  await withNeedsTalRow(async ({ state, root, io, box, redraws }) => {
+    box.all().find((n) => n.type === 'checkbox').listeners.change();
+    await until(() => redraws() > 0);
+    await io.flushAutoSave();
+    assert.equal(find(state, 'Z5').stub, false);
+    const z5 = fileJson(root, 'Z5');
+    assert.equal(z5.result.unverified, undefined, 'the tick is stored');
+    assert.deepEqual(z5.result.shipped, ['built']);
+    assert.equal(z5.description, 'long description of Z5');
+    assert.equal(fileJson(root, 'E1').result.unverified, undefined);
+  });
+});
+
+test('a tick that cannot load the archived ticket edits nothing', async () => {
+  await withNeedsTalRow(async ({ state, root, box, redraws }) => {
+    box.all().find((n) => n.type === 'checkbox').listeners.change();
+    await until(() => redraws() > 0);
+    assert.equal(state.hasChanges, false);
+    assert.deepEqual(find(state, 'Z5').result.unverified, [LINE]);
+    assert.deepEqual(find(state, 'E1').result.unverified, [`Z5: ${LINE}`]);
+    assert.deepEqual(fileJson(root, 'Z5').result.unverified, [LINE]);
+  }, { hook: (p) => (p.startsWith('/api/tickets?') ? new Response('Not found', { status: 404 }) : null) });
+});
+
+test('a note on a needs-tal line of an archived ticket goes on the full ticket', async () => {
+  await withNeedsTalRow(async ({ state, root, io, box }) => {
+    const input = box.all().find((n) => n.className === 'td-review-note-input');
+    box.all().find((n) => n.className === 'td-review-note-kind').value = 'fix'; // a real select starts on its first option
+    input.value = 'too slow';
+    input.listeners.keydown({ key: 'Enter', preventDefault() {} });
+    await until(() => find(state, 'Z5').reviewNotes?.length);
+    await io.flushAutoSave();
+    assert.equal(find(state, 'Z5').stub, false);
+    assert.equal(fileJson(root, 'Z5').reviewNotes[0].text, 'too slow');
+    assert.equal(fileJson(root, 'Z5').description, 'long description of Z5');
+  });
+});
+
+test('two in-place edits of `result` in a row both reach the server (the base does not share objects with the rows)', async () => {
+  const doc = docOf();
+  doc.sections[0].tasks[0].result = { unverified: ['one', 'two', 'three'] };
+  const root = makeRoot(doc);
+  await withTab(root, async ({ state }) => {
+    const drop = async (line) => {
+      const row = find(state, 'A1');
+      row.result.unverified = row.result.unverified.filter((x) => x !== line);
+      assert.equal((await ticketIo.saveChangedTickets(state)).done, true);
+    };
+    await drop('one');
+    await drop('two');
+    assert.deepEqual(fileJson(root, 'A1').result.unverified, ['three']);
+  });
+});
