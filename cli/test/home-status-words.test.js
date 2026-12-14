@@ -35,7 +35,7 @@ test('every non-ok state has a plain, non-empty reason (the guard)', () => {
 });
 
 test('failed says the last error and when; off says why and since when; late says how long', () => {
-  assert.equal(reasonFor(SAMPLES.failed, NOW), 'Its last run failed 3 h ago: last exit code 3.');
+  assert.equal(reasonFor(SAMPLES.failed, NOW), 'Its last run failed: last exit code 3. Last sign of activity 3 h ago.');
   const off = reasonFor(SAMPLES.off, NOW);
   assert.match(off, /Not installed: launchd has no job local\.bakery\.oven, so it never starts\./);
   assert.match(off, /never run/);

@@ -34,8 +34,8 @@ export function reasonFor(res, now = Date.now()) {
   if (!res) return '';
   if (state === 'failed') {
     const why = cause(res, s => s.ok === false);
-    const when = relTime(res.lastRun, now);
-    return `Its last run failed${when ? ` ${when}` : ''}${why ? `: ${why}` : ''}.`.replace(/\.\.$/, '.');
+    const when = relTime(res.lastRun, now); // the newest sign of life from any source, not the moment it failed
+    return `Its last run failed${why ? `: ${why}` : ''}.${when ? ` Last sign of activity ${when}.` : ''}`.replace(/\.\.\s/, '. ');
   }
   if (state === 'off') {
     const why = cause(res, s => s.off);
