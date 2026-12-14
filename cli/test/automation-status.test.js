@@ -120,6 +120,7 @@ ${PRINT}
 EOF
   ;;
   */com.example.bad) printf '\\tstate = not running\\n\\tlast exit code = 78: EX_CONFIG\\n' ;;
+  */com.example.restarted) printf '\\tstate = running\\n\\tlast exit code = 75: EX_TEMPFAIL\\n' ;;
   */com.example.never) printf '\\tstate = running\\n\\tlast exit code = (never exited)\\n' ;;
   */com.example.denied) echo 'Could not print domain: 1: Operation not permitted' >&2; exit 1 ;;
   *) echo "Could not find service \\"x\\" in domain for user gui: 501" >&2; exit 113 ;;
@@ -132,6 +133,9 @@ esac`,
     assert.equal(ok.nextRun, new Date(2026, 5, 15, 6, 30).toISOString());
     assert.match(ok.detail, /last exit code 0; 12 runs/);
     assert.equal((await readStatus({ type: 'launchctl', label: 'com.example.bad' })).ok, false);
+    const restarted = await readStatus({ type: 'launchctl', label: 'com.example.restarted' });
+    assert.equal(restarted.ok, true, 'running now after an old non-zero exit is working, not failed (PRO179)');
+    assert.match(restarted.detail, /running now; last exit code 75: EX_TEMPFAIL \(it was restarted since\)/);
     const never = await readStatus({ type: 'launchctl', label: 'com.example.never' });
     assert.equal(never.ok, null);
     assert.equal(never.running, true);

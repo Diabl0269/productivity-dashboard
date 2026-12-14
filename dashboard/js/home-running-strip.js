@@ -9,10 +9,10 @@ import { getRunning, onRunning, pollEverywhere, refreshRunning } from './home-ru
 import { selectedEpicIds, ticketInSelection, selectedPlaceName } from './home-where.js';
 import { syncRows, howLong } from './home-running-rows.js';
 import { promoteAction } from './home-running-actions.js';
+import { stripWords } from '../../shared/home-status-words.js';
 
 const STATES = ['working', 'waiting-ci', 'waiting-you', 'idle'];
-const COUNT_WORDS = { working: 'working', 'waiting-ci': 'waiting on CI', 'waiting-you': 'waiting on you', idle: 'idle' };
-const DOT = { working: 'running', 'waiting-ci': 'partial', 'waiting-you': 'pick', idle: 'later' };
+const DOT = { working: 'running', 'waiting-ci': 'partial', 'waiting-you': 'pick', idle: 'later', 'epics-idle': 'later', 'epics-stale': 'later' };
 const instances = new WeakMap(); // item root -> instance
 let teardown = null; // removes the page-level listeners of the newest instance
 
@@ -42,7 +42,7 @@ function titleOf(ctx, id) {
 }
 
 function paintSummary(inst, ctx) {
-  const { data, all, shown } = narrow(ctx);
+  const { data, all, shown, epics } = narrow(ctx);
   const name = selectedPlaceName(ctx);
   const s = inst.summary;
   s.textContent = '';
@@ -51,19 +51,23 @@ function paintSummary(inst, ctx) {
   const live = list => list.filter(i => i.state !== 'idle').length;
   if (name) s.appendChild(el('span', 'hm-run-scope', `${name}: ${live(shown)} of ${live(all)} running`));
   const counts = STATES.map(st => [st, shown.filter(i => i.state === st).length]).filter(([, n]) => n > 0);
-  // Sessions first: "4 sessions on 13 tickets" is what you see in the app, not every ticket a prompt names (AGE200).
+  // Sessions first, then tickets by state, then epics in their own part; every count names its unit (PRO179).
   const sessions = (data.sessions || []).filter(x => !name || (x.ticketIds || []).some(id => shown.some(i => i.id === id)));
-  const tickets = shown.filter(i => i.state !== 'idle').length;
-  if (data.sessions && (sessions.length || tickets)) {
-    s.appendChild(el('span', 'hm-run-sessions', `${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'} on ${tickets} ${tickets === 1 ? 'ticket' : 'tickets'}`));
-  }
-  if (!counts.length) {
+  const tickets = Object.fromEntries(counts);
+  const withSessions = stripWords({
+    sessions: data.sessions ? sessions.length : 0,
+    tickets,
+    epics: { idle: epics.filter(e => e.state === 'idle').length, stale: epics.filter(e => e.state === 'stale').length },
+  });
+  const words = data.sessions ? withSessions : withSessions.filter(w => w.key !== 'sessions'); // no session list: do not claim "0 sessions"
+  if (!words.length) {
     s.appendChild(el('span', 'hm-muted', name ? 'nothing running here' : 'Nothing running'));
     return;
   }
-  for (const [st, n] of counts) {
+  for (const w of words) {
+    if (w.key === 'sessions') { s.appendChild(el('span', 'hm-run-sessions', w.text)); continue; }
     const c = el('span', 'hm-run-count');
-    c.append(el('i', `rp-dot rp-dot-${DOT[st]}`), `${n} ${COUNT_WORDS[st]}`);
+    c.append(el('i', `rp-dot rp-dot-${DOT[w.key]}`), w.text);
     s.appendChild(c);
   }
 }

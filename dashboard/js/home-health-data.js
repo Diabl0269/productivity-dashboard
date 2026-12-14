@@ -11,6 +11,7 @@
 
 import { summarizeHealth } from '../../shared/home-config-runs.js';
 import { boxHealth } from '../../shared/home-box-health.js';
+import { problemList, healthWords } from '../../shared/home-status-words.js';
 
 const POLL_MS = 60e3;
 const CHECKING_RETRY_MS = 4e3;
@@ -42,7 +43,7 @@ export function getHealth() {
   return {
     automations: a.counts,
     services: s.counts,
-    problems: [...a.problems.map(p => ({ ...p, kind: 'automation' })), ...s.problems.map(p => ({ ...p, kind: 'service' }))],
+    problems: [...problemList(state.automations || []).map(p => ({ ...p, kind: 'automation' })), ...problemList(state.services || []).map(p => ({ ...p, kind: 'service' }))],
     known: state.automations !== null || state.services !== null,
   };
 }
@@ -105,18 +106,7 @@ function startPolling() {
 export function askProblems() { problemsAsked = true; emit(); }
 export function takeProblemsAsk() { const v = problemsAsked; problemsAsked = false; return v; }
 
-/** "1 automation failed · 2 late · 1 service down", or '' when nothing needs a look. */
+/** "Cloud inbox is off · Backup failed", naming the jobs; '' when nothing needs a look. */
 export function healthLine(h = getHealth()) {
-  const parts = [];
-  const a = h.automations;
-  const first = (n, word) => `${n} automation${n === 1 ? '' : 's'} ${word}`;
-  let named = false;
-  for (const [key, word] of [['failed', 'failed'], ['late', 'late'], ['off', 'off']]) {
-    if (!a[key]) continue;
-    parts.push(named ? `${a[key]} ${word}` : first(a[key], word));
-    named = true;
-  }
-  const down = h.services.failed + h.services.late + h.services.off;
-  if (down) parts.push(`${down} service${down === 1 ? '' : 's'} down`);
-  return parts.join(' · ');
+  return healthWords(h.problems);
 }

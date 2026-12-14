@@ -217,8 +217,10 @@ export async function readLaunchctl(src, { launchctl = 'launchctl', uid = proces
   const exit = /^\tlast exit code = (.+)$/m.exec(stdout)?.[1]?.trim() ?? null;
   const runs = /^\truns = (\d+)$/m.exec(stdout)?.[1] ?? null;
   const interval = Number(/^\trun interval = (\d+) seconds$/m.exec(stdout)?.[1]);
-  const ok = exit === null || /never exited/i.test(exit) ? null : exit === '0';
-  const out = { lastRun: null, ok, late: false, detail: `${state === 'running' ? 'running now' : 'loaded, not running'}; last exit code ${exit ?? 'unknown'}${runs ? `; ${runs} runs since login` : ''}` };
+  // PRO179: launchd keeps the exit code of the run BEFORE the current one, so a job that is running now after an old
+  // crash or deliberate restart (the tracker server's 75) is working, not failed.
+  const ok = exit === null || /never exited/i.test(exit) ? null : state === 'running' ? true : exit === '0';
+  const out = { lastRun: null, ok, late: false, detail: `${state === 'running' ? 'running now' : 'loaded, not running'}; last exit code ${exit ?? 'unknown'}${state === 'running' && exit !== '0' && ok ? ' (it was restarted since)' : ''}${runs ? `; ${runs} runs since login` : ''}` };
   if (state === 'running') out.running = true;
   if (Number.isFinite(interval) && interval > 0) out.intervalMin = interval / 60;
   const next = nextCalendarRun(calendarTimes(stdout), now);
