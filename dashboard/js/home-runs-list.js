@@ -5,6 +5,7 @@
 // Rows are kept between refreshes and only their text changes, so live data never makes the page jump.
 
 import { healthState, HEALTH_STATES, relTime, GROUP_ORDER } from '../../shared/home-config-runs.js';
+import { reasonFor, noRunWords } from '../../shared/home-status-words.js';
 import { inferRunHarness, hasDesktopApp } from '../../shared/harnesses.js';
 import { getRuns, onHealth, getHealth, loadRuns } from './home-health-data.js';
 import { editAutomation, editAutomationDefaults } from './home-state.js';
@@ -344,10 +345,9 @@ function makeRow(kind, entry, ctx) {
       : (e.trigger || ''));
     const lastText = relTime(res.lastRun, now);
     const noLive = !res.sources?.length;
-    setText(last, runningNow ? 'running now…' : lastText ? `${kind === 'services' ? 'last run' : 'ran'} ${lastText}`
-      : state === 'checking' ? 'checking…' : state === 'unmonitored' ? 'not monitored' : noLive ? 'no live status' : res.note ? res.note : res.ok === true ? 'answering now' : 'never seen');
-    // AGE196: "not monitored" always says why, in words, on the row itself.
-    const why = state === 'unmonitored' ? `Not monitored: ${res.reason || 'the config does not say why'}` : '';
+    setText(last, runningNow ? 'running now…' : lastText ? `${kind === 'services' ? 'last run' : 'ran'} ${lastText}` : noRunWords(res, state));
+    // AGE196 + PRO179: a failed, off, late or unknown state says why (and since when) on the row itself, without opening it.
+    const why = runningNow ? '' : reasonFor(res, now);
     setText(reasonLine, why);
     reasonLine.hidden = !why;
     setText(next, res.waiting ? `waiting: ${res.waiting.text}` : res.nextRun ? `next ${relTime(res.nextRun, now)}` : '');

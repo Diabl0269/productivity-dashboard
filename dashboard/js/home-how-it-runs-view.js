@@ -203,7 +203,7 @@ registerStripItem({
       root.hidden = !show;
       text.textContent = line;
       btn.dataset.level = h.automations.failed || h.services.failed ? 'failed' : 'late';
-      btn.title = h.problems.map(p => `${p.name}: ${p.state}`).join('\n');
+      btn.title = h.problems.map(p => `${p.name}: ${p.reason}`).join('\n');
       btn.setAttribute('aria-label', `${line}. Open How it runs, showing only problems.`);
     };
     root.hidden = true;

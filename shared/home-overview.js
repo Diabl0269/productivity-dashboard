@@ -300,15 +300,17 @@ function health(h) {
   // a service that is not ok is "down". "unknown" and "checking" are not problems (a job with no status source is
   // unknown by design), so they never light this card.
   const n = v => (Number.isFinite(v) && v > 0 ? v : 0);
-  const a = h.automations && typeof h.automations === 'object' ? h.automations : {};
+  const problems = Array.isArray(h.problems) ? h.problems : [];
+  const named = problems.some(p => p && typeof p === 'object' && p.name && p.reason); // PRO179: name the jobs and why
+  const a = !named && h.automations && typeof h.automations === 'object' ? h.automations : {};
   for (const word of ['failed', 'late', 'off']) {
     if (n(a[word])) lines.push({ key: `automations-${word}`, kind: 'health', text: `${plural(a[word], 'automation')} ${word}`, target: { view: 'how-it-runs', focus: 'automations' } });
   }
-  const s = h.services && typeof h.services === 'object' ? h.services : {};
+  const s = !named && h.services && typeof h.services === 'object' ? h.services : {};
   const down = n(s.failed) + n(s.late) + n(s.off) + n(s.down);
   if (down) lines.push({ key: 'services-down', kind: 'health', text: `${plural(down, 'service')} down`, target: { view: 'how-it-runs', focus: 'services' } });
-  for (const [i, p] of (Array.isArray(h.problems) ? h.problems : []).entries()) {
-    const text = typeof p === 'string' ? p : p?.text;
+  for (const [i, p] of problems.entries()) {
+    const text = typeof p === 'string' ? p : p?.text || (p?.name && p?.reason ? `${p.name}: ${p.reason}` : '');
     if (text) lines.push({ key: `problem-${i}`, kind: 'health', text, target: { view: 'how-it-runs' } });
   }
   return { lines };
