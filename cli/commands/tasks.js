@@ -105,6 +105,7 @@ import { cleanupPins, handPin, handUnpin } from '../../shared/pin-rules.js';
 import { print, printErr, jsonOut, ok, die } from '../lib/output.js';
 import { dataRoot } from '../lib/io.js';
 import { reportLinkProblem } from '../lib/report-link.js';
+import { wavFileRmsDb, clipLevelProblem } from '../lib/wav-level.js';
 import { toEvidenceRel, resolveEvidence, readReviewApps, pickReviewApp, registerReviewApp, readScriptRoots, readAlwaysOnPorts } from '../lib/evidence.js';
 import { harnessNameProblem } from '../lib/harness-names.js';
 import { turnkeyCheckProblem, missingScriptPaths, turnkeyOpenChecksProblems } from '../../shared/turnkey-check.js';
@@ -1046,6 +1047,24 @@ function parseCheckNoProjectFlags(list, count) {
   });
 }
 
+/** FRO2816: the clips of one A/B check are level-matched (RMS within 1 dB); clips that are not readable WAVs are skipped. */
+function assertClipsLevelMatched(checks, allow) {
+  if (allow) return;
+  const home = dataRoot();
+  const problems = [];
+  for (const { where, clips } of checks) {
+    if (!clips || clips.length < 2) continue;
+    const measured = clips.map(c => {
+      let abs = null;
+      try { abs = resolveEvidence(home, c.audio, 'audio'); } catch { /* attach errors are reported elsewhere */ }
+      return { label: c.label, db: abs ? wavFileRmsDb(abs) : null };
+    });
+    const p = clipLevelProblem(measured, where);
+    if (p) problems.push(p);
+  }
+  if (problems.length) die(problems.join('\n'));
+}
+
 /** BAC204: every clip of a new listening check is named, with something to compare it with. */
 function assertSoundChecksNameClips(items, allow) {
   const problem = allow ? null : soundCheckNamesClipsProblem(items);
@@ -1162,6 +1181,7 @@ function applyCheckEvidence(task, values) {
   for (const a of given.project) for (const b of given.noProject) {
     if (a.n === b.n) die(`check ${a.n} has both a project and a no-project reason: give one or the other`);
   }
+  assertClipsLevelMatched(audios.map(a => ({ where: `check ${a.n}`, clips: a.clips })), values['allow-check-owner']);
   for (const { n, audio, clips } of audios) {
     const check = task.checks[n - 1];
     check.audio = audio;
@@ -1341,6 +1361,7 @@ function cmdReview(argv) {
   assertChecksWorthReviewer(checkItems, values['allow-check-owner'], openChecksOfTicketAndEpic(doc, task));
   assertSoundChecksArePlain(checkItems, values['allow-check-owner']);
   assertSoundChecksNameClips(checkItems, values['allow-check-owner']);
+  assertClipsLevelMatched(checkItems.map(c => ({ where: `check "${c.text}"`, clips: c.clips })), values['allow-check-owner']);
   // WEB40: website/backend checks have no synth project; fill the reason instead of failing the gate.
   if (NO_SYNTH_PROJECT[task.project]) for (const c of checkItems) if (!c.project && !c.noProject) c.noProject = NO_SYNTH_PROJECT[task.project];
   // PRO100: every --check carries a project to open or says why it has none (taste lines and held-PR checks added later are exempt).
@@ -3362,7 +3383,7 @@ Subcommands:
          --unverified line; --force "<why>" overrides and records the reason on the ticket
          [--result-json '<json>'] [--file-left] [--design-link URL] [--allow-check-owner] [--allow-parked "<why>"] [--allow-design-no-checks "<why>"] [--allow-no-report "<why>"] [--allow-unanswered-pick "<why>"] [--json]
          --check-project / --check-video / --check-audio attach a saved .agsproj / short .mp4 / .wav (or .mp3 .m4a .ogg .flac) to the Nth --check of this call; every audio clip is named (repeat N=<label>=<path>,
-         e.g. 2=ours=a.wav 2="real tawny owl"=b.wav), the text uses each name, and a lone clip needs --check-no-ref N=<reason> (3-200 chars); --check-no-video N=<reason> (3-200 chars) says why a check has no video (not with a video on the same check) (Open project / Play video / audio player
+         e.g. 2=ours=a.wav 2="real tawny owl"=b.wav; FRO2816: two or more WAV clips of one check must be level-matched, RMS within 1 dB, else refused unless --allow-check-owner), the text uses each name, and a lone clip needs --check-no-ref N=<reason> (3-200 chars); --check-no-video N=<reason> (3-200 chars) says why a check has no video (not with a video on the same check) (Open project / Play video / audio player
          in Home > Lanes); the path is absolute or relative to $CH_HOME/evidence, must lie inside it and exist; --result-json checks may be
          {"text","project","video","audio","clips":[{"label","audio"}],"noRef","noVideo","noProject"} objects
          every --check carries a project (--check-project N=<path>) or a reason there is none (--check-no-project N=<reason>, 3-200 chars,
