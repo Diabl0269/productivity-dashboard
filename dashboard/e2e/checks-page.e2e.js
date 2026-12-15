@@ -10,10 +10,12 @@ async (page) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.setViewportSize({ width: 1100, height: 900 });
+  // Opening Tasks marks the page unsaved for a moment (on main too); leaving then raises the leave-page prompt, which stops run-code.
+  const saved = () => page.waitForFunction(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return !e.defaultPrevented; }, null, { timeout: 15000 });
   const boot = async (layout) => {
-    await page.goto('http://localhost:3142/dashboard/checks');
+    await saved(); await page.goto('http://localhost:3142/dashboard/checks');
     await page.evaluate((l) => { try { localStorage.setItem('dashboard.layout', l); localStorage.removeItem('checks.hideFinished'); } catch { /* ignore */ } }, layout);
-    await page.reload();
+    await saved(); await page.reload();
     await page.locator('#checksMain .ck-switch').waitFor();
   };
   const li = (id) => page.locator(`#checksMain li[data-ck-id="${id}"]`);
@@ -144,12 +146,12 @@ async (page) => {
   await page.waitForFunction(() => !document.querySelector('#checksMain li[data-ck-id="C-DONE"]'));
   await page.locator('#checksMain .ck-switch').click();
   await li('C-DONE').waitFor();
-  await page.reload();
+  await saved(); await page.reload();
   await li('C-DONE').waitFor();
   ok((await page.locator('#checksMain .ck-switch').getAttribute('aria-checked')) === 'false', 'switch state is remembered after a reload');
   await page.locator('#checksMain .ck-switch').click();
   await page.waitForFunction(() => !document.querySelector('#checksMain li[data-ck-id="C-DONE"]'));
-  await page.reload();
+  await saved(); await page.reload();
   await li('C-OPEN').waitFor();
   ok((await page.locator('#checksMain .ck-switch').getAttribute('aria-checked')) === 'true', 'switch on is remembered too');
 

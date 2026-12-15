@@ -16,7 +16,9 @@ async (page) => {
   await page.setViewportSize({ width: 1280, height: 800 });
 
   // domcontentloaded: the page's long-lived requests can hold 'load' open for the full timeout
-  const go = (url) => page.goto(url, { waitUntil: 'domcontentloaded' });
+  // Opening Tasks marks the page unsaved for a moment (on main too); leaving then raises the leave-page prompt, which stops run-code.
+  const saved = () => page.waitForFunction(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return !e.defaultPrevented; }, null, { timeout: 15000 });
+  const go = async (url) => { await saved(); return page.goto(url, { waitUntil: 'domcontentloaded' }); };
   const layout = () => page.evaluate(() => document.documentElement.dataset.layout);
   const stored = () => page.evaluate(() => localStorage.getItem('dashboard.layout'));
   const vis = (sel) => page.locator(sel).first().isVisible();
@@ -118,7 +120,7 @@ async (page) => {
   ok((await page.locator('#checksMain .rp-checks').count()) >= 25, 'Open all opens them');
   await page.locator('[data-ck-bulk="close-all"]').click();
   ok((await page.locator('#checksMain .rp-checks').count()) === 0, 'Close all closes them');
-  await page.reload({ waitUntil: 'domcontentloaded' });
+  await saved(); await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('#checksMain li[data-ck-id]').first().waitFor({ timeout: 10000 });
   ok((await layout()) === 'top', 'the choice survives a reload');
   ok(!(await vis('#sideNav')), 'and the sidebar stays hidden');
