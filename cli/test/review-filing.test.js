@@ -131,8 +131,8 @@ test('apply files tickets, the design pair, hands checks over and finishes the r
   assert.equal(fix.t.title, 'Handle jumps on drag');
   assert.deepEqual(fix.t.labels, ['model:sonnet', 'ui']);
   assert.equal(fix.t.reviewOf, 'T3');
-  assert.match(fix.t.description, /noted while reviewing T3 on the check "Drag works"/);
-  assert.match(fix.t.description, /Filed by File review from note T3#1\./);
+  assert.match(fix.t.description, /On the check: "Drag works"\./);
+  assert.match(fix.t.description, /^Source: review note T3#1\.$/m);
   const build = find(doc, t3.t.reviewNotes[2].filed);
   assert.equal(build.t.title, 'Colour palette for tabs, per the pick');
   const pick = find(doc, build.t.blockedBy[0]);

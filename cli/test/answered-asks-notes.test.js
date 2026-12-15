@@ -86,7 +86,7 @@ test('filed once: send makes one ticket quoting question, options and answer; a 
   const ticket = find(doc, id);
   assert.match(ticket.description, /Which focus ring should the strip use\?/);
   assert.match(ticket.description, /A: Thin ring; B: Thick ring/);
-  assert.match(ticket.description, /Answer: A: Thin ring/);
+  assert.match(ticket.description, /Original answer:\n> A: Thin ring/);
   assert.equal(ticket.reviewOf, 'T11');
   assert.equal(find(doc, 'T11').asks[0].filedAs, id);
   assert.equal(find(doc, 'T11').asks[0].state, 'answered');

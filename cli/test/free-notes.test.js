@@ -116,8 +116,8 @@ test('filing: a free note routes by its own area; no area is unrouted; idea goes
   assert.equal(fix.project, 'bakery');
   assert.equal(fix.reviewOf, undefined, 'a free note has no source ticket');
   assert.deepEqual(fix.labels, ['model:sonnet']);
-  assert.match(fix.description, /from a free note \(2026-10-01\)\. Place: oven-box\./);
-  assert.match(fix.description, /Filed by File review from note free#1\./);
+  assert.match(fix.description, /Written: 2026-10-01\.\nPlace: oven-box\./);
+  assert.match(fix.description, /^Source: review note free#1\.$/m);
   assert.deepEqual(fix.notes[0].images, ['free/0123456789abcdef.png']);
   assert.equal(find(doc, filed['BKR3#1']).t.reviewOf, 'BKR3', 'the review note still files as before');
   assert.equal(find(doc, filed['free#3']).t.parentId, 'BKR2');

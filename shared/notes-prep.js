@@ -15,6 +15,7 @@
 
 import { planFiling, titleOf } from './review-filing.js';
 import { freeNotes, freeHandle } from './review-notes.js';
+import { unfilledSlots } from './notes-skeleton.js';
 import { openEpicReadiness, AUTO_LABEL, withAutoLabel } from './epic-ready.js';
 
 const OPEN_SECTIONS = ['inbox', 'backlog', 'todo', 'in-progress', 'review'];
@@ -121,7 +122,7 @@ export function checkStats(doc, since) {
 /**
  * After filing. `since` is the run start (ISO date or time): tickets created on or after its date count.
  * Returns { lines: [...], notInvestigated: [ids of raw tickets], checks: { verified, skipped, skippedChecks }, epics: [{ id, title, ready, auto, reasons, candidate, model, children }] }.
- * `raw`: the ticket still has File review's stub description (or the note's own words and no "In plain words"): not rewritten yet.
+ * `raw`: the ticket still has an empty slot of File review's skeleton (PRO185; or the old stub text, or the note's own words and no "In plain words"): not rewritten yet.
  * `candidate`: the epic is Ready, `auto` is off and it is not a later / backlog bucket: it may take the label.
  */
 export function roundReport(doc, since) {
@@ -137,12 +138,14 @@ export function roundReport(doc, since) {
       const epic = byId.get(t.parentId);
       lines.push({
         handle, id: t.id, model: modelOf(t), epic: epic?.id || null, epicTitle: epic?.title || '',
-        raw: /Filed by File review from note/.test(t.description || '') || (t.title === titleOf(note.text) && !/## In plain words/.test(t.description || '')),
+        raw: unfilledSlots(t.description).length > 0 || /Filed by File review from note/.test(t.description || '') || (t.title === titleOf(note.text) && !/## In plain words/.test(t.description || '')),
       });
     }
   };
   for (const { task } of all) {
     for (const note of task.reviewNotes || []) if (note) addLines(`${task.id}#${note.n}`, note);
+    // PRO185: a ticket filed from an answered ask is a skeleton too, so it counts in the round.
+    for (const ask of task.asks || []) if (ask && ask.filedAs && ask.filedAs !== 'dismissed') addLines(`${task.id}#ask${ask.n}`, { state: 'filed', filed: ask.filedAs });
   }
   for (const note of freeNotes(doc)) if (note) addLines(freeHandle(note), note); // PRO121
 
