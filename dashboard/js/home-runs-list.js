@@ -5,7 +5,7 @@
 // Rows are kept between refreshes and only their text changes, so live data never makes the page jump.
 
 import { healthState, HEALTH_STATES, relTime, GROUP_ORDER } from '../../shared/home-config-runs.js';
-import { reasonFor, noRunWords } from '../../shared/home-status-words.js';
+import { reasonFor, noRunWords, sourceLine } from '../../shared/home-status-words.js';
 import { inferRunHarness, hasDesktopApp } from '../../shared/harnesses.js';
 import { getRuns, onHealth, getHealth, loadRuns } from './home-health-data.js';
 import { editAutomation, editAutomationDefaults } from './home-state.js';
@@ -354,7 +354,7 @@ function makeRow(kind, entry, ctx) {
     const tipText = `${e.name}: ${e.what || 'no description in the config'}${e.trigger ? ` Runs: ${e.trigger}.` : ''} ${STATE_HELP[state]}`;
     setText(tip, tipText);
     fold.setAttribute('aria-label', `Details of ${e.name} (${runningNow ? 'running' : HEALTH_STATES[state].label})`);
-    const lines = (res.sources?.length ? res.sources.map(s => `${s.type}: ${s.detail}`) : [res.detail || 'no status in the config']);
+    const lines = (res.sources?.length ? res.sources.map(sourceLine) : [res.detail || 'no status in the config']);
     const sig = lines.join('\n');
     if (detail.dataset.sig !== sig) {
       detail.dataset.sig = sig;

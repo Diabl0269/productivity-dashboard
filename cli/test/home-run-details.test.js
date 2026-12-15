@@ -101,3 +101,9 @@ test('the edit dialog builds schedule and run fields only behind editControls().
   assert.match(src, /editControls\('automations', entry\)/);
   assert.match(src, /if \(controls\.runtime\) \{\s*form\.append\(\s*field\('Schedule'/);
 });
+
+test('PRO186: a named status source prefixes its detail row and its file labels', () => {
+  const e = { id: 'guards', kind: 'hook', status: [{ type: 'file-exists', path: 'a.sh', name: 'Toast guard' }, { type: 'file-exists', path: 'b.sh' }] };
+  assert.deepEqual(runDetails('automations', e).filter(x => x.label === 'Status source').map(x => x.value), ['Toast guard: file-exists', 'file-exists']);
+  assert.deepEqual(runFiles('automations', e).map(f => f.label), ['Toast guard: File', 'File']);
+});

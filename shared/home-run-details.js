@@ -36,13 +36,14 @@ export function editControls(kind, entry) {
 /** The path-like values of one status source. */
 function sourceFiles(s) {
   const out = [];
+  const pre = s.name ? `${s.name}: ` : '';
   if (s.type === 'hook-installed') {
     out.push({ label: 'Hook script', path: s.path });
     out.push({ label: 'Settings that register it', path: s.settings || '~/.claude/settings.json' });
     if (s.logPath) out.push({ label: 'Log', path: s.logPath });
   } else if (s.type === 'file-exists') out.push({ label: 'File', path: s.path });
   else if (['json-file', 'log-tail', 'mtime'].includes(s.type)) out.push({ label: s.type === 'log-tail' ? 'Log' : s.type === 'mtime' ? 'Watched' : 'State file', path: s.path });
-  return out.filter(f => f.path);
+  return out.filter(f => f.path).map(f => ({ ...f, label: pre + f.label }));
 }
 
 export function runFiles(kind, entry) {
@@ -70,7 +71,7 @@ export function runDetails(kind, entry, names = new Map()) {
   if (entry.cost) rows.push(['Cost', entry.cost]);
   for (const s of entry.status || []) {
     const bits = [s.label && `label ${s.label}`, s.repo && s.workflow && `${s.repo} / ${s.workflow}`, s.url, s.maxAgeMin && `late after ${s.maxAgeMin} min`, s.monitored === false && `not monitored: ${s.reason || 'no reason given'}`].filter(Boolean);
-    rows.push(['Status source', `${s.type}${bits.length ? ` (${bits.join(', ')})` : ''}`]);
+    rows.push(['Status source', `${s.name ? `${s.name}: ` : ''}${s.type}${bits.length ? ` (${bits.join(', ')})` : ''}`]);
   }
   return rows.map(([label, value]) => ({ label, value }));
 }

@@ -19,6 +19,7 @@
  *
  * Result: { lastRun: ISO|null, ok: true|false|null, late: bool, nextRun?: ISO, detail: string, off?: true,
  *   waiting?: { label, until: ISO|null, text } }.
+ * A source may carry a `name` (PRO186, display text): one row can group several sources, each listed by name in its fold.
  * readEntryStatus(entry) reads every source of one automation or service and joins them.
  */
 import fs from 'node:fs';
@@ -394,7 +395,7 @@ export async function readStatus(src, opts = {}) {
   const last = toMs(r.lastRun);
   if (src.maxAgeMin && last !== null) r.late = now - last > src.maxAgeMin * 60e3;
   if (src.maxAgeMin && last !== null && !r.nextRun && !r.intervalMin) r.dueBy = iso(last + src.maxAgeMin * 60e3);
-  return { type: src.type, ...r };
+  return { type: src.type, ...(src.name ? { name: src.name } : {}), ...r };
 }
 
 /**

@@ -281,3 +281,14 @@ test('services: account and plan are kept as text; anything else is named and dr
   assert.equal(s.mail.account, null);
   assert.ok(errors.some(e => e.includes('mail') && e.includes('account')), errors.join('\n'));
 });
+
+test('PRO186: a status source carries a plain display name; a non-string name is reported and dropped', () => {
+  const { config, errors } = normalizeHomeConfig({ version: 1, groups: GROUPS, automations: [
+    { id: 'guards', name: 'Guards', kind: 'hook', status: [{ type: 'file-exists', path: 'a.sh', name: '  No burnt toast ' }, { type: 'file-exists', path: 'b.sh', name: 7 }] },
+  ] });
+  const st = config.automations[0].status;
+  assert.equal(st[0].name, 'No burnt toast');
+  assert.equal(st[1].name, undefined);
+  assert.ok(errors.some(e => e.includes('"name"')), errors.join('\n'));
+  assert.ok(!errors.some(e => e.includes('unknown key "name"')), errors.join('\n'));
+});
