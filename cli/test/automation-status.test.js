@@ -287,3 +287,18 @@ test('joining sources: newest run, a failure wins, late, off, next run from the 
   assert.equal(relTime('2026-06-15T15:00:00Z', now), 'in 3 h');
   assert.equal(relTime(null, now), '');
 });
+
+test('PRO186: readStatus keeps a source name; one failed named source makes the joined row failed', async () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, 'ok.json'), JSON.stringify({ at: new Date().toISOString(), ok: true }));
+  fs.writeFileSync(path.join(dir, 'bad.json'), JSON.stringify({ at: new Date().toISOString(), ok: false }));
+  const one = await readStatus({ type: 'json-file', path: 'ok.json', name: 'Toast guard' }, { baseDir: dir });
+  assert.equal(one.name, 'Toast guard');
+  assert.equal((await readStatus({ type: 'json-file', path: 'ok.json' }, { baseDir: dir })).name, undefined);
+  const e = await readEntryStatus({ status: [
+    { type: 'json-file', path: 'ok.json', okField: 'ok', name: 'Toast guard' },
+    { type: 'json-file', path: 'bad.json', okField: 'ok', name: 'Jam guard' },
+  ] }, { baseDir: dir });
+  assert.deepEqual(e.sources.map(s => s.name), ['Toast guard', 'Jam guard']);
+  assert.equal(healthState(e), 'failed');
+});

@@ -5,7 +5,13 @@
  * where known, since when; cli/test/home-status-words.test.js requires a non-empty reason for every such state.
  */
 
-import { healthState, relTime } from './home-config-runs.js';
+import { healthState, HEALTH_STATES, relTime } from './home-config-runs.js';
+
+/** The fold line of one status source (PRO186): a named source shows its own state, an unnamed one keeps `type: detail`. */
+export function sourceLine(s) {
+  if (!s?.name) return `${s.type}: ${s.detail}`;
+  return `${s.name}: ${HEALTH_STATES[healthState(s)].label} · ${s.detail}`;
+}
 
 /** The states that need a reason on the row (everything except ok and checking). */
 export const REASON_STATES = ['failed', 'off', 'late', 'unknown', 'waiting', 'unmonitored'];

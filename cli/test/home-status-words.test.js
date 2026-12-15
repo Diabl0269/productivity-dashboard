@@ -107,3 +107,10 @@ esac
     assert.equal(good.ok, true, 'a later green run of the same workflow stays cleared');
   } finally { clearGhCache(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('PRO186: sourceLine names a named source with its own state; an unnamed one keeps type: detail', async () => {
+  const { sourceLine } = await import('../../shared/home-status-words.js');
+  assert.equal(sourceLine({ type: 'json-file', detail: 'a.json "at"', ok: true }), 'json-file: a.json "at"');
+  assert.equal(sourceLine({ type: 'json-file', name: 'Toast guard', detail: 'a.json "at"', ok: true }), 'Toast guard: ok · a.json "at"');
+  assert.equal(sourceLine({ type: 'file-exists', name: 'Jam guard', detail: 'b.sh is missing', ok: false }), 'Jam guard: failed · b.sh is missing');
+});
