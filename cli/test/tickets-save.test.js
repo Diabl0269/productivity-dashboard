@@ -232,34 +232,88 @@ test('new ticket, removal and a meta change in one save', async () => {
   assert.equal(log.length, 0);
 });
 
-test('a conflict writes nothing and hands over to the whole-tracker save', async () => {
+test('a ticket removed elsewhere and edited here is re-created with our edit; the rest of the save lands', async () => {
   const root = makeRoot(baseDoc());
   const st = loadTab(readTasksText(root), tasksEtag(root));
   const doc = readTasksDoc(root);
   doc.sections[0].tasks.splice(1, 1); // A2 removed elsewhere
   writeTasksDoc(root, doc);
-  const a1 = fileText(root, 'A1');
   find(st, 'A1').title = 'x';
   find(st, 'A2').title = 'y';
   wireFetch(root);
-  assert.deepEqual(await ticketIo.saveChangedTickets(st), { done: false, why: 'conflict' });
-  assert.equal(fileText(root, 'A1'), a1, 'all or nothing');
+  assert.deepEqual(await ticketIo.saveChangedTickets(st), { done: true, merged: true });
+  assert.equal(fileJson(root, 'A1').title, 'x');
+  assert.equal(fileJson(root, 'A2').title, 'y', 'A2 exists again with our edit');
+  const index = JSON.parse(fs.readFileSync(indexPath(root), 'utf8'));
+  assert.ok(index.sections[0].tasks.includes('A2'));
 });
 
-test('a server without the route (not restarted yet) falls back once and is not asked again', async () => {
+test('a ticket created elsewhere under the same id merges field by field', async () => {
+  const root = makeRoot(baseDoc());
+  const st = loadTab(readTasksText(root), tasksEtag(root));
+  const fresh = loadTasksJson(docText({ sections: [{ id: 'todo', name: 'To do', tasks: [full('N1', { title: 'ours', description: 'our words' })] }] })).tasks.todo[0];
+  st.tasks.todo.push(fresh);
+  // `ch` creates N1 meanwhile, with other fields.
+  const doc = readTasksDoc(root);
+  doc.sections[0].tasks.push(full('N1', { title: 'theirs', priority: 'high', labels: ['cli'] }));
+  writeTasksDoc(root, doc);
+  wireFetch(root);
+  const r = await ticketIo.saveChangedTickets(st);
+  assert.deepEqual(r, { done: true, merged: true });
+  const n1 = fileJson(root, 'N1');
+  assert.equal(n1.description, 'our words', 'a field only we set');
+  assert.deepEqual(n1.labels, ['cli'], 'a field only they set');
+  assert.ok(['ours', 'theirs'].includes(n1.title));
+  const index = JSON.parse(fs.readFileSync(indexPath(root), 'utf8'));
+  assert.equal(index.sections[0].tasks.filter(id => id === 'N1').length, 1, 'placed once');
+});
+
+test('a server without the route (not restarted yet) answers unsupported, and is asked again each time', async () => {
   const st = loadTab(docText(baseDoc()));
   let calls = 0;
   globalThis.fetch = async () => { calls++; return { status: 404, ok: false, json: async () => ({}) }; };
   find(st, 'A1').title = 'x';
   assert.deepEqual(await ticketIo.saveChangedTickets(st), { done: false, why: 'unsupported' });
   assert.deepEqual(await ticketIo.saveChangedTickets(st), { done: false, why: 'unsupported' });
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
 });
 
-test('adding or renaming a section uses the whole-tracker save', async () => {
-  const st = loadTab(docText(baseDoc()));
+const addSection = (st, id, name) => { st.sections.push({ id, name }); st.tasks[id] = []; };
+const indexSections = (root) => JSON.parse(fs.readFileSync(indexPath(root), 'utf8')).sections.map(s => ({ id: s.id, name: s.name }));
+
+test('adding a section saves through /api/tickets', async () => {
+  const root = makeRoot(baseDoc());
+  const st = loadTab(readTasksText(root), tasksEtag(root));
+  addSection(st, 'later', 'Later');
+  const log = wireFetch(root);
+  assert.equal((await ticketIo.saveChangedTickets(st)).done, true);
+  assert.equal(log.length, 1);
+  assert.deepEqual(indexSections(root).map(s => s.id), ['todo', 'done', 'archive', 'later']);
+  assert.equal(indexSections(root)[3].name, 'Later');
+});
+
+test('renaming and reordering sections save through /api/tickets', async () => {
+  const root = makeRoot(baseDoc());
+  const st = loadTab(readTasksText(root), tasksEtag(root));
   st.sections[0].name = 'Renamed';
-  assert.deepEqual(await ticketIo.saveChangedTickets(st), { done: false, why: 'sections changed' });
+  const [doneSec] = st.sections.splice(1, 1);
+  st.sections.unshift(doneSec);
+  const log = wireFetch(root);
+  assert.equal((await ticketIo.saveChangedTickets(st)).done, true);
+  assert.equal(log.length, 1);
+  assert.deepEqual(indexSections(root), [{ id: 'done', name: 'Done' }, { id: 'todo', name: 'Renamed' }, { id: 'archive', name: 'Archive' }]);
+});
+
+test('a section renamed on disk meanwhile stands over our rename', async () => {
+  const root = makeRoot(baseDoc());
+  const st = loadTab(readTasksText(root), tasksEtag(root));
+  const doc = readTasksDoc(root);
+  doc.sections[0].name = 'Disk name';
+  writeTasksDoc(root, doc);
+  st.sections[0].name = 'Our name';
+  wireFetch(root);
+  assert.equal((await ticketIo.saveChangedTickets(st)).done, true);
+  assert.equal(indexSections(root)[0].name, 'Disk name');
 });
 
 test('single-file layout: the per-ticket save rewrites the one file', async () => {
@@ -362,4 +416,64 @@ test('another edit of a stub leaves the stored result alone', () => {
   const written = stubSave((t) => { t.title = 'renamed'; });
   assert.equal(written.title, 'renamed');
   assert.deepEqual(written.result, storedResult);
+});
+
+// ---- the `sections` op of applyTicketSave, directly (PRO197) ----
+
+const secIndex = () => ({
+  version: 1,
+  sections: [{ id: 'a', name: 'A', tasks: ['A1'] }, { id: 'b', name: 'B', tasks: [] }, { id: 'c', name: 'C', tasks: [] }],
+});
+const secList = (index) => index.sections.map(s => `${s.id}:${s.name}`);
+const L = (...xs) => xs.map(([id, name]) => ({ id, name }));
+const BASE3 = L(['a', 'A'], ['b', 'B'], ['c', 'C']);
+const runSections = (index, sections) => applyTicketSave(index, () => null, { changes: [], moves: [], removes: [], sections });
+
+test('sections op: a new section is added at the end of the list it was put in', () => {
+  const index = secIndex();
+  const out = runSections(index, { base: BASE3, next: [...BASE3, ...L(['d', 'D'])] });
+  assert.deepEqual(secList(out.index || index), ['a:A', 'b:B', 'c:C', 'd:D']);
+  assert.equal(out.clean, true);
+});
+
+test('sections op: a rename is taken', () => {
+  const index = secIndex();
+  const out = runSections(index, { base: BASE3, next: L(['a', 'A2'], ['b', 'B'], ['c', 'C']) });
+  assert.deepEqual(secList(out.index || index), ['a:A2', 'b:B', 'c:C']);
+  assert.equal(out.clean, true);
+});
+
+test('sections op: the new order is taken', () => {
+  const index = secIndex();
+  const out = runSections(index, { base: BASE3, next: L(['c', 'C'], ['a', 'A'], ['b', 'B']) });
+  assert.deepEqual(secList(out.index || index), ['c:C', 'a:A', 'b:B']);
+  assert.equal(out.clean, true);
+});
+
+test('sections op: a rename made on disk stands (clean false)', () => {
+  const index = secIndex();
+  index.sections[0].name = 'Disk';
+  const out = runSections(index, { base: BASE3, next: L(['a', 'Ours'], ['b', 'B'], ['c', 'C']) });
+  assert.deepEqual(secList(out.index || index), ['a:Disk', 'b:B', 'c:C']);
+  assert.equal(out.clean, false);
+});
+
+test('sections op: a reorder made on disk stands (clean false)', () => {
+  const index = secIndex();
+  index.sections = [index.sections[2], index.sections[0], index.sections[1]]; // disk: c a b
+  const out = runSections(index, { base: BASE3, next: L(['b', 'B'], ['a', 'A'], ['c', 'C']) });
+  assert.deepEqual(secList(out.index || index), ['c:C', 'a:A', 'b:B']);
+  assert.equal(out.clean, false);
+});
+
+test('sections op: never removes a section', () => {
+  const index = secIndex();
+  runSections(index, { base: BASE3, next: L(['a', 'A']) });
+  assert.deepEqual(secList(index), ['a:A', 'b:B', 'c:C']);
+});
+
+test('sections op: bad input is a 400', () => {
+  for (const bad of [{}, { base: BASE3 }, { base: 'x', next: BASE3 }, { base: BASE3, next: [{ id: 'a' }] }, { base: BASE3, next: [null] }]) {
+    assert.throws(() => runSections(secIndex(), bad), (e) => e.status === 400);
+  }
 });

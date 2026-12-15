@@ -216,15 +216,17 @@ test('dashboard poll: a change from another writer arrives as one small request,
       seen.length = 0;
 
       const updates = [];
-      loader.startHttpTaskWatching((parsed) => updates.push(parsed), { intervalMs: 40 });
+      const feeds = [];
+      loader.startHttpTaskWatching((parsed) => updates.push(parsed), { intervalMs: 40, onChanges: (f) => feeds.push(f) });
       await new Promise((r) => setTimeout(r, 200));
-      assert.equal(updates.length, 0, 'nothing changed: no update');
+      assert.equal(feeds.length, 0, 'nothing changed: no feed');
       edit(root, 'T3', { title: 'changed elsewhere' });
-      for (let i = 0; i < 50 && !updates.length; i++) await new Promise((r) => setTimeout(r, 40));
+      for (let i = 0; i < 50 && !feeds.length; i++) await new Promise((r) => setTimeout(r, 40));
       loader.stopHttpTaskWatching();
 
-      assert.equal(updates.length, 1);
-      const titles = Object.values(updates[0].tasks).flat().map((t) => t.title);
+      assert.equal(feeds.length, 1);
+      assert.equal(updates.length, 0, 'the feed replaces the whole-document update');
+      const titles = feeds[0].changed.map((t) => t.title);
       assert.ok(titles.includes('changed elsewhere'));
       assert.equal(loader.getLastTaskRev(), tasksRev(root).rev);
       assert.ok(!seen.includes('/tasks.json'), `the whole tracker was not fetched (saw ${[...new Set(seen)]})`);
@@ -250,7 +252,7 @@ test('dashboard poll: an older server (404) falls back to the whole-document pol
     try {
       await loader.loadTasksViaHttp();
       const updates = [];
-      loader.startHttpTaskWatching((parsed) => updates.push(parsed), { intervalMs: 40 });
+      loader.startHttpTaskWatching((parsed) => updates.push(parsed), { intervalMs: 40, onChanges: () => {} });
       edit(root, 'T1', { title: 'old server path' });
       for (let i = 0; i < 60 && !updates.length; i++) await new Promise((r) => setTimeout(r, 40));
       loader.stopHttpTaskWatching();

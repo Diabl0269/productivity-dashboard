@@ -1,7 +1,7 @@
 // tasks-main.js - Main orchestrator for tasks functionality
 
 import { taskSectionId, autoArchive, todayStr } from './tasks-parser.js';
-import { loadTasksJson, defaultTasksMeta, normalizeTasksMeta } from './tasks-json.js';
+import { loadTasksJson, defaultTasksMeta } from './tasks-json.js';
 import { markChanged, startWatching, setIOCallbacks, setLastModified, autoSave } from './tasks-io.js';
 import { renderBoard, setBoardCallbacks } from './tasks-board.js';
 import { renderList, setListCallbacks } from './tasks-list.js';
@@ -30,7 +30,7 @@ import { setChecksStateGetter, refreshChecksView } from './checks-view.js';
 import { refreshAsks } from './asks-strip.js';
 import { setBackupCallbacks, initTasksBackup } from './tasks-backup.js';
 import { computeNextTaskId, appendHistory } from './task-fields.js';
-import { REVIEW_SECTION, REVIEW_SECTION_NAME } from '../../shared/review.js';
+import { initTicketStore, replaceAll, applyFeed, add as addTicket } from './ticket-store.js';
 import { syncUrl, isRoutingReady } from './routing.js';
 
 // ===== Shared mutable state =====
@@ -69,6 +69,9 @@ export function renderTasks() {
 }
 
 // Register callbacks for other modules
+// PRO197: every ticket read and write goes through ticket-store.js; a write marks the ticket for the per-ticket save.
+initTicketStore({ stateFn: () => taskState, changedFn: (task) => markChanged(task) });
+
 setIOCallbacks({
   stateFn: () => taskState,
   renderFn: () => renderTasks,
@@ -150,10 +153,6 @@ setTaskInfoGetter(() => ({
 function captureToInbox(title) {
   const text = String(title || '').trim();
   if (!text) return;
-  if (!taskState.sections.find(s => s.id === 'inbox')) {
-    taskState.sections.unshift({ id: 'inbox', name: 'Inbox' });
-  }
-  if (!taskState.tasks.inbox) taskState.tasks.inbox = [];
   const taskId = computeNextTaskId(taskState);
   const task = {
     id: Date.now() + Math.random(),
@@ -176,8 +175,7 @@ function captureToInbox(title) {
     decisions: [],
   };
   appendHistory(task, { event: 'created', to: 'inbox' });
-  taskState.tasks.inbox.unshift(task);
-  markChanged();
+  addTicket(task, { section: 'inbox', index: 0, sectionName: 'Inbox' });
   renderTasks();
   showStatus(`Captured ${taskId}`);
 }
@@ -262,31 +260,18 @@ export function startTasksHttpWatching() {
     applyLoadedTasks(parsed);
     renderTasks();
   }, {
-    shouldSkip: () => taskState.hasChanges || isSaving || isNoteInputBusy()
+    shouldSkip: () => taskState.hasChanges || isSaving || isNoteInputBusy(),
+    // PRO197: the change feed lands ticket by ticket in the store; the rows stay the same objects.
+    onChanges: (feed) => {
+      applyFeed(feed);
+      renderSettingsTicketTypes();
+      renderTasks();
+    },
   });
 }
 
 function applyLoadedTasks(result) {
-  taskState.sections.length = 0;
-  // Ensure canonical section order (inbox first)
-  const canonical = ['inbox', 'backlog', 'todo', 'in-progress', 'review', 'done', 'archive'];
-  const byId = new Map(result.sections.map(s => [s.id, s]));
-  const ordered = [];
-  for (const id of canonical) {
-    if (byId.has(id)) ordered.push(byId.get(id));
-    else ordered.push({ id, name: id === REVIEW_SECTION ? REVIEW_SECTION_NAME : id.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ') });
-  }
-  for (const s of result.sections) {
-    if (!canonical.includes(s.id)) ordered.push(s);
-  }
-  taskState.sections.push(...ordered);
-  for (const key of Object.keys(taskState.tasks)) delete taskState.tasks[key];
-  Object.assign(taskState.tasks, result.tasks);
-  for (const id of canonical) {
-    if (!taskState.tasks[id]) taskState.tasks[id] = [];
-  }
-  taskState.ticketTypes = normalizeTicketTypes(result.ticketTypes);
-  taskState.meta = normalizeTasksMeta(result.meta);
+  replaceAll(result);
   renderSettingsTicketTypes();
 }
 
