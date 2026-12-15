@@ -2,7 +2,11 @@
  * API credits (pure): the Home Overview "API credits" card (AGE290). Autorun may run tickets on Anthropic Console API
  * credits under a weekly cap and per-account budgets, both in `$CH_HOME/autorun.json` under `apiMode`; the dispatcher
  * keeps a ledger of the runs it started that way (`api-mode.json` in its state folder). This file turns those into the
- * card's model and validates edits of the cap and budgets. No fs, no DOM.
+ * card's model and validates edits of the switch, cap, reserve, concurrency and budgets, and (PRO178) adding and removing
+ * accounts. Each account row also says whether its keychain key exists (`keyStored`, looked up by the server and passed
+ * in) and carries the terminal command that stores it (`keyCommand`). A key itself is never read, returned or written
+ * here: the command ends in a bare `-w`, so `security` asks for the key at a prompt and it never reaches shell history.
+ * No fs, no DOM.
  *
  * The per-run spend rule mirrors apiSpend() in the autorun dispatcher (agentsynth-suite scripts/autorun/api-mode.mjs):
  * the tracker's metrics cost of the run's session, else a reserve (unmatchedReserveUsd, default $5) that autorun counts
@@ -18,6 +22,11 @@ export const LIVE_MINUTES = 20; // a transcript written this recently counts as 
 /** Money rounded to cents (99.89 + 100 is 199.89000000000001 in floating point). */
 export const cents = n => Math.round(Number(n) * 100) / 100;
 
+/** The dispatcher drops any account whose keychain service fails this (agentsynth-suite scripts/autorun/api-mode.mjs). */
+export const SERVICE_RE = /^[A-Za-z0-9._@-]+$/;
+export const NAME_RE = /^[A-Za-z0-9._@-]{1,40}$/;
+const DEFAULT_SERVICE_PREFIX = 'agentsynth-autorun-api-';
+
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const num = (v, d) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : d);
 
@@ -31,7 +40,7 @@ export function creditsConfig(autorunRaw) {
   if (!api) return { present: false, enabled: false, capUsd: null, accounts: [], sumUsd: 0 };
   const accounts = (Array.isArray(api.accounts) ? api.accounts : [])
     .filter(a => isObj(a) && typeof a.name === 'string' && a.name)
-    .map(a => ({ name: a.name, budgetUsd: cents(num(a.budgetUsd, 0)) }));
+    .map(a => ({ name: a.name, keychainService: typeof a.keychainService === 'string' && a.keychainService ? a.keychainService : null, budgetUsd: cents(num(a.budgetUsd, 0)) }));
   return {
     present: true,
     enabled: api.enabled === true,
@@ -51,9 +60,23 @@ function money(v, what) {
   return null;
 }
 
+/** The keychain service for a new account: the prefix the existing accounts use (`<prefix><name>`), else the default. */
+export function serviceFor(name, accounts = []) {
+  const hit = accounts.find(a => a && typeof a.name === 'string' && typeof a.keychainService === 'string' && a.keychainService.length > a.name.length && a.keychainService.endsWith(a.name));
+  const prefix = hit ? hit.keychainService.slice(0, hit.keychainService.length - hit.name.length) : DEFAULT_SERVICE_PREFIX;
+  return `${prefix}${name}`;
+}
+
+/** The terminal command that stores an account's key; `security` prompts for it (bare `-w` last). null for a name or service the dispatcher would not accept. */
+export function keyCommand({ name, keychainService } = {}) {
+  if (typeof name !== 'string' || typeof keychainService !== 'string' || !NAME_RE.test(name) || !SERVICE_RE.test(keychainService)) return null;
+  return `security add-generic-password -U -a ${name} -s ${keychainService} -w`;
+}
+
 /**
- * Validate an edit `{ enabled?, capUsd?, reserveUsd?, maxConcurrent?, budgets?: { <account name>: usd } }` against the current config.
- * Returns { ok: true, patch: { capUsd?, budgets } } (values in cents) or { ok: false, error }.
+ * Validate an edit `{ enabled?, capUsd?, reserveUsd?, maxConcurrent?, budgets?: { <account name>: usd },
+ * addAccount?: { name, budgetUsd?, keychainService?, at? }, removeAccount?: <name> }` against the current config.
+ * Returns { ok: true, patch: { capUsd?, budgets, addAccount?, removeAccount? } } (values in cents) or { ok: false, error }.
  */
 export function validateCreditsEdit(body, cfg) {
   if (!isObj(body)) return { ok: false, error: 'Send { capUsd?, budgets? }.' };
@@ -86,11 +109,30 @@ export function validateCreditsEdit(body, cfg) {
     if (!Number.isInteger(body.maxConcurrent) || body.maxConcurrent < 1 || body.maxConcurrent > 20) return { ok: false, error: 'API runs at once must be a whole number from 1 to 20.' };
     patch.maxConcurrent = body.maxConcurrent;
   }
-  if (patch.capUsd === undefined && patch.enabled === undefined && patch.reserveUsd === undefined && patch.maxConcurrent === undefined && !Object.keys(patch.budgets).length) return { ok: false, error: 'Nothing to change.' };
+  if (body.addAccount !== undefined) {
+    const a = body.addAccount;
+    if (!isObj(a)) return { ok: false, error: 'addAccount must be { name, budgetUsd? }.' };
+    if (typeof a.name !== 'string' || !NAME_RE.test(a.name)) return { ok: false, error: 'An account name uses letters, digits and . _ @ - only (up to 40).' };
+    if (cfg.accounts.some(x => x.name === a.name)) return { ok: false, error: `There is already an account named ${a.name}.` };
+    const budget = a.budgetUsd === undefined || a.budgetUsd === '' ? 0 : a.budgetUsd;
+    const err = money(budget, `The budget of ${a.name}`);
+    if (err) return { ok: false, error: err };
+    const service = a.keychainService === undefined || a.keychainService === null || a.keychainService === '' ? serviceFor(a.name, cfg.accounts) : a.keychainService;
+    if (typeof service !== 'string' || !SERVICE_RE.test(service)) return { ok: false, error: 'A keychain service uses letters, digits and . _ @ - only.' };
+    if (a.at !== undefined && (!Number.isInteger(a.at) || a.at < 0 || a.at > cfg.accounts.length)) return { ok: false, error: `The place must be a whole number from 0 to ${cfg.accounts.length}.` };
+    patch.addAccount = { name: a.name, budgetUsd: cents(budget), keychainService: service, ...(a.at !== undefined ? { at: a.at } : {}) };
+  }
+  if (body.removeAccount !== undefined) {
+    if (body.addAccount !== undefined) return { ok: false, error: 'Add or remove one account at a time.' };
+    if (typeof body.removeAccount !== 'string' || !cfg.accounts.some(a => a.name === body.removeAccount)) return { ok: false, error: `No account named "${String(body.removeAccount).slice(0, 40)}" in autorun.json.` };
+    if (cfg.accounts.length <= 1) return { ok: false, error: 'Keep at least one account; turn API credits off instead.' };
+    patch.removeAccount = body.removeAccount;
+  }
+  if (patch.addAccount === undefined && patch.removeAccount === undefined && patch.capUsd === undefined && patch.enabled === undefined && patch.reserveUsd === undefined && patch.maxConcurrent === undefined && !Object.keys(patch.budgets).length) return { ok: false, error: 'Nothing to change.' };
   return { ok: true, patch };
 }
 
-/** New autorun.json contents: `raw` with only the switch, cap, reserve and the named budgets changed; every other key kept as it was. */
+/** New autorun.json contents: `raw` with only the switch, cap, reserve, the named budgets and the added/removed account changed; every other key kept as it was. */
 export function applyCreditsEdit(raw, patch) {
   const api = { ...raw.apiMode };
   if (patch.enabled !== undefined) api.enabled = patch.enabled;
@@ -99,6 +141,13 @@ export function applyCreditsEdit(raw, patch) {
   if (patch.capUsd !== undefined) api.apiWeeklyCapUsd = patch.capUsd;
   if (Array.isArray(api.accounts) && Object.keys(patch.budgets || {}).length) {
     api.accounts = api.accounts.map(a => (isObj(a) && Object.prototype.hasOwnProperty.call(patch.budgets, a.name) ? { ...a, budgetUsd: patch.budgets[a.name] } : a));
+  }
+  if (patch.removeAccount !== undefined && Array.isArray(api.accounts)) api.accounts = api.accounts.filter(a => !(isObj(a) && a.name === patch.removeAccount));
+  if (patch.addAccount) {
+    const { name, keychainService, budgetUsd, at } = patch.addAccount;
+    const list = Array.isArray(api.accounts) ? [...api.accounts] : [];
+    list.splice(Number.isInteger(at) ? Math.min(at, list.length) : list.length, 0, { name, keychainService, budgetUsd });
+    api.accounts = list;
   }
   return { ...raw, apiMode: api };
 }
@@ -161,15 +210,17 @@ export function creditRuns({ ledger, records = {}, batches = {}, costs = new Map
 
 /**
  * The card's whole model. `ledger` also carries what autorun last read (`weeklyCapUsd`, `at`) and the per-account
- * balance rows (`accounts: [{ name, budgetUsd, spentUsd, leftUsd, dry? }]`), written on every tick.
+ * balance rows (`accounts: [{ name, budgetUsd, spentUsd, leftUsd, dry? }]`), written on every tick. `keys` maps a keychain
+ * service to whether its key exists (a missing entry is unknown: `keyStored` null).
  */
-export function creditsModel({ autorunRaw, ledger, records, batches, costs, transcriptAt, now = Date.now() }) {
+export function creditsModel({ autorunRaw, ledger, records, batches, costs, transcriptAt, keys = new Map(), now = Date.now() }) {
   const cfg = creditsConfig(autorunRaw);
   const bal = isObj(ledger) ? ledger : {};
   const balRows = Array.isArray(bal.accounts) ? bal.accounts : [];
   const accounts = cfg.accounts.map((a) => {
     const b = balRows.find(r => isObj(r) && r.name === a.name) || {};
-    return { name: a.name, budgetUsd: a.budgetUsd, spentUsd: cents(num(b.spentUsd, 0)), leftUsd: cents(num(b.leftUsd, a.budgetUsd)), dry: b.dry === true };
+    const keyStored = a.keychainService && keys.has(a.keychainService) ? keys.get(a.keychainService) === true : null;
+    return { name: a.name, keychainService: a.keychainService, keyStored, keyCommand: keyCommand(a), budgetUsd: a.budgetUsd, spentUsd: cents(num(b.spentUsd, 0)), leftUsd: cents(num(b.leftUsd, a.budgetUsd)), dry: b.dry === true };
   });
   const runs = creditRuns({ ledger: bal, records, batches, costs, transcriptAt, reserveUsd: cfg.reserveUsd ?? DEFAULT_RESERVE_USD, now, defaultAccount: cfg.accounts.length === 1 ? cfg.accounts[0].name : null });
   const readCap = Number.isFinite(bal.weeklyCapUsd) ? cents(bal.weeklyCapUsd) : null;

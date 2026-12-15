@@ -193,7 +193,7 @@ Full guide:
 ### Home > Overview (the old Overview tab is gone)
 `/dashboard/overview` opens Home > Overview. Its cards say what needs you, what is running, what is next and what just
 shipped (see Home Tab below). Two of the old tab's widgets live on as cards there:
-- **Autorun:** every autorun setting in one card, in plain words, with no Save button: the on/off switch (the `autorun.off` kill switch the dispatcher reads every tick) saves when you flip it, a number saves when you leave the field or press Enter, Esc puts the saved number back. Up front: sessions autorun runs at once, sessions in total (empty = no limit, ignoring ones you run by hand), the weekly-spend percent that stops new runs, the review pile that pauses autorun; under **More settings**: new runs per check and the minutes before a finished, idle session counts as done. When `$CH_HOME/autorun.json` has an `apiMode` section the same card also holds the API-credit settings (the API switch, the weekly cap, each account's budget, the reserve counted per run), so both are configured in one place; **Runs on API credits** lists the runs it started. Rules: `shared/autorun-settings.js`, `/api/autorun`, `/api/home/api-credits`.
+- **Autorun:** every autorun setting in one card, in plain words, with no Save button: the on/off switch (the `autorun.off` kill switch the dispatcher reads every tick) saves when you flip it, a number saves when you leave the field or press Enter, Esc puts the saved number back. Up front: sessions autorun runs at once, sessions in total (empty = no limit, ignoring ones you run by hand), the weekly-spend percent that stops new runs, the review pile that pauses autorun; under **More settings**: new runs per check and the minutes before a finished, idle session counts as done. When `$CH_HOME/autorun.json` has an `apiMode` section the same card also holds the API-credit settings (the API switch, the weekly cap, each account's budget, the reserve counted per run), so both are configured in one place. Accounts can be added and removed there too (Remove has a 7-second Undo); each account shows whether its keychain key exists and, if not, a copyable `security add-generic-password ... -w` command that makes the terminal ask for the key, so the key is never read, shown or saved by the dashboard; **Runs on API credits** lists the runs it started. Rules: `shared/autorun-settings.js`, `/api/autorun`, `/api/home/api-credits`.
 - **Needs you / Finished lately / Where the work is** replace the old Decisions for you, Done Journal and By Project widgets. The sprint tracker, calendar, habits, ideas, quick links and the other widgets were removed.
 
 ### Dark/Light Mode
@@ -386,6 +386,7 @@ You can also manage scheduled agents through the Claude Desktop app UI:
 │   │   ├── http-loader.js       # HTTP API integration
 │   │   ├── state.js             # Shared app state
 │   │   ├── home-autorun-card.js # Home > Overview Autorun card (autorun.json + kill switch + API credits)
+│   │   ├── home-autorun-accounts.js # Autorun card: API account rows, key command, add/remove with Undo
 │   │   ├── search.js            # Full-text search
 │   │   ├── global-memory.js     # Cross-project memory
 │   │   ├── persistence.js       # IndexedDB + FileSystem API

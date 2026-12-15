@@ -1,7 +1,9 @@
-// PRO172: the Autorun card on Home > Overview (settings of autorun and of autorun on API credits, saved on change),
+// PRO172 + PRO178 (add/remove accounts, key command): the Autorun card on Home > Overview (settings of autorun and of autorun on API credits, saved on change),
 // and the old Overview address landing on Home > Overview.
 //   D=$(mktemp -d); node dashboard/e2e/home-memory-fixture.js $D; node dashboard/e2e/autorun-fixture.js $D
-//   AUTORUN_STATE_DIR=$(mktemp -d) CH_HOME=$D PORT=3182 node serve.js &   (an empty state dir: no real autorun runs show)
+//   AUTORUN_STATE_DIR=$(mktemp -d) CH_API_KEYS_FAKE=example-service-one CH_HOME=$D PORT=3182 node serve.js &
+//     (an empty state dir: no real autorun runs show; CH_API_KEYS_FAKE lists the keychain services that "exist", so the
+//      e2e never asks the real keychain: account-one has a key, the others do not)
 //   playwright-cli open http://127.0.0.1:3182/dashboard/
 //   playwright-cli run-code --filename=dashboard/e2e/autorun.e2e.js     (throws on failure)
 async (page) => {
@@ -82,6 +84,54 @@ async (page) => {
   ok(credits.capUsd === 120.5 && credits.enabled === false && credits.accounts[1].budgetUsd === 50, `credits ${JSON.stringify([credits.capUsd, credits.enabled, credits.accounts.map(a => a.budgetUsd)])}`);
   await page.locator('#hmArApiOn').check();
   await saved();
+
+  // PRO178: add an account by keyboard, remove it with Undo, and no key-like value anywhere in the answer.
+  ok((await page.locator('.hm-ar-account[data-account="account-one"]').innerText()).includes('Key stored in the keychain (example-service-one)'), 'account-one shows its key as stored');
+  const two = page.locator('.hm-ar-account[data-account="account-two"]');
+  ok((await two.innerText()).includes('No key yet'), 'account-two has no key yet');
+  await page.focus('#hmArAddName');
+  await page.keyboard.type('account-three');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('25');
+  await page.keyboard.press('Enter');
+  const three = page.locator('.hm-ar-account[data-account="account-three"]');
+  await three.waitFor();
+  await saved();
+  ok((await three.innerText()).includes('No key yet'), 'the new account says No key yet');
+  ok((await three.locator('code').innerText()) === 'security add-generic-password -U -a account-three -s agentsynth-autorun-api-account-three -w', `command: ${await three.locator('code').innerText()}`);
+  ok(await val('hmArAddName') === '' && await page.evaluate(() => document.activeElement?.id) === 'hmArAddName', 'form cleared, focus stays in the name field');
+  await page.reload();
+  await page.locator('.hm-ar-card').waitFor();
+  await page.waitForFunction(() => document.getElementById('hmArAcct-account-three')?.value === '25');
+  const names = () => page.evaluate(() => [...document.querySelectorAll('.hm-ar-account')].map(n => n.dataset.account));
+  ok(JSON.stringify(await names()) === '["account-one","account-two","account-three"]', `after reload ${await names()}`);
+  // A bad name is flagged in place and nothing is saved.
+  await page.fill('#hmArAddName', 'bad name');
+  await page.press('#hmArAddName', 'Enter');
+  ok(await page.getAttribute('#hmArAddName', 'aria-invalid') === 'true' && (await status()).includes('letters, digits'), `bad name: ${await status()}`);
+  await page.press('#hmArAddName', 'Escape');
+  ok(await val('hmArAddName') === '', 'Esc clears the form');
+  // Remove account-two, Undo: back at the same place.
+  await page.locator('[data-hm-key="ar-remove-account-two"]').click();
+  await page.waitForFunction(() => !document.querySelector('.hm-ar-account[data-account="account-two"]'));
+  ok((await status()).startsWith('Removed account-two.'), `status: ${await status()}`);
+  ok(await page.evaluate(() => document.activeElement?.id) === 'hmArAcct-account-three', 'focus moved to the next row');
+  await page.locator('[data-hm-key="ar-undo"]').click();
+  await page.waitForFunction(() => document.querySelector('.hm-ar-account[data-account="account-two"]'));
+  ok(JSON.stringify(await names()) === '["account-one","account-two","account-three"]', `after undo ${await names()}`);
+  ok(await val('hmArAcct-account-two') === '50', 'the budget came back');
+  // Remove account-three and let it stay removed (the Undo window ends).
+  await page.locator('[data-hm-key="ar-remove-account-three"]').click();
+  await page.waitForFunction(() => !document.querySelector('.hm-ar-account[data-account="account-three"]'));
+  ok(await page.evaluate(() => document.activeElement?.id) === 'hmArAddName', 'focus moved to the add field when no row follows');
+  await page.waitForFunction(() => !document.querySelector('[data-hm-key="ar-undo"]'), null, { timeout: 12000 });
+  const after2 = await page.evaluate(() => fetch('/api/home/api-credits').then(r => r.text()));
+  const model = JSON.parse(after2);
+  ok(JSON.stringify(model.accounts.map(a => a.name)) === '["account-one","account-two"]', 'account-three stays removed');
+  ok(model.accounts[0].keyStored === true && model.accounts[1].keyStored === false, 'key status from the fake lookup');
+  const flat = [];
+  (function walk(v, k) { if (v && typeof v === 'object') for (const [kk, vv] of Object.entries(v)) walk(vv, kk); else flat.push([k, v]); })(model, '');
+  ok(!flat.some(([k]) => /^(key|secret|password|token)$/i.test(k) || /secret|password/i.test(k)), 'no key, secret or password field in the answer');
 
   // The switch: off and on, surviving a reload; the file keeps its other keys.
   await page.uncheck('#hmArOn');
