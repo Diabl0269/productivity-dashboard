@@ -209,7 +209,19 @@ button.rp-chip-toggle:focus-visible { outline: 2px solid var(--accent); outline-
   .rp-arrow { transform: rotate(90deg); height: 22px; }
   .rp-picks { margin: 8px 0; max-width: none; border-left: 0; border-top: 2px dashed var(--rp-cpick); padding: 6px 0 0; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/* AGE430: a held answer turns the card grey with "Saved: ..." and Undo (answer-undo.js); it fades in, never pops. */
+@keyframes rp-ask-grey { from { opacity: 1; } to { opacity: .6; } }
+@keyframes rp-ask-exit { from { opacity: .6; } to { opacity: 0; } }
+.rp-ask.rp-ask-pending {
+  opacity: .6;
+  animation: rp-ask-grey 180ms ease-out forwards, rp-ask-exit 180ms ease-in forwards;
+  animation-delay: var(--rp-ask-in, 0ms), var(--rp-ask-out, 6820ms);
+}
+.rp-ask-pending-bar { display: flex; align-items: center; gap: 10px; color: var(--text-secondary); }
+.rp-ask-pending-text { overflow-wrap: anywhere; }
+.td-review-held { display: inline-flex; align-items: center; gap: 6px; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .rp-ask.rp-ask-pending { animation: none; } }
 
 /* Ready state: every open epic as Ready / Not ready (with the reason) and an Auto badge (PRO61) */
 .rp-ready { background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--rp-c-ready); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }

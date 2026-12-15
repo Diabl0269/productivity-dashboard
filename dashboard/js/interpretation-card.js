@@ -10,6 +10,11 @@ import { stateToDoc } from './epic-ready-ui.js';
 import { openTaskDetail, commitReviewChange } from './task-detail.js';
 import { todayStr } from './tasks-parser.js';
 import { showEvidenceToast } from './check-evidence.js';
+import { holdAnswer, pendingAnswer, registerCard } from './answer-undo.js';
+import { pendingBar } from './asks-strip.js';
+
+// The freshest state seen: a held answer commits against this, never a stale copy (a data reload can replace tasks).
+let liveState = null;
 
 const typing = new Set(); // card handles with the "Not this" box open
 const drafts = new Map();
@@ -42,26 +47,41 @@ export function interpretationsFromState(state) {
   return state?.tasks ? openInterpretations(stateToDoc(state)) : [];
 }
 
+/** AGE430: OK / Not this wait ~7 s with an Undo (answer-undo.js); commitAnswer writes when the window ends. */
 function answer(state, card, action, reply, redraw) {
+  liveState = state;
+  const handle = `${card.id}#${card.key}`;
+  const clip = t => (t.length > 60 ? `${t.slice(0, 59)}…` : t);
+  holdAnswer({
+    handle,
+    label: action === 'ok' ? 'OK' : clip(`Not this: ${String(reply || '').trim()}`),
+    ticketIds: [card.id],
+    commit: () => commitAnswer(liveState || state, card, action, reply),
+  });
+}
+
+function commitAnswer(state, card, action, reply) {
   const task = findTicket(state, card.id);
   if (!task) return;
   try {
     resolveInterpretation(task, card.text, { action, reply });
-  } catch (e) { showEvidenceToast(e.message); return; }
+  } catch (e) { showEvidenceToast(e.message); return; } // already resolved elsewhere: nothing to write
   task.updated = todayStr();
   drafts.delete(`${card.id}#${card.key}`);
   typing.delete(`${card.id}#${card.key}`);
   commitReviewChange(task);
   showEvidenceToast(action === 'ok' ? `OK (${card.id})` : `Correction saved as a note on ${card.id}`);
-  redraw?.();
 }
 
 /** One interpretation card as an <li> for the For you list. */
 export function renderInterpretationCard(state, card, redraw) {
   const handle = `${card.id}#${card.key}`;
-  const open = typing.has(handle);
-  const li = el('li', 'rp-review-item rp-ask rp-interp' + (open ? ' rp-open' : ''));
+  liveState = state;
+  const held = pendingAnswer(handle);
+  const open = typing.has(handle) && !held;
+  const li = el('li', 'rp-review-item rp-ask rp-interp' + (open ? ' rp-open' : '') + (held ? ' rp-ask-pending' : ''));
   li.dataset.interpretation = handle;
+  registerCard(handle, li, redraw);
   const head = el('div', 'rp-row');
   const idBtn = button(card.id, 'rp-id rp-link', () => { const t = findTicket(state, card.id); if (t) openTaskDetail(t); }, `Open ${card.id}`);
   idBtn.dataset.ticket = card.id;
@@ -78,7 +98,9 @@ export function renderInterpretationCard(state, card, redraw) {
   const next = el('div', 'rp-ask-next', nextStep({ kind: 'interpretation' }));
   next.dataset.nextStep = 'interpretation';
   li.appendChild(next);
-  if (open) {
+  if (held) {
+    li.appendChild(pendingBar(held, handle, li));
+  } else if (open) {
     const wrap = el('div', 'rp-ask-answer');
     const box = el('textarea', 'rp-ask-input');
     box.rows = 2;

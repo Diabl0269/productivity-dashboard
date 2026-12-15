@@ -21,6 +21,14 @@ import { startNowPrompt, startNowAnswer } from '../../shared/ask-start-now.js';
 import { claudeCodeSessionUrl } from '../../shared/claude-deeplink.js';
 import { readDefaultFolder } from './claude-launch.js';
 import { openProjectButton, playVideoButton, audioPlayer, checkStill, evidenceUrl, showEvidenceToast } from './check-evidence.js';
+import { UNDO_MS, holdAnswer, pendingAnswer, undoAnswer, registerCard, setAfterFlush, setAnswerErrorHandler } from './answer-undo.js';
+import { flushAutoSave } from './tasks-io.js';
+
+// AGE430: leaving the page commits the held answers, then the save starts at once; a failed commit shows its message.
+setAfterFlush(() => { flushAutoSave().catch(() => {}); });
+setAnswerErrorHandler(e => showEvidenceToast(`Could not save the answer: ${e?.message || e}`));
+// The freshest state seen (every tasks render passes it): a held answer commits against this, never a stale copy.
+let liveState = null;
 
 // The text box that is open per surface: { handle, mode: 'answer' | 'park' }; drafts survive re-renders.
 const typing = new Map(); // surface ('home' | 'checks') -> { handle, mode }
@@ -81,8 +89,35 @@ export function asksFromState(state) {
 
 const handleOf = (card) => card.members.map(m => `${m.id}#${m.key}`).join('+');
 
-/** Apply one answer to every ticket on the card, then park / file / save. */
+/** The grey card's "Saved: ..." text: the option, Parked / Dismissed / Merged, or the free answer. */
+function answerLabel(card, action, reply) {
+  const clip = t => (t.length > 60 ? `${t.slice(0, 59)}…` : t);
+  if (action === 'park') return 'Parked';
+  if (action === 'dismiss') return 'Dismissed';
+  if (action === 'done') return 'Merged';
+  const opt = (card.options || []).find(o => o.key === reply);
+  return clip(opt ? `${opt.key}: ${opt.text}` : String(reply || '').trim());
+}
+
+/**
+ * AGE430: an answer is held ~7 s with an Undo (answer-undo.js) and written only when the window ends, or at once when
+ * the page is left. Every answer path of a card goes through here; nothing writes before commitAnswer runs.
+ */
 function applyAnswer(state, card, action, reply, redraw) {
+  liveState = state;
+  const handle = handleOf(card);
+  holdAnswer({
+    handle,
+    label: answerLabel(card, action, reply),
+    ticketIds: card.ids,
+    commit: () => commitAnswer(liveState || state, handle, action, reply),
+  });
+}
+
+/** Write one answer to every ticket on the card, then park / file / save. Re-finds the card and tickets in the current state. */
+function commitAnswer(state, handle, action, reply) {
+  const card = asksFromState(state).find(c => handleOf(c) === handle);
+  if (!card) return; // answered or closed elsewhere while it waited
   const touched = [];
   const tickedOwners = [];
   const park = [];
@@ -117,7 +152,6 @@ function applyAnswer(state, card, action, reply, redraw) {
     touched.push(found.task);
   }
   if (!touched.length) return;
-  const handle = handleOf(card);
   drafts.delete(handle);
   detailsOpen.delete(handle);
   for (const [surface, t] of typing) if (t.handle === handle) typing.delete(surface);
@@ -152,7 +186,6 @@ function applyAnswer(state, card, action, reply, redraw) {
   }
   const what = action === 'park' ? 'Parked: moved to backlog' : action === 'dismiss' ? 'Dismissed' : file.length ? 'Answered: filed as a follow-up' : 'Answered: decision saved';
   showEvidenceToast(`${what} (${card.ids.join(', ')})`);
-  redraw?.();
 }
 
 /**
@@ -162,12 +195,14 @@ function applyAnswer(state, card, action, reply, redraw) {
  */
 export function answerOption(state, card, key, redraw, { open = (url) => window.location.assign(url), folder } = {}) {
   const prompt = startNowPrompt(state?.tasks, card, key);
+  // Start it now stays instant (not held): it opens Claude right away, and an Undo could not take that back.
   if (!prompt) { applyAnswer(state, card, 'answer', key, redraw); return; }
   const dir = folder ?? (window.dashboardConfig?.claudeSessionFolder || readDefaultFolder());
   const url = claudeCodeSessionUrl(prompt, dir);
   if (url) open(url);
   else showEvidenceToast('Could not build the Claude link');
-  applyAnswer(state, card, 'answer', url ? startNowAnswer(card) : key, redraw);
+  liveState = state;
+  commitAnswer(state, handleOf(card), 'answer', url ? startNowAnswer(card) : key); // instant: see above
 }
 
 /** Inline text box (a free answer, or why it is parked): Enter saves, Shift+Enter adds a line, Escape closes. */
@@ -300,6 +335,21 @@ function detailsFold(state, card, surface = 'home') {
   return { button: btn, fold };
 }
 
+/** The grey state of a held answer: "Saved: <label>" and an Undo button (Cmd/Ctrl+Z does the same). */
+export function pendingBar(held, handle, li) {
+  // The grey fade-in and the fade-out ending the window are CSS animations; a redraw midway resumes them where they were.
+  const elapsed = Math.max(0, Date.now() - held.at);
+  li?.style.setProperty('--rp-ask-in', `${-elapsed}ms`);
+  li?.style.setProperty('--rp-ask-out', `${UNDO_MS - 180 - elapsed}ms`);
+  const bar = el('div', 'rp-actions rp-ask-pending-bar');
+  bar.setAttribute('role', 'status');
+  bar.appendChild(el('span', 'rp-ask-pending-text', `Saved: ${held.label}`));
+  const undo = button('Undo', 'rp-btn rp-ask-undo', () => undoAnswer(handle), 'Undo (Cmd+Z)');
+  undo.dataset.undo = handle;
+  bar.appendChild(undo);
+  return bar;
+}
+
 /**
  * One decision card as an <li> for a review-style list: id(s), ticket title, question, media,
  * option buttons + Park (+ a free answer), Details fold, Dismiss.
@@ -308,8 +358,11 @@ export function renderAskCard(state, card, redraw, surface = 'home') {
   const handle = handleOf(card);
   const t = typing.get(surface);
   const mode = t && t.handle === handle ? t.mode : null;
-  const li = el('li', 'rp-review-item rp-ask' + (mode ? ' rp-open' : ''));
+  const held = pendingAnswer(handle);
+  const li = el('li', 'rp-review-item rp-ask' + (mode && !held ? ' rp-open' : '') + (held ? ' rp-ask-pending' : ''));
   li.dataset.ask = handle;
+  liveState = state;
+  registerCard(handle, li, redraw);
   const head = el('div', 'rp-row');
   for (const id of card.ids) {
     const b = button(id, 'rp-id rp-link', () => { const f = findTicket(state, id); if (f) openTaskDetail(f.task); }, `Open ${id}`);
@@ -353,7 +406,9 @@ export function renderAskCard(state, card, redraw, surface = 'home') {
   nextLine.dataset.nextStep = 'ask';
   li.appendChild(nextLine);
   const { button: detailsBtn, fold } = detailsFold(state, card, surface);
-  if (mode) {
+  if (held) {
+    li.appendChild(pendingBar(held, handle, li));
+  } else if (mode) {
     li.appendChild(textBox(state, card, mode, redraw, surface));
   } else {
     const actions = el('div', 'rp-actions rp-ask-options');
@@ -377,7 +432,7 @@ export function renderAskCard(state, card, redraw, surface = 'home') {
       'No longer relevant: close the ask without a decision'));
     li.appendChild(actions);
   }
-  if (fold) li.appendChild(fold);
+  if (fold && !held) li.appendChild(fold);
   return li;
 }
 
@@ -467,6 +522,7 @@ export function renderResolvedAsks(state, task) {
 
 /** Count the decisions waiting (tab title, favicon, Home tab, app badge) and look up merged PRs; called on every tasks render. */
 export function refreshAsks(state) {
+  liveState = state;
   const cards = asksFromState(state);
   updateAsksBadge(cards.length);
   checkMergedPrs(state, cards, () => refreshAsks(state));

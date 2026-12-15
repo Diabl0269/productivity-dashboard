@@ -127,6 +127,7 @@ modal) or the palette or this sheet is open, or outside the Home tab. `Mod` is C
 | `⌘↵` (`Ctrl+Enter`) | On a place: select it and open the Map view |
 | `Esc` | Close the palette |
 | **Dashboard** | |
+| `⌘Z` (`Ctrl+Z`) | Undo an answer on a question card while it shows "Saved" (it is written ~7 s later) |
 | `⌘1-9` (`Ctrl+1-9`) | Switch dashboard tab |
 <!-- keys:end -->
 
