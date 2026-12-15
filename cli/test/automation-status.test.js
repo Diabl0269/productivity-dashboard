@@ -274,6 +274,15 @@ test('joining sources: newest run, a failure wins, late, off, next run from the 
   assert.equal(healthState(joinStatus([{ lastRun: '2026-06-15T09:00:00Z', ok: null, late: true, detail: '' }], now)), 'late');
   assert.equal(healthState(joinStatus([{ ok: true, late: false }, { ok: false, late: false }], now)), 'failed');
   assert.equal(healthState(joinStatus([], now)), 'unknown');
+  // PRO195: a failed CI run the branch has moved past is neither red nor green; a failure, late or off still wins.
+  const old = { lastRun: '2026-06-15T09:00:00Z', ok: null, outdated: true, late: false, detail: '' };
+  const fine = { ok: true, late: false };
+  const moved = joinStatus([old, fine], now);
+  assert.deepEqual([moved.ok, moved.outdated, healthState(moved)], [null, true, 'outdated']);
+  assert.equal(joinStatus([old], now).ok, null);
+  assert.equal(healthState(joinStatus([old, { ok: false, late: false }], now)), 'failed');
+  assert.equal(healthState(joinStatus([old, { ok: true, late: true }], now)), 'late');
+  assert.equal(healthState(joinStatus([old, { ok: null, off: true }], now)), 'off');
   assert.equal(healthState({ checking: true }), 'checking');
   const dir = tmp();
   fs.writeFileSync(path.join(dir, 'a.json'), JSON.stringify({ at: new Date().toISOString() }));

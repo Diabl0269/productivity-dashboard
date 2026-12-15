@@ -21,6 +21,7 @@ const SAMPLES = {
   late: { ok: true, late: true, lastRun: ago(3000), dueBy: ago(60), detail: 'old', sources: [{ type: 'json-file', detail: 'old' }] },
   unknown: { ok: null, late: false, lastRun: null, detail: 'oven.json has no time in "state"', sources: [{ type: 'json-file', ok: null, detail: 'oven.json has no time in "state"' }] },
   waiting: { ok: true, late: false, lastRun: ago(5), waiting: { text: 'flour limit until 14:00' }, detail: 'x', sources: [] },
+  outdated: { ok: null, outdated: true, late: false, lastRun: ago(180), detail: 'x', sources: [{ type: 'gh-workflow', ok: null, outdated: true, detail: 'a later commit to main did not rebuild this (it failed on abc1234: Proof the dough)' }] },
   unmonitored: { ok: null, late: false, notMonitored: true, reason: 'runs by hand', detail: 'x', sources: [] },
 };
 
@@ -31,8 +32,9 @@ test('every non-ok state has a plain, non-empty reason (the guard)', () => {
     assert.ok(why.length > 15, `${state} has no reason`);
     assert.match(why, /\.$/, `${state} reason should be a sentence`);
   }
-  // every problem state of the shared table is covered by REASON_STATES
-  for (const [state, def] of Object.entries(HEALTH_STATES)) if (def.problem) assert.ok(REASON_STATES.includes(state), `${state} is a problem state without a reason`);
+  // every non-ok state of the shared table is covered by REASON_STATES
+  for (const state of Object.keys(HEALTH_STATES)) if (!['ok', 'checking'].includes(state)) assert.ok(REASON_STATES.includes(state), `${state} is a state without a reason`);
+  assert.match(reasonFor(SAMPLES.outdated, NOW), /^A later commit to main did not rebuild this/);
   assert.equal(reasonFor(SAMPLES.failed, NOW).length > 0, true);
   assert.equal(reasonFor({ ok: true, lastRun: ago(1) }, NOW), '');
   assert.equal(reasonFor({ checking: true }, NOW), '');
@@ -84,8 +86,9 @@ test('every strip state has words that name their unit; sessions come first, epi
 test('a failed gh-workflow reason names the branch and the failing job, and a later green run clears it (PRO191)', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bakery-gh-'));
   const bin = path.join(dir, 'gh');
-  const write = list => fs.writeFileSync(bin, `#!/bin/sh
+  const write = (list, head = 'abc1234') => fs.writeFileSync(bin, `#!/bin/sh
 case "$*" in
+  "api repos/bakery/oven/commits/main --jq .sha") echo '${head}' ;;
   "run view 5"*) echo '{"jobs":[{"name":"Bake loaves","conclusion":"failure"}]}' ;;
   "run list"*) echo '${JSON.stringify(list)}' ;;
 esac
@@ -101,6 +104,18 @@ esac
     assert.match(bad.detail, /Proof the dough/);
     assert.match(bad.detail, /h ago$/);
     assert.equal(bad.url, 'https://example.test/run/5');
+    assert.equal(bad.outdated, undefined, 'the head is the failed commit, so it stays red');
+    clearGhCache();
+    write([{ ...failed, headSha: 'abc1234ffff' }], 'def5678aaaa');
+    const moved = await readGhWorkflow({ type: 'gh-workflow', repo: 'bakery/oven', workflow: 'Bake' }, { gh: bin });
+    assert.equal(moved.ok, null);
+    assert.equal(moved.outdated, true);
+    assert.equal(moved.url, 'https://example.test/run/5');
+    assert.match(moved.detail, /^a later commit to main did not rebuild this \(it failed on abc1234: Proof the dough, job "Bake loaves", .* ago\)$/);
+    clearGhCache();
+    write([failed], "def5678'; exit 1; echo '");
+    const noHead = await readGhWorkflow({ type: 'gh-workflow', repo: 'bakery/oven', workflow: 'Bake' }, { gh: bin });
+    assert.equal(noHead.ok, false, 'an unreadable head keeps the row red');
     clearGhCache();
     write([{ ...failed, conclusion: 'success', databaseId: 6, displayTitle: 'Fix the dough' }]);
     const good = await readGhWorkflow({ type: 'gh-workflow', repo: 'bakery/oven', workflow: 'Bake' }, { gh: bin });

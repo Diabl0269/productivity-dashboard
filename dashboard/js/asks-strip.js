@@ -528,7 +528,7 @@ export function refreshAsks(state) {
   checkMergedPrs(state, cards, () => refreshAsks(state));
 }
 
-// ----- Badges: tab title "(N) ...", favicon dot with N, Plan tab count, installed-app badge -----
+// ----- Badges: tab title "(N) ...", favicon dot with N, Home tab count, installed-app badge -----
 let baseTitle = null;
 let baseIcon = null;
 let shownCount = -1;

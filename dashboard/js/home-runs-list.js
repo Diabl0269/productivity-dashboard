@@ -26,6 +26,7 @@ const STATE_HELP = {
   ok: 'It ran and nothing says it failed.',
   late: 'It has not run for longer than the config allows (maxAgeMin).',
   waiting: 'It runs on time but holds its work for the reason shown, until the time shown.',
+  outdated: 'Its last run failed, but a later commit to the branch did not run it again, so it is neither red nor green.',
   failed: 'Its last run failed.',
   off: 'It is not loaded, so it will not run.',
   unmonitored: 'Deliberately not watched: the reason is shown on the row. This is a choice in the config, not a missing reading.',

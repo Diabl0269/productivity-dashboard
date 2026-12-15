@@ -5,7 +5,7 @@
  *   boxHealth(config, automations, services) -> Map(box id -> { state, counts, names })
  *
  * `state` is 'failed' | 'off' | 'late' | 'ok'. A box with nothing monitored (only "not monitored", "unknown",
- * "checking" or "waiting" rows) gets no entry, so the map shows no dot instead of a false green.
+ * "checking", "waiting" or "not rebuilt" rows) gets no entry, so the map shows no dot instead of a false green.
  */
 import { healthState } from './home-config-runs.js';
 

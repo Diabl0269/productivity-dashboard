@@ -30,6 +30,7 @@ export const HEALTH_STATES = {
   ok: { label: 'ok', problem: false },
   late: { label: 'late', problem: true },
   waiting: { label: 'waiting', problem: false },
+  outdated: { label: 'not rebuilt', problem: false },
   failed: { label: 'failed', problem: true },
   off: { label: 'off', problem: true },
   unmonitored: { label: 'not monitored', problem: false },
@@ -37,8 +38,9 @@ export const HEALTH_STATES = {
   checking: { label: 'checking', problem: false },
 };
 
-/** 'ok' | 'waiting' | 'late' | 'failed' | 'off' | 'unknown' | 'checking' for one result (cli/lib/automation-status.js).
- * 'waiting' (AGE207): it runs on time but holds its work for a stated reason (a usage limit), so it is not a problem. */
+/** 'ok' | 'waiting' | 'outdated' | 'late' | 'failed' | 'off' | 'unmonitored' | 'unknown' | 'checking' for one result (cli/lib/automation-status.js).
+ * 'waiting' (AGE207): it runs on time but holds its work for a stated reason (a usage limit), so it is not a problem.
+ * 'outdated' (PRO195): its last run failed, but the branch has moved on without rebuilding it; not a problem either. */
 export function healthState(result) {
   if (!result || result.checking) return 'checking';
   if (result.notMonitored) return 'unmonitored'; // AGE196: a deliberate state with a reason, not "unknown"
@@ -46,6 +48,7 @@ export function healthState(result) {
   if (result.ok === false) return 'failed';
   if (result.waiting) return 'waiting';
   if (result.late) return 'late';
+  if (result.outdated) return 'outdated';
   if (result.ok === true) return 'ok';
   return 'unknown';
 }

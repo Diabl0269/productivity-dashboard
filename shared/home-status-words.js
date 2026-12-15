@@ -14,7 +14,7 @@ export function sourceLine(s) {
 }
 
 /** The states that need a reason on the row (everything except ok and checking). */
-export const REASON_STATES = ['failed', 'off', 'late', 'unknown', 'waiting', 'unmonitored'];
+export const REASON_STATES = ['failed', 'off', 'late', 'unknown', 'waiting', 'outdated', 'unmonitored'];
 
 const clip = (text, n = 140) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
 
@@ -33,7 +33,8 @@ function lastRan(res, now) {
 /**
  * One plain sentence for a non-ok state, '' for ok/checking.
  * failed: the last error and when; off: why it is not loaded and since when; late: how long it has been quiet;
- * unknown: what the tracker could not read; waiting / unmonitored: the stated reason.
+ * unknown: what the tracker could not read; outdated: the later commit that did not rebuild it; waiting / unmonitored:
+ * the stated reason.
  */
 export function reasonFor(res, now = Date.now()) {
   const state = healthState(res);
@@ -58,6 +59,10 @@ export function reasonFor(res, now = Date.now()) {
     return `The tracker cannot tell if it works: ${why || 'its status source gave no answer'}.`;
   }
   if (state === 'waiting') return `It runs on time but is holding its work: ${res.waiting?.text || 'a stated hold'}.`;
+  if (state === 'outdated') { // the chip already says "not rebuilt", so the sentence starts with the cause
+    const why = cause(res, s => s.outdated) || 'a later commit did not run it again after it failed';
+    return `${why[0].toUpperCase()}${why.slice(1)}.`;
+  }
   if (state === 'unmonitored') return `Not monitored: ${res.reason || 'the config does not say why'}.`;
   return '';
 }
