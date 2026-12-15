@@ -328,7 +328,7 @@ it cannot tell (the chip is then "unknown").
 | `json-file` | `path`; `field` (a time, default `at`, dots for nested keys), `okField`, `reasonField` | a time and an ok/failed field of a JSON file; `reasonField` points at `{ label, detail, until, waiting }` (the autorun tick's `gate`) |
 | `log-tail` | `path`; `okPattern`, `failPattern` | the last non-empty line of a log and the time it starts with (else the file's time) |
 | `launchctl` | `label` | `launchctl print gui/<uid>/<label>`: loaded or not, last exit code, run interval or calendar times (the next run). The dashboard server must run outside a sandbox for this. |
-| `gh-workflow` | `repo` (`owner/name`), `workflow` (its name) | the last run through the `gh` command, cached for a minute |
+| `gh-workflow` | `repo` (`owner/name`), `workflow` (its name); optional `branch` (default `main`) | the last run of that branch through the `gh` command, cached for a minute. A failed run says the branch, commit title, failing job and how long ago, e.g. `failed on main: Fix the oven, job "Build macOS", 3 h ago`. A later green run replaces it. |
 | `http` (services) | `url` | a GET with a 3 s timeout. Only `https://`, or `http://` to localhost; never an address with a user, password, `token`, `key=` or `secret` in it. The tracker never sends credentials: a service that needs a sign-in uses `none` and its console link. |
 | `hook-installed` (automations) | `path` (the hook script); `settings` (default `~/.claude/settings.json`), `logPath`, `logMatch` | the script exists and a hook of the settings file runs it (and that file exists); "last fired" from the log when the hook keeps one, else "not recorded" |
 | `file-exists` (automations) | `path` | the file (say a skill's `SKILL.md`) exists |

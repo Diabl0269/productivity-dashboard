@@ -22,6 +22,7 @@ import { laneDisplayName } from './run-plan.js';
 import { autoByDefault } from './epic-ready.js';
 import { projectForArea } from './area-project.js';
 import { unansweredPickBlock } from './pick-close-guard.js';
+import { buildSkeleton } from './notes-skeleton.js';
 
 /** Sections whose epics still take new work. */
 export const OPEN_SECTIONS = ['inbox', 'backlog', 'todo', 'in-progress'];
@@ -210,23 +211,28 @@ function makeTask(id, title, { section, parentId, project, labels, description, 
   return task;
 }
 
-function describe(src, note, text) {
+/** PRO185: the filed ticket is a skeleton (shared/notes-skeleton.js): fixed text and the verbatim note here, four empty slots for the model. */
+function describe(src, note, text, route) {
   if (isFreeSource(src)) {
-    const place = note.where ? ` Place: ${note.where}.` : '';
-    return `## In plain words\n**What you'll notice:** ${text}\n**Why it matters:** from a free note (${String(note.at || '').slice(0, 10)}).${place}\n**How to check it:** the note's point is fixed.\n\n## Technical detail (for Claude)\nFiled by File review from note ${freeHandle(note)}.`;
+    const place = note.where ? [`Place: ${note.where}.`] : [];
+    return buildSkeleton({ quoted: note.text.trim() || text, source: `review note ${freeHandle(note)}`, facts: [`Written: ${String(note.at || '').slice(0, 10)}.`, ...place], route: route.route, dupes: route.dupes });
   }
-  const on = note.check ? ` on the check "${note.check}"` : '';
-  return `## In plain words\n**What you'll notice:** ${text}\n**Why it matters:** noted while reviewing ${src.id}${on}.\n**How to check it:** see ${src.id}'s review card.\n\n## Technical detail (for Claude)\nFiled by File review from note ${src.id}#${note.n}.`;
+  const on = note.check ? [`On the check: "${note.check}".`] : [];
+  return buildSkeleton({ quoted: note.text.trim() || text, source: `review note ${src.id}#${note.n}`, facts: on, route: route.route, dupes: route.dupes });
 }
 
 /** The description of the ticket filed from an answered ask: the question, its options and the answer. */
-function describeAnswer(src, ask) {
+function describeAnswer(src, ask, route) {
   const opts = (ask.options || []).map(o => `${o.key}: ${o.text}`).join('; ');
-  return `## In plain words\n**What you'll notice:** Tal answered "${ask.text}" with "${ask.answer}".\n**Why it matters:** the answer came after ${src.id} closed, so nobody has acted on it yet.\n**How to check it:** the work the answer asks for is done.\n\n## Technical detail (for Claude)\nFiled from the answered ask ${src.id}#ask${ask.n}.\nQuestion: ${ask.text}\n${opts ? `Options: ${opts}\n` : ''}Answer: ${ask.answer}${ask.details ? `\nDetails: ${ask.details}` : ''}`;
+  const quoted = `${ask.answer}${ask.details ? `\n${ask.details}` : ''}`;
+  return buildSkeleton({
+    quoteLabel: 'Original answer', quoted, source: `answered ask ${src.id}#ask${ask.n}`,
+    facts: [`Question: ${ask.text}`, ...(opts ? [`Options: ${opts}`] : [])], route: route.route, dupes: route.dupes,
+  });
 }
 
 /** File one answered ask as a ticket under `epicId` and mark the ask `filedAs`. */
-function fileAnswer(item, { byId, add, epicId, now, out }) {
+function fileAnswer(item, { byId, add, epicId, now, out, routeInfo }) {
   const src = byId(item.sourceId);
   const ask = (src?.asks || []).find(a => a && a.n === item.askN);
   if (!src || !ask || ask.state !== 'answered' || ask.filedAs) return;
@@ -234,7 +240,7 @@ function fileAnswer(item, { byId, add, epicId, now, out }) {
   const project = item.project !== undefined ? item.project : src.project || null;
   const id = out.newId(project);
   add('todo', makeTask(id, item.title, {
-    parentId: epicId, project, reviewOf: src.id, now, section: 'todo', labels: ['model:sonnet', ...ui], description: describeAnswer(src, ask),
+    parentId: epicId, project, reviewOf: src.id, now, section: 'todo', labels: ['model:sonnet', ...ui], description: describeAnswer(src, ask, routeInfo('sonnet', 'answer')),
   }));
   ask.filedAs = id;
   src.updated = now.slice(0, 10);
@@ -247,7 +253,7 @@ function fileAnswer(item, { byId, add, epicId, now, out }) {
  * pin: [new epic ids the caller should pin] }. Callers also run their own auto-unpin for
  * each id in `movedToDone`.
  */
-export function applyFiling(doc, plan, { newId, now = new Date().toISOString() } = {}) {
+export function applyFiling(doc, plan, { newId, now = new Date().toISOString(), hints = null } = {}) {
   const sec = (id) => {
     const s = (doc.sections || []).find(x => x.id === id);
     if (!s) throw new Error(`section "${id}" not found`);
@@ -286,7 +292,12 @@ export function applyFiling(doc, plan, { newId, now = new Date().toISOString() }
       if (e.section !== 'backlog') out.pin.push(epicId);
     }
     for (const item of group.items) {
-      if (item.askN) { fileAnswer(item, { byId, add, epicId, now, out }); continue; }
+      // PRO185: the skeleton's fixed route lines; `hints` ({ handle: { dupes } }) comes from prepNotes in `notes send`.
+      const routeInfo = (model, kind) => ({
+        route: { kind, area: group.area, epic: `${epicId || ''} "${e.title}"`.trim(), epicIsNew: !!e.isNew, model },
+        dupes: hints?.[item.handle]?.dupes || [],
+      });
+      if (item.askN) { fileAnswer(item, { byId, add, epicId, now, out, routeInfo }); continue; }
       // PRO121: a free note has no ticket: no reviewOf, no labels or checks to read; the note itself is marked filed.
       const free = item.sourceId === FREE_ID;
       const freeNote = free ? freeNotes(doc).find(x => x && freeHandle(x) === item.handle) : null;
@@ -305,22 +316,22 @@ export function applyFiling(doc, plan, { newId, now = new Date().toISOString() }
         // PRO108: the ticket's section follows its epic. Under a todo / in-progress epic an idea is
         // runnable work (a backlog child there is skipped by auto-run); only a backlog epic keeps it in backlog.
         const ideaSection = e.section === 'todo' || e.section === 'in-progress' ? 'todo' : 'backlog';
-        add(ideaSection, makeTask(filedId, item.title, { ...base, section: ideaSection, labels: ['model:sonnet', ...ui], description: describe(src, note, text) }));
+        add(ideaSection, makeTask(filedId, item.title, { ...base, section: ideaSection, labels: ['model:sonnet', ...ui], description: describe(src, note, text, routeInfo('sonnet', note.kind)) }));
       } else if (note.kind === 'design') {
         const pickId = newId(project);
         created.push(pickId);
         add('todo', makeTask(pickId, `Co-task: pick ${lowerFirst(text)}`.slice(0, TITLE_MAX), {
-          ...base, section: 'todo', labels: ['design', 'model:opus', ...ui], description: describe(src, note, text),
+          ...base, section: 'todo', labels: ['design', 'model:opus', ...ui], description: describe(src, note, text, routeInfo('opus', 'design pick')),
         }));
         filedId = newId(project);
         created.push(filedId);
         add('todo', makeTask(filedId, titleOf(`${text}, per the pick`), {
-          ...base, section: 'todo', labels: ['model:sonnet', ...ui], blockedBy: [pickId], description: describe(src, note, text),
+          ...base, section: 'todo', labels: ['model:sonnet', ...ui], blockedBy: [pickId], description: describe(src, note, text, routeInfo('sonnet', 'design build')),
         }));
       } else {
         filedId = newId(project);
         created.push(filedId);
-        add('todo', makeTask(filedId, item.title, { ...base, section: 'todo', labels: ['model:sonnet', ...ui], description: describe(src, note, text) }));
+        add('todo', makeTask(filedId, item.title, { ...base, section: 'todo', labels: ['model:sonnet', ...ui], description: describe(src, note, text, routeInfo('sonnet', note.kind)) }));
       }
       // The reviewer's screenshots travel with the ticket as a note, so whoever fixes it sees them.
       if (note.images?.length) {

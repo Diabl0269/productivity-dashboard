@@ -8,7 +8,9 @@
 
 import { parse } from '../lib/args.js';
 import { print, jsonOut, die } from '../lib/output.js';
-import { load, save } from '../lib/tasks-store.js';
+import fs from 'node:fs';
+import { load, save, findTask } from '../lib/tasks-store.js';
+import { fillSkeleton } from '../../shared/notes-skeleton.js';
 import { prepNotes, roundReport, applyAuto } from '../../shared/notes-prep.js';
 
 export function cmdNotesPrep(argv) {
@@ -48,4 +50,29 @@ export function cmdNotesReport(argv) {
     print(`${e.id} ${e.title} [model:${e.model}, ${e.children} new] ${state}`);
   }
   tail();
+}
+
+/** `ch tasks notes fill <id> --json <file>`: fill the empty slots of a filed ticket (PRO185). The file holds { title, notice, why, check, technical }, or an array of those with an `id` each. All or nothing. */
+export function cmdNotesFill(argv) {
+  const { values, positionals } = parse(argv, { json: { type: 'string', short: 'j' } });
+  const usage = 'usage: ch tasks notes fill <id> --json <file>   (file: {"title","notice","why","check","technical"}, or an array of them with "id")';
+  if (!values.json) die(usage);
+  let data;
+  try { data = JSON.parse(fs.readFileSync(values.json, 'utf8')); } catch (e) { die(`cannot read ${values.json}: ${e.message}`); }
+  const jobs = Array.isArray(data) ? data : [{ ...data, id: positionals[0] }];
+  if (!Array.isArray(data) && !positionals[0]) die(usage);
+  const doc = load();
+  const today = new Date().toISOString().slice(0, 10);
+  const seen = new Set();
+  for (const job of jobs) {
+    if (!job || typeof job.id !== 'string') die('every entry needs an "id"');
+    if (seen.has(job.id)) die(`${job.id} appears twice`);
+    seen.add(job.id);
+    const found = findTask(doc, job.id);
+    if (!found) die(`task ${job.id} not found. Try: ch tasks list`);
+    const { task } = found;
+    try { fillSkeleton(task, job, { today }); } catch (e) { die(e.message); }
+  }
+  save(doc);
+  for (const id of seen) print(`filled ${id}`);
 }

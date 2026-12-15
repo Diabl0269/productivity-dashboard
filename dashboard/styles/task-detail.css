@@ -723,6 +723,12 @@
 }
 
 .td-review-unsent { font-size: var(--text-xs); color: var(--status-review); margin-left: auto; }
+.td-review-noproof {
+  font-size: var(--text-sm);
+  color: var(--status-review);
+  border-left: 3px solid var(--status-review);
+  padding-left: var(--space-2);
+}
 .td-review-tick-all:disabled { opacity: 0.5; cursor: not-allowed; }
 .td-review-note,
 .td-review-note-add {

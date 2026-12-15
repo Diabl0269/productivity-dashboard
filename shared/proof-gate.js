@@ -40,6 +40,20 @@ export function proofLabels(task, epic) {
   return PROOF_LABELS.filter(l => labels.includes(l));
 }
 
+/**
+ * PRO33: does this ticket need a "how it was proven" line? True for a ui/audio ticket (label on it or its
+ * epic) or one whose label or title says audio, when its result has neither `proven` nor `unverified`.
+ * A warning and a card flag only, never a refusal. `result` is the result after this review.
+ */
+export function proofLineMissing(task, epic, result) {
+  if (!result) return false;
+  const says = proofLabels(task, epic).length > 0
+    || [...(task?.labels || []), task?.title || ''].some(t => /audio/i.test(String(t)));
+  return says && !(result.proven || []).length && !(result.unverified || []).length;
+}
+
+export const PROOF_LINE_MISSING_TEXT = 'no "Proven by" line and no Unverified line: say how it was proven for real (--proven "<clicked in the app / frames checked / audio rendered and measured>") or what could not be checked (--unverified).';
+
 /** The allowed reasons, one per line, for an error message. */
 export function allowedReasonsText() {
   return Object.entries(UNVERIFIED_TAGS).map(([tag, what]) => `  ${tag}: ${what}`).join('\n');

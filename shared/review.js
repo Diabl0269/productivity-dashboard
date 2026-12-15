@@ -130,9 +130,10 @@ function cleanList(value, name) {
 /**
  * Validate and tidy a ship result. Shape on the ticket:
  *   { at: ISO, shipped: string[], left?: string[], tests?: string[], ci: string,
- *     unverified?: string[], risks?: string[], fixed?: string[], opened?: string[] }
+ *     proven?: string[], kinds?: string[], unverified?: string[], risks?: string[], fixed?: string[], opened?: string[] }
  * Optional lists are omitted when empty: `left` (blocked or left over), `tests` (added or
- * changed), `unverified` (major things not checked for real), `risks`, `fixed` (fixed on
+ * changed), `proven` (how it was proven for real: clicked in the app, frames checked, audio rendered
+ * and measured), `kinds` (bug kinds checked), `unverified` (major things not checked for real), `risks`, `fixed` (fixed on
  * the way) and `opened` (tickets opened). Judgment calls go in the ticket's `decisions`;
  * `ci` defaults to "all passed".
  */
@@ -147,7 +148,7 @@ export function normalizeResult(input, { now = new Date().toISOString() } = {}) 
   if (left.length) out.left = left;
   const tests = cleanList(input.tests, 'tests');
   if (tests.length) out.tests = tests;
-  for (const key of ['unverified', 'risks', 'fixed', 'opened']) {
+  for (const key of ['proven', 'kinds', 'unverified', 'risks', 'fixed', 'opened']) {
     const list = cleanList(input[key], key);
     if (list.length) out[key] = list;
   }
@@ -821,6 +822,8 @@ export function resultLines(result) {
   for (const s of result.shipped || []) lines.push(`Shipped: ${s}`);
   for (const s of result.left || []) lines.push(`Left: ${s}`);
   for (const s of result.tests || []) lines.push(`Tests: ${s}`);
+  for (const s of result.proven || []) lines.push(`Proven by: ${s}`);
+  for (const s of result.kinds || []) lines.push(`Bug kind: ${s}`);
   if (result.ci) lines.push(`CI: ${result.ci}`);
   for (const s of result.unverified || []) lines.push(`Unverified: ${s}`);
   for (const s of result.risks || []) lines.push(`Risk: ${s}`);
@@ -983,7 +986,7 @@ export function rollUpIntoEpic(doc, task, checkTexts, { now = new Date().toISOSt
   if (result && fresh.length) {
     const mine = epic.result || { at: result.at, shipped: [], ci: result.ci || 'all passed' };
     mine.shipped = [...(mine.shipped || []), ...fresh];
-    for (const key of ['left', 'tests', 'unverified', 'risks', 'fixed', 'opened']) {
+    for (const key of ['left', 'tests', 'proven', 'kinds', 'unverified', 'risks', 'fixed', 'opened']) {
       const lines = (result[key] || []).map(prefix);
       if (lines.length) mine[key] = [...(mine[key] || []), ...lines];
     }

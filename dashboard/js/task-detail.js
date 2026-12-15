@@ -89,6 +89,7 @@ import {
   bindFieldLayoutDnD,
 } from './task-field-layout.js';
 import { promoteSubtaskInState } from '../../shared/subtasks.js';
+import { proofLineMissing, PROOF_LINE_MISSING_TEXT } from '../../shared/proof-gate.js';
 import { REVIEW_SECTION, reviewComplete, allChecksTicked, checkProgress, resultLines } from '../../shared/review.js';
 import { askLines } from '../../shared/asks.js';
 import { renderResolvedAsks } from './asks-strip.js';
@@ -2950,6 +2951,23 @@ function buildReviewPanel(task, body) {
     registerCard(holdKey, head, paint);
     paint();
     box.appendChild(head);
+  }
+
+  // PRO33: a ui/audio ticket reviewed with neither a Proven by nor an Unverified line.
+  if (task.result) {
+    const tasks = getState()?.tasks;
+    let epic = null;
+    for (let id = task.parentId, n = 0; id && n < 10 && !epic; n++) {
+      const up = findTaskByTaskId(tasks, id);
+      if (up?.type === 'epic') epic = up; else id = up?.parentId;
+    }
+    if (proofLineMissing(task, epic, task.result)) {
+      const flag = document.createElement('div');
+      flag.className = 'td-review-noproof';
+      flag.setAttribute('role', 'note');
+      flag.textContent = `No proof recorded: ${PROOF_LINE_MISSING_TEXT}`;
+      box.appendChild(flag);
+    }
   }
 
   if (lines.length) {

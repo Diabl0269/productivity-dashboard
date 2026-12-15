@@ -23,6 +23,7 @@
  *   notes route [--ticket ID] [--json] show which epic each unsent note (or such an answer) would be filed under
  *   notes send [--ticket ID] [--json]  file them (File review): one ticket per note or answer, under its area's epic
  *   notes prep [--ticket ID] [--json]  route + flags (spike epic, no area, over-full epic) + duplicate hints, before send (PRO105)
+ *   notes fill <id> --json <file>       fill the empty slots of a filed ticket's skeleton (title, notice, why, check, technical); a JSON array fills several (PRO185)
  *   notes report --since <ISO> [--apply-auto] [--json]  after send: note -> ticket lines, raw titles, 5d verified/skipped, not investigated, epics Ready for `auto`
   notes add <id> "<text>" [--kind fix|idea|design] [--check N] [--area <lane>]
   notes add --free "<text>" --project <slug> [--kind K] [--area <lane>] [--where <box>] [--image <file>]   a note with no ticket (free#n, PRO121)
@@ -30,7 +31,7 @@
   notes dismiss <id>#<n> | <id>#ask<n> | free#<n>   (ask: drops an answered question the notes run would file)
   (list, route, send, prep and report include free notes; --ticket free limits them to free notes)
   review <id> [--shipped "..."]... [--left "..."]... [--tests "..."]... [--ci "..."]
- *       [--unverified "..."]... [--risk "..."]... [--fixed "..."]... [--opened "..."]... [--check "..."]...
+ *       [--proven "..."]... [--kinds "..."]... [--unverified "..."]... [--risk "..."]... [--fixed "..."]... [--opened "..."]... [--check "..."]...
  *              [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]...   (N = the Nth --check; path under $CH_HOME/evidence)
  *              [--check-image N=<still>]... [--check-link N=<url>]... [--check-verify N=<how you ran it>]...   (FRO2246: every check carries a clip/still/audio or a no-video reason, and was tried by you unless it is Tal's taste question)
  *              [--build-app <path to the branch's .app>]   (FRO2246: with --held-pr, the branch build Open project opens; registered in config.json reviewProjectApps)
@@ -94,7 +95,8 @@ import { parse } from '../lib/args.js';
 import cmdNext from './tasks-next.js';
 import cmdReady, { epicIsOpenForWork, moveTicketToTodo } from './tasks-ready.js';
 import cmdPages from './tasks-pages.js';
-import { cmdNotesPrep, cmdNotesReport } from './tasks-notes-prep.js';
+import { cmdNotesPrep, cmdNotesReport, cmdNotesFill } from './tasks-notes-prep.js';
+import { prepNotes } from '../../shared/notes-prep.js';
 import { isFreeAdd, isFreeHandleArg, cmdFreeNoteAdd, cmdFreeNoteChange, freeEntryLine } from './tasks-free-notes.js';
 import cmdNextStart from './tasks-next-start.js';
 import cmdRunning from './tasks-running.js';
@@ -148,7 +150,7 @@ import {
 } from '../../shared/review-notes.js';
 import { planFiling, applyFiling, pendingAnswers } from '../../shared/review-filing.js';
 import { loadLaneProjects } from '../lib/lane-projects.js';
-import { proofGateProblem, splitForceReason } from '../../shared/proof-gate.js';
+import { proofGateProblem, proofLineMissing, PROOF_LINE_MISSING_TEXT, splitForceReason } from '../../shared/proof-gate.js';
 import { unansweredPickBlock, UNANSWERED_PICK_ALLOWED } from '../../shared/pick-close-guard.js';
 import { openPrGate, inheritHeldCheckEvidence, NO_SYNTH_PROJECT } from '../lib/open-pr-gate.js';
 import { reviewOverlap, applyLinks, ticketAndEpic } from '../lib/ask-overlap.js';
@@ -1211,6 +1213,9 @@ function cmdReview(argv) {
     shipped:       { type: 'string', multiple: true },
     left:          { type: 'string', multiple: true },
     tests:         { type: 'string', multiple: true },
+    proven:        { type: 'string', multiple: true },
+    kinds:         { type: 'string', multiple: true },
+    kind:          { type: 'string', multiple: true },
     unverified:    { type: 'string', multiple: true },
     risk:          { type: 'string', multiple: true },
     fixed:         { type: 'string', multiple: true },
@@ -1316,14 +1321,15 @@ function cmdReview(argv) {
   const checkItems = reviewCheckItems(base, values);
   const checkTexts = checkItems.map(c => c.text);
 
-  const hasResult = values['result-json'] !== undefined || ['shipped', 'left', 'tests', 'ci', 'unverified', 'risk', 'fixed', 'opened'].some(k => values[k] !== undefined);
+  const hasResult = values['result-json'] !== undefined || ['shipped', 'left', 'tests', 'proven', 'kinds', 'kind', 'ci', 'unverified', 'risk', 'fixed', 'opened'].some(k => values[k] !== undefined);
   let result = null;
   if (hasResult) {
     const { checks: _checks, ...rest } = base;
     const merged = { ...rest };
-    for (const k of ['shipped', 'left', 'tests', 'unverified', 'fixed', 'opened']) {
+    for (const k of ['shipped', 'left', 'tests', 'proven', 'unverified', 'fixed', 'opened']) {
       if (values[k]) merged[k] = [...asList(rest[k]), ...values[k]];
     }
+    if (values.kinds || values.kind) merged.kinds = [...asList(rest.kinds), ...(values.kinds || []), ...(values.kind || [])];
     if (values.risk) merged.risks = [...asList(rest.risks), ...values.risk];
     if (values.ci !== undefined) merged.ci = values.ci;
     try {
@@ -1432,6 +1438,8 @@ function cmdReview(argv) {
     hasEvidence: evidenceRels.length > 0 || (task.reviewEvidence || []).length > 0
       || checkItems.some(c => c.project || c.video || c.audio),
   });
+  // PRO33: a warning, never a refusal.
+  if (proofLineMissing(task, epicOf(doc, task)?.task, result || task.result)) printErr(`review: warning: ${task.id}: ${PROOF_LINE_MISSING_TEXT}`);
   if (proofProblem && !forceReason) {
     die(values.force && values['force-reason'] !== undefined ? `--force needs a reason: --force "<why>"\n${proofProblem}` : proofProblem);
   }
@@ -2539,6 +2547,7 @@ function cmdNotes(argv) {
 
   if (sub === 'prep') { cmdNotesPrep(argv.slice(1)); return; }
   if (sub === 'report') { cmdNotesReport(argv.slice(1)); return; }
+  if (sub === 'fill') { cmdNotesFill(argv.slice(1)); return; }
 
   if (sub === 'route' || sub === 'send') {
     const { values } = parse(argv.slice(1), {
@@ -2563,7 +2572,9 @@ function cmdNotes(argv) {
       }
       return;
     }
-    const res = applyFiling(doc, plan, { newId: (project) => nextId(doc, project) });
+    // PRO185: the duplicate hints become fixed lines of each ticket's skeleton.
+    const hints = Object.fromEntries(prepNotes(doc, { ticket: values.ticket }).items.map(i => [i.handle, { dupes: i.dupes }]));
+    const res = applyFiling(doc, plan, { newId: (project) => nextId(doc, project), hints });
     const pinned = []; // new follow-up epics are no longer pinned : pins mean this week's focus (PRO61)
     const unpinned = res.movedToDone.flatMap(id => autoUnpin(doc, findTask(doc, id).task));
     if (res.created.length || res.movedToDone.length) save(doc);
@@ -3374,7 +3385,9 @@ Subcommands:
          with a decision saying why; a real run reads the Claude Code sessions first (--no-collect skips that, --dry-run changes nothing)
   next [--n 5] [--project P] [--json]   best ready tickets to start next (read-only)
   review <id> [--shipped "..."]... [--left "..."]... [--tests "..."]... [--ci "..."]
-         [--unverified "..."]... [--risk "..."]... [--fixed "..."]... [--opened "..."]...
+         [--proven "..."]... [--kinds "..."]... [--unverified "..."]... [--risk "..."]... [--fixed "..."]... [--opened "..."]...
+         --proven: how it was proven for real (clicked in the app, frames checked, audio rendered and measured); --kinds (or --kind):
+         bug kinds checked. A ui/audio ticket with neither --proven nor --unverified gets a warning and a flag on its card (PRO33).
          [--check "..."]... [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]...
          [--no-checks "<reason>"] [--clear-unverified] [--resolve-unverified N] [--force]
          [--evidence <path>]...   a saved proof file under $CH_HOME/evidence (screenshot, AX dump, render, run log)
