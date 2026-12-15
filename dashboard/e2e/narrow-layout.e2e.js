@@ -99,20 +99,23 @@ async (page) => {
     const h = await page.locator(`#${t.id}`).boundingBox();
     ok(h.height >= 44, `tab button ${t.label} is at least 44 px tall: ${h.height}`);
   }
-  await page.locator('#homeTabBtn').click();
-  await settle();
-  const views = await page.evaluate(() => [...document.querySelectorAll('.hm-view-tab')].map(b => ({ id: b.dataset.id, key: b.dataset.hmKey, label: b.querySelector('.hm-view-label').textContent })));
-  ok(views.length >= 5, `home views found: ${views.length}`);
-  for (const v of views) {
-    const btn = page.locator(`[data-hm-key="${v.key}"]`);
-    await btn.scrollIntoViewIfNeeded();
-    const bb = await btn.boundingBox();
-    ok(bb.height >= 44, `view button ${v.label} is at least 44 px tall: ${bb.height}`);
-    await btn.click();
+  // AGE454: Home's own row of view tabs is gone (the views are top bar entries now: Lanes, Tickets, Map above), so the
+  // rest of the sweep is the More menu: Projects, Memory, Settings, Tasks and the How it runs view.
+  ok((await page.evaluate(() => getComputedStyle(document.querySelector('.hm-views') || document.body).display)) === 'none', "Home's view row is hidden");
+  ok(!(await vis('#sideNav')), 'at phone width the sidebar gives way to the top bar');
+  for (const id of ['projects', 'memory', 'settings', 'tasks', 'how-it-runs']) {
+    await page.locator('#navMoreBtn').scrollIntoViewIfNeeded();
+    await page.locator('#navMoreBtn').click();
+    const item = page.locator(`#navMoreMenu [data-nav="${id}"]`);
+    await item.waitFor({ state: 'visible' });
+    const mb = await item.boundingBox();
+    ok(mb.height >= 44, `More item ${id} is at least 44 px tall: ${mb.height}`);
+    ok(mb.x >= 0 && mb.x + mb.width <= 390, `More item ${id} is inside the window: ${mb.x}+${mb.width}`);
+    await item.click();
     await settle();
     const s = await sideways();
-    report.push(`Home/${v.label}: ${s.sw <= s.iw + 1 ? 'ok' : `SIDEWAYS ${s.sw}>${s.iw}`}`);
-    await noSideways(`Home view ${v.label}`);
+    report.push(`More/${id}: ${s.sw <= s.iw + 1 ? 'ok' : `SIDEWAYS ${s.sw}>${s.iw}`}`);
+    await noSideways(`More item ${id}`);
   }
   ok(errors.length === 0, `page errors: ${errors.join(' | ')}`);
   return report.join('\n');

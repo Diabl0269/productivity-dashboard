@@ -118,6 +118,10 @@ export function setMemoryInfoGetter(fn) { getMemoryInfo = fn; }
 
 // ===== MAIN TAB SWITCHING =====
 
+const tabSwitchListeners = new Set();
+/** AGE454: nav-layout.js keeps the sidebar / top bar in step with every tab change, however it came about. */
+export function onMainTabSwitch(fn) { tabSwitchListeners.add(fn); return () => tabSwitchListeners.delete(fn); }
+
 export function switchMainTab(tab, opts = {}) {
   activeMainTab = tab;
 
@@ -236,6 +240,7 @@ export function switchMainTab(tab, opts = {}) {
   }
 
   onTabSwitch(tab);
+  for (const fn of [...tabSwitchListeners]) { try { fn(tab); } catch (e) { console.error('Tab listener failed:', e); } }
 
   if (!opts.fromRoute && isRoutingReady()) syncUrl();
 }

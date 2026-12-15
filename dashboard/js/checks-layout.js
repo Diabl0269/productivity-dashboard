@@ -1,0 +1,144 @@
+// checks-layout.js — AGE454: the two ways the Checks page is laid out (checks-view.js picks by layout).
+//   top  : every ticket a closed accordion row, with Open all / Close all in the heading row.
+//   side : master-detail. Left, compact cards in a scrolling column; right, ONE ticket (the selected one), drawn by the
+//          same renderReviewList the Plan page uses, so a long list no longer unrolls into one unreadable page.
+
+import { renderReviewList } from './run-plan-review.js';
+import { el, shortDate } from './run-plan-util.js';
+
+const FOCUSABLE = 'input, textarea, select, button, a[href], [tabindex="0"]';
+const typing = (t) => !!t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
+
+/** The heading row's Open all / Close all (after the Hide finished switch in DOM order, so the switch stays the first Tab stop). */
+export function bulkButtons(onOpenAll, onCloseAll) {
+  const box = el('div', 'ck-bulk');
+  for (const [label, fn, key] of [['Open all', onOpenAll, 'open-all'], ['Close all', onCloseAll, 'close-all']]) {
+    const b = el('button', 'ck-bulk-btn', label);
+    b.type = 'button';
+    b.dataset.ckBulk = key;
+    b.title = key === 'open-all' ? 'Open every ticket (Shift+Right in the list)' : 'Close every ticket (Shift+Left in the list)';
+    b.addEventListener('click', fn);
+    box.appendChild(b);
+  }
+  return box;
+}
+
+/** Shift+ArrowRight / Shift+ArrowLeft in the accordion list open or close every row (not while typing). */
+export function installBulkKeys(root, getLayout, openAll, closeAll) {
+  root.addEventListener('keydown', (e) => {
+    if (getLayout() !== 'top' || !e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    if (typing(e.target) || !e.target.closest?.('.rp-review-list')) return;
+    const id = e.target.closest('li')?.dataset.ckId;
+    e.preventDefault();
+    (e.key === 'ArrowRight' ? openAll : closeAll)(id);
+  });
+}
+
+/** Run `draw` with only `id` open in the review list, leaving the accordion's own open/close choices alone. */
+function withOnlyOpen(page, id, draw) {
+  const saved = page.ui.openReview;
+  page.ui.openReview = new Set([id]);
+  try { return draw(); } finally { page.ui.openReview = saved; }
+}
+
+function card(row, selected) {
+  const li = el('li', `ck-card${selected ? ' ck-selected' : ''}${row.finished ? ' ck-finished' : ''}`);
+  li.setAttribute('role', 'option');
+  li.setAttribute('aria-selected', selected ? 'true' : 'false');
+  li.tabIndex = selected ? 0 : -1;
+  li.dataset.ckCard = row.id;
+  const top = el('div', 'ck-card-top');
+  top.appendChild(el('span', 'ck-card-id', row.id));
+  const date = shortDate(row.enteredAt);
+  if (date) top.appendChild(el('span', 'ck-card-date', date));
+  li.append(top, el('div', 'ck-card-title', row.title));
+  li.appendChild(el('span', 'rp-chip rp-chip-review', `${row.checks.done}/${row.checks.total} checked`));
+  return li;
+}
+
+/** Remember where focus was (a card, or the nth control of the detail pane) so a redraw can put it back. */
+export function captureFocus(root) {
+  const a = document.activeElement;
+  if (!a || !root.contains(a)) return null;
+  const c = a.closest('.ck-card');
+  if (c) return { card: c.dataset.ckCard };
+  const detail = root.querySelector('.ck-detail');
+  if (detail?.contains(a)) return { detail: [...detail.querySelectorAll(FOCUSABLE)].indexOf(a) };
+  return null;
+}
+
+export function restoreFocus(root, cap) {
+  if (!cap) return;
+  if (cap.card) root.querySelector(`.ck-card[data-ck-card="${CSS.escape(cap.card)}"]`)?.focus({ preventScroll: true });
+  else if (cap.detail >= 0) [...(root.querySelector('.ck-detail')?.querySelectorAll(FOCUSABLE) || [])][cap.detail]?.focus({ preventScroll: true });
+}
+
+/**
+ * The master-detail block. `selectedId` is already valid (checks-view.js picks it with layout.js nextSelection);
+ * `onSelect(id)` lets the page remember a new choice.
+ */
+export function renderMasterDetail({ page, rows, selectedId, onSelect }) {
+  const wrap = el('div', 'ck-split');
+  const list = el('ul', 'ck-cards');
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', 'Tickets with checks');
+  const detail = el('section', 'ck-detail');
+  detail.setAttribute('aria-label', 'Checks of the selected ticket');
+  let current = selectedId;
+
+  const paintDetail = () => {
+    detail.textContent = '';
+    const row = rows.find(r => r.id === current);
+    if (!row) return;
+    const ol = withOnlyOpen(page, row.id, () => renderReviewList(page, [row], [], []));
+    const li = ol.querySelector(':scope > li');
+    if (li) {
+      li.dataset.ckId = row.id;
+      if (row.finished) li.classList.add('ck-finished');
+    }
+    detail.appendChild(ol);
+  };
+  const cardOf = id => list.querySelector(`.ck-card[data-ck-card="${CSS.escape(id)}"]`);
+  const select = (id, focus) => {
+    if (id === current) { if (focus) cardOf(id)?.focus(); return; }
+    current = id;
+    onSelect(id);
+    for (const c of list.children) {
+      const on = c.dataset.ckCard === id;
+      c.classList.toggle('ck-selected', on);
+      c.setAttribute('aria-selected', on ? 'true' : 'false');
+      c.tabIndex = on ? 0 : -1;
+    }
+    paintDetail();
+    const c = cardOf(id);
+    if (focus) c?.focus(); else c?.scrollIntoView?.({ block: 'nearest' });
+  };
+
+  for (const row of rows) {
+    const c = card(row, row.id === current);
+    c.addEventListener('click', () => select(row.id, true));
+    list.appendChild(c);
+  }
+  list.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const ids = rows.map(r => r.id);
+    const at = ids.indexOf(current);
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+      e.preventDefault();
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? ids.length - 1 : Math.max(0, Math.min(ids.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
+      select(ids[next], true);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      detail.querySelector(FOCUSABLE)?.focus();
+    }
+  });
+  detail.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || typing(e.target) || e.defaultPrevented) return;
+    e.preventDefault();
+    cardOf(current)?.focus();
+  });
+  paintDetail();
+  wrap.append(list, detail);
+  return wrap;
+}

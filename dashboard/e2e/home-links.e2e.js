@@ -125,7 +125,7 @@ async (page) => {
   await page.evaluate(() => localStorage.removeItem('forYou.tag')); // the window leaves the For you chip alone
 
   // A remembered scroll never wins over a link: leave Lanes scrolled to its end, then follow a row.
-  await page.locator('[data-hm-key="view-lanes"]').click();
+  await page.locator('#sideNav [data-nav="lanes"]').click(); // AGE454: Home's own row of view tabs is hidden; the views are nav entries
   await settle();
   await page.evaluate(() => { document.querySelector('.hm-centre').scrollTop = 1e6; });
   await settle();

@@ -9,7 +9,16 @@ project's map) is kept across every view and in the address, so a link opens the
 ```
 
 Views, in order, with their number keys: Overview (1), Map (2), Lanes (3), Tickets (4), How it runs (5).
-Arrows move inside the view switch and the inspector tabs.
+Arrows move inside the inspector tabs.
+
+**Page layout (AGE454).** The dashboard has two layouts, one button in the header (`Shift+L`; saved in the browser as
+`dashboard.layout`, `side` or `top`). **Sidebar** (default) is a 170 px column left of the pages: Now (Home, Checks,
+Lanes), Work (Tickets, Tasks, Projects, Map), System (How it runs, Automations, Metrics, Memory, Settings). **Top bar**
+is Home, Checks, Lanes, Tickets, Map, Automations, Metrics and a More menu (Projects, Memory, Settings, Tasks, How it
+runs). Both come from one list (`dashboard/js/layout.js`); an entry is a main tab or one of Home's views, so Home's own
+second row of view tabs is hidden in both (the number keys, `g` letters and the palette still switch views). Below
+768 px wide the sidebar gives way to the top bar. The Checks page follows the layout: top bar = every ticket a closed
+row with Open all / Close all; sidebar = a list of ticket cards and one ticket's checks beside it.
 
 - **Overview (1)**: one sentence ("In Mixer: 1 thing needs you. 3 running, 2 ready.") and cards: Needs you,
   Running now, On the agenda, Finished lately, Open notes, Where the work is, Health. Every row opens its ticket.
@@ -129,6 +138,7 @@ modal) or the palette or this sheet is open, or outside the Home tab. `Mod` is C
 | **Dashboard** | |
 | `⌘Z` (`Ctrl+Z`) | Undo an answer on a question card while it shows "Saved" (it is written ~7 s later) |
 | `⌘1-9` (`Ctrl+1-9`) | Switch dashboard tab |
+| `⇧L` | Switch the page layout between the sidebar and the top bar (also the button in the header) |
 <!-- keys:end -->
 
 The palette (`Mod+K`, or the button "Search or jump…" in the top bar) lists, in groups with a hint on the

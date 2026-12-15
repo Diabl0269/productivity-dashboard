@@ -21,12 +21,12 @@ async (page) => {
   await page.goto(`${base}/dashboard/home/map?where=counter&hproject=bakery`);
   await page.locator('.hm-where[data-on="true"]').waitFor();
   const picked = await place();
-  await page.locator('[data-hm-key="view-tickets"]').click();
+  await page.locator('#sideNav [data-nav="tickets"]').click();
   await page.locator('[data-hm-key="state-waiting"], [data-hm-key="state-all"]').first().waitFor();
   await page.locator('[data-hm-key="type-epic"]').click();
   await settle();
   await page.evaluate(() => { document.querySelector('.ht-scroll').scrollTop = 600; });
-  await page.locator('[data-hm-key="view-lanes"]').click();
+  await page.locator('#sideNav [data-nav="lanes"]').click();
   await page.locator('.hl-sec').first().waitFor();
   await settle();
   await page.evaluate(() => { document.querySelector('.hm-centre').scrollTop = 300; });
@@ -42,19 +42,20 @@ async (page) => {
     ok(Math.abs(await top() - lanesTop) <= 2, `${how}: scroll is ${await top()}, left at ${lanesTop}`);
   };
 
+  // AGE454: Home's views are entries of their own, so each entry comes back as it was left; Cmd+1 keeps the last view.
   await page.locator('#tasksTabBtn').click();
-  await page.locator('#homeTabBtn').click();
-  await checkLanes('tab bar and back');
+  await page.locator('#sideNav [data-nav="lanes"]').click();
+  await checkLanes('sidebar away and back');
   await page.reload();
   await checkLanes('reload');
   await page.goto(`${base}/dashboard/tasks`);
   await page.goto(`${base}/dashboard/home`);
   await checkLanes('bare /dashboard/home');
   await page.goto(`${base}/dashboard/tasks`);
-  await page.locator('#homeTabBtn').click();
-  await checkLanes('opened elsewhere, then the Home tab');
+  await page.keyboard.press('Control+1');
+  await checkLanes('opened elsewhere, then Ctrl+1');
 
-  await page.locator('[data-hm-key="view-tickets"]').click();
+  await page.locator('#sideNav [data-nav="tickets"]').click();
   await settle();
   await page.reload();
   await page.locator('.ht-row').first().waitFor();
@@ -64,7 +65,7 @@ async (page) => {
   ok(tableTop > 300, `the ticket table scroll is back (got ${tableTop})`);
 
   // An open Lanes fold comes back too.
-  await page.locator('[data-hm-key="view-lanes"]').click();
+  await page.locator('#sideNav [data-nav="lanes"]').click();
   await page.getByRole('button', { name: 'Show notes' }).click();
   await page.reload();
   await page.getByRole('button', { name: 'Hide notes' }).waitFor({ timeout: 5000 });

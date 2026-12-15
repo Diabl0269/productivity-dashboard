@@ -112,7 +112,7 @@ async (page) => {
 
   // the Search tab is gone, and its old links land here
   ok(await page.locator('#searchTabBtn').count() === 0 && await page.locator('#searchPanel').count() === 0, 'no Search tab or panel');
-  const tabs = await page.locator('#mainTabToggle [role="tab"]').allTextContents();
+  const tabs = await page.locator('#mainTabToggle [role="tab"], [data-nav]').allTextContents(); // top bar tabs and (AGE454) sidebar entries
   ok(!tabs.some(t => /^Search/.test(t.trim())), `no Search tab button: ${tabs}`);
   await page.goto(`${base}/dashboard/search?q=foo`);
   await page.locator('.ht-search').waitFor();

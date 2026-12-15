@@ -33,6 +33,7 @@ export const BUILTIN_KEYS = [
   { id: 'zones', keys: ['Tab'], label: 'Move to the next zone (a list keeps one Tab stop; arrows move inside it)', group: 'Help', scope: 'page' },
   { id: 'undo-answer', keys: ['Mod+Z'], label: 'Undo an answer on a question card while it shows "Saved" (it is written ~7 s later)', group: 'Dashboard', scope: 'page' },
   { id: 'tabs', keys: ['Mod+1-9'], label: 'Switch dashboard tab', group: 'Dashboard', scope: 'page' },
+  { id: 'layout', keys: ['Shift+L'], label: 'Switch the page layout between the sidebar and the top bar (also the button in the header)', group: 'Dashboard', scope: 'page' },
   { id: 'pal-move', keys: ['↑', '↓'], label: 'Move through the results', group: 'In the palette', scope: 'palette' },
   { id: 'pal-group', keys: ['Tab', 'Shift+Tab'], label: 'Jump to the next or previous group', group: 'In the palette', scope: 'palette' },
   { id: 'pal-enter', keys: ['Enter'], label: 'Choose: select a place, open a ticket, go to a view, run a command', group: 'In the palette', scope: 'palette' },
