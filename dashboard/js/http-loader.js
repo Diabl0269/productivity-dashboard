@@ -259,11 +259,14 @@ export async function httpSaveTickets(payload, { timeoutMs = SAVE_TIMEOUT_MS } =
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   let res;
+  const body = JSON.stringify(payload);
   try {
     res = await fetch('/api/tickets', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body,
+      // AGE430: a small save started while the page is being left still goes out (browsers cap keepalive bodies at 64 KB).
+      keepalive: body.length < 60000,
       signal: ctl.signal
     });
   } catch (e) {

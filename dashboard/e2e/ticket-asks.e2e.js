@@ -41,6 +41,9 @@ async (page) => {
   ok(await page.locator('#tdBody .rp-ask-input').count() === 0 && await page.locator('#tdBody .td-ask-list').count() === 1, 'Esc closes the text box and keeps the window');
   // 2. Answer: saved on the ticket as on Lanes, and the card leaves.
   await page.locator('#tdBody .rp-ask-option[data-option="B"]').click();
+  await settle();
+  ok(await page.locator('#tdBody .rp-ask-pending').count() === 1, 'AGE430: the answered card waits grey with Undo before it is written');
+  await page.evaluate(async () => (await import('/dashboard/js/answer-undo.js')).flushAnswers());
   await page.waitForTimeout(1200);
   ok(await page.locator('#tdBody .td-ask-list').count() === 0, 'the card left after the answer');
   const saved = await page.evaluate(async () => {

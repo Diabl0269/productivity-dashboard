@@ -92,6 +92,7 @@ import { promoteSubtaskInState } from '../../shared/subtasks.js';
 import { REVIEW_SECTION, reviewComplete, allChecksTicked, checkProgress, resultLines } from '../../shared/review.js';
 import { askLines } from '../../shared/asks.js';
 import { renderResolvedAsks } from './asks-strip.js';
+import { holdAnswer, pendingAnswer, undoAnswer, registerCard } from './answer-undo.js';
 import { buildCheckGrid } from './task-detail-checks.js';
 import { buildAskCards, ticketAskCards, cardAskKeys } from './task-detail-asks.js';
 import { unsentNotes } from '../../shared/review-notes.js';
@@ -2916,12 +2917,38 @@ function buildReviewPanel(task, body) {
       tickAll.disabled = true;
       tickAll.title = 'Send or dismiss the notes first';
     }
-    tickAll.addEventListener('click', () => {
-      (task.checks || []).forEach(c => { c.checked = true; });
-      commit();
-      finishReviewIfComplete(task, true);
-    });
+    // AGE430: held ~7 s with an Undo like a card answer; the commit re-finds the ticket in the current state.
+    const holdKey = `tickall#${task.taskId}`;
+    const paint = () => {
+      const held = pendingAnswer(holdKey);
+      tickAll.hidden = !!held;
+      head.querySelector('.td-review-held')?.remove();
+      if (!held) return;
+      const note = document.createElement('span');
+      note.className = 'td-review-held rp-ask-pending-bar';
+      note.setAttribute('role', 'status');
+      note.append(`${held.label} · `);
+      const undo = document.createElement('button');
+      undo.type = 'button';
+      undo.className = 'rp-btn rp-ask-undo';
+      undo.textContent = 'Undo';
+      undo.title = 'Undo (Cmd+Z)';
+      undo.addEventListener('click', () => undoAnswer(holdKey));
+      note.appendChild(undo);
+      head.appendChild(note);
+    };
+    tickAll.addEventListener('click', () => holdAnswer({
+      handle: holdKey, label: 'Marked reviewed', ticketIds: [task.taskId],
+      commit: () => {
+        const now = Object.values(getState()?.tasks || {}).flat().find(t => t.taskId === task.taskId) || task;
+        (now.checks || []).forEach(c => { c.checked = true; });
+        commitReviewChange(now); // not commit(): the window may be closed by now
+        finishReviewIfComplete(now, true);
+      },
+    }));
     head.appendChild(tickAll);
+    registerCard(holdKey, head, paint);
+    paint();
     box.appendChild(head);
   }
 
