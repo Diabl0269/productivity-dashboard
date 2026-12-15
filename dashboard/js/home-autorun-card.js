@@ -2,6 +2,7 @@
 // The switch and the four limits you reach for are up front; "More" folds away the two you rarely touch. When
 // autorun.json has an `apiMode` section the same card holds the API-credits settings too (the switch, the weekly
 // cap, each account's budget, the reserve per run), so general and API-credit settings are configured together.
+// Accounts can be added and removed here too (home-autorun-accounts.js, PRO178), with the command that stores each key.
 // Nothing has a Save button: the switch saves when you flip it, a number when you leave the field or press Enter
 // (Esc puts the saved number back). A bad number is flagged in place with the server's rule in plain words.
 // General settings: GET/POST /api/autorun (shared/autorun-settings.js); API credits: home-api-credits-data.js.
@@ -9,6 +10,7 @@
 import { el, makeCard, reveal } from './home-overview-cards.js';
 import { LABELS, DEFAULTS, plainError, toPercent, toFraction } from '../../shared/autorun-settings.js';
 import { validateCreditsEdit, cents } from '../../shared/api-credits.js';
+import { syncAccounts, buildAddForm } from './home-autorun-accounts.js';
 import { onCredits, saveCredits, loadCredits, loadCreditsIfStale } from './home-api-credits-data.js';
 
 const REFRESH_MS = 30e3;
@@ -140,11 +142,11 @@ function build() {
 // ===== status line (one reserved line, so a message never moves the card) =====
 
 let clearTimer = 0;
-function status(p, msg, isError = false) {
+function status(p, msg, isError = false, holdMs = 2500) {
   setText(p.status, msg);
   p.status.classList.toggle('is-error', isError);
   clearTimeout(clearTimer);
-  if (msg && !isError) clearTimer = setTimeout(() => { if (!p.dead) setText(p.status, ''); }, 2500);
+  if (msg && !isError) clearTimer = setTimeout(() => { if (!p.dead) setText(p.status, ''); }, holdMs);
 }
 
 function flag(p, input, msg) {
@@ -254,17 +256,19 @@ function buildCredits(p) {
   p.match.title = 'Set the weekly cap to the sum of the account budgets (the most the accounts can cover)';
   p.match.addEventListener('click', () => { if (p.credits) creditSave(p, { capUsd: p.credits.sumUsd }); });
   p.read = el('p', 'hm-ar-hint');
-  box.append(sw.row, hint, p.cap.row, p.concurrent.row, p.accounts, p.capNote, p.match, p.reserve.row, p.approval, p.read);
+  p.addForm = buildAddForm(p, { status, flag, creditSave, field, setText, usd });
+  box.append(sw.row, hint, p.cap.row, p.concurrent.row, p.accounts, p.addForm, p.capNote, p.match, p.reserve.row, p.approval, p.read);
   p.creditInputs = new Map();
 }
 
+/** Save a credits edit; resolves true when it saved (a refusal or failure is shown in the status line and resolves false). */
 function creditSave(p, body, onFail) {
   const m = p.credits;
   const checked = validateCreditsEdit(body, { present: true, accounts: m?.accounts || [] });
-  if (!checked.ok) { status(p, checked.error, true); onFail?.(); return Promise.resolve(); }
+  if (!checked.ok) { status(p, checked.error, true); onFail?.(); return Promise.resolve(false); }
   p.busy += 1;
   status(p, 'Saving...');
-  return saveCredits(body).then(() => { if (!p.dead) status(p, 'Saved'); }, (e) => { onFail?.(); status(p, `Could not save: ${e.message}`, true); }).finally(() => { p.busy -= 1; });
+  return saveCredits(body).then(() => { if (!p.dead) status(p, 'Saved'); return true; }, (e) => { onFail?.(); status(p, `Could not save: ${e.message}`, true); return false; }).finally(() => { p.busy -= 1; });
 }
 
 function commitCredit(p, input) {
@@ -291,26 +295,7 @@ function fillCredits(p, m, force = false) {
   if (!keep(p.concurrent.input)) { p.concurrent.input.value = String(m.maxConcurrent); p.concurrent.input.removeAttribute('aria-invalid'); }
   setText(p.approval, m.requireApproval ? 'API runs still need your OK each week; that is set in autorun.json, not here.' : 'API runs do not need a weekly OK (set in autorun.json).');
   if (!keep(p.reserve.input)) { p.reserve.input.value = String(m.reserveUsd); p.reserve.input.removeAttribute('aria-invalid'); }
-  const names = m.accounts.map(a => a.name);
-  for (const [name, row] of [...p.creditInputs]) if (!names.includes(name)) { row.wrap.remove(); p.creditInputs.delete(name); }
-  for (const a of m.accounts) {
-    let row = p.creditInputs.get(a.name);
-    if (!row) {
-      const f = field({ id: `hmArAcct-${a.name}`, label: `Budget of the ${a.name} account`, unit: 'dollars', step: '0.01', mode: 'decimal' });
-      f.input.dataset.credit = 'budget';
-      f.input.dataset.account = a.name;
-      f.input.dataset.hmKey = `ar-budget-${a.name}`;
-      const note = el('span', 'hm-ar-note');
-      const wrap = el('div', 'hm-ar-account');
-      wrap.append(f.row, note);
-      p.accounts.appendChild(wrap);
-      row = { wrap, input: f.input, note };
-      p.creditInputs.set(a.name, row);
-    }
-    if (!keep(row.input)) { row.input.value = String(a.budgetUsd); row.input.removeAttribute('aria-invalid'); }
-    setText(row.note, a.dry ? 'Out of credit: top up this account in the Console, then change its budget here' : `${usd(a.spentUsd)} spent, ${usd(a.leftUsd)} left`);
-    row.note.classList.toggle('is-dry', a.dry);
-  }
+  syncAccounts(p, { status, flag, creditSave, field, setText, usd }, m, keep);
   let sum = 0;
   for (const a of m.accounts) { const v = Number(p.creditInputs.get(a.name)?.input.value); sum += Number.isFinite(v) ? v : a.budgetUsd; }
   sum = cents(sum);

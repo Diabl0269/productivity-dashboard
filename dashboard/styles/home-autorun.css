@@ -41,4 +41,26 @@
 .hm-ar-status { grid-column: 1 / -1; margin: 0; min-height: 1.4em; font-size: 12px; line-height: 1.4; color: var(--text-secondary); }
 .hm-ar-status.is-error { color: var(--urgency-today); }
 
+/* PRO178: per-account key line and command, Remove, and the add form */
+.hm-ar-account { padding-bottom: 6px; }
+.hm-ar-account[hidden], .hm-ar-keycmd[hidden] { display: none; }
+.hm-ar-account .hm-ar-btn { margin-top: 2px; }
+.hm-ar-keycmd { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.hm-ar-cmd {
+  max-width: 100%; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; color: var(--text-primary);
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; overflow-wrap: anywhere; user-select: all;
+}
+.hm-ar-add { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.hm-ar-add-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.hm-ar-add-input {
+  font: inherit; font-size: 12.5px; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px;
+}
+.hm-ar-add-name { flex: 1 1 140px; min-width: 0; }
+.hm-ar-add-budget { width: 74px; text-align: right; font-variant-numeric: tabular-nums; }
+.hm-ar-add-input::placeholder { color: var(--text-tertiary); }
+.hm-ar-add-input:focus-visible { box-shadow: none; outline: 2px solid var(--accent); outline-offset: 0; }
+.hm-ar-add-input[aria-invalid="true"] { border-color: var(--urgency-today); }
+.hm-ar-undo { margin-left: 6px; }
+
 @media (prefers-reduced-motion: reduce) { .hm-ar-btn { transition: none !important; } }
