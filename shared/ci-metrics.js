@@ -30,13 +30,16 @@ function span(r, start, end, open, endedBy) {
   };
 }
 
-/** The latest PR for repo+branch that merged or closed after `start` (ISO), or null. `prs` are kind 'pr' timing records. */
+/** A failed run that starts up to this long after its PR merged or closed (the merge's own push or leftover runs) is the PR's tail, not live work. */
+const AFTER_MERGE_GRACE_MS = 60 * 60 * 1000;
+
+/** The latest PR for repo+branch that merged or closed after `start` minus a grace hour (ISO), or null. `prs` are kind 'pr' timing records. */
 function closingPr(prs, repo, branch, start) {
   let best = null;
   for (const p of prs) {
     if (p.repo !== repo || p.branch !== branch) continue;
     const end = p.mergedAt || p.closedAt;
-    if (!end || !(Date.parse(end) > Date.parse(start))) continue;
+    if (!end || !(Date.parse(end) > Date.parse(start) - AFTER_MERGE_GRACE_MS)) continue;
     if (!best || Date.parse(end) > Date.parse(best.end)) best = { end, endedBy: p.mergedAt ? 'merged' : 'closed' };
   }
   return best;

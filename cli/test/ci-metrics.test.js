@@ -19,6 +19,18 @@ test('redTime: first failure to next success, per branch', () => {
   assert.equal(out[0].open, false);
 });
 
+test('redTime: a failed run starting just after its PR merged is not an open branch', () => {
+  const runs = [{ repo: 'o/r', branch: 'a', at: '2026-01-01T10:05:00Z', ok: false }];
+  const prs = [{ repo: 'o/r', branch: 'a', mergedAt: '2026-01-01T10:00:00Z' }];
+  const out = redTime(runs, prs);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].open, false);
+  assert.equal(out[0].endedBy, 'merged');
+  // a failure long after the merge (branch reused) is still open
+  const later = redTime([{ repo: 'o/r', branch: 'a', at: '2026-01-02T10:05:00Z', ok: false }], prs);
+  assert.equal(later[0].open, true);
+});
+
 test('redTime: still-red branch is open; green branches give nothing', () => {
   const out = redTime([
     run('a', '2026-01-01T10:00:00Z', false),
