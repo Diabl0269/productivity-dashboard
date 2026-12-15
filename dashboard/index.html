@@ -47,6 +47,13 @@
       }
     } catch (e) { /* ignore */ }
     try {
+      // AGE454: page layout (sidebar by default), set before first paint so nothing jumps
+      var _lay = localStorage.getItem('dashboard.layout');
+      document.documentElement.setAttribute('data-layout', _lay === 'top' ? 'top' : 'side');
+    } catch (e) {
+      document.documentElement.setAttribute('data-layout', 'side');
+    }
+    try {
       // Pomodoro UI opt-in; default hidden
       var _pomo = localStorage.getItem('dashboard.showPomodoro');
       document.documentElement.setAttribute('data-show-pomodoro', _pomo === '1' ? 'true' : 'false');
@@ -82,6 +89,7 @@
   <link rel="stylesheet" href="./styles/home-autorun.css">
   <link rel="stylesheet" href="./styles/home-api-credits.css">
   <link rel="stylesheet" href="./styles/home-map.css">
+  <link rel="stylesheet" href="./styles/layout.css">
 </head>
 <body>
   <header>
@@ -143,6 +151,9 @@
       </div>
     </div>
   </header>
+
+  <!-- Sidebar nav (layout 'side'); js/nav-layout.js fills it, the top bar above is #mainTabToggle -->
+  <aside class="side-nav" id="sideNav" role="navigation" aria-label="Pages"></aside>
 
   <!-- TASKS TAB PANEL -->
   <div class="tab-panel" id="tasksPanel" role="tabpanel" aria-labelledby="tasksTabBtn">

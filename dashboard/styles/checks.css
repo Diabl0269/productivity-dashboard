@@ -33,3 +33,48 @@
 @media (prefers-reduced-motion: reduce) {
   .ck-root .rp-review-item, .ck-root .rp-review-item.ck-leaving, .ck-root .rp-review-item.ck-entering { transition: none !important; }
 }
+
+/* AGE454 top bar layout: Open all / Close all sit with the Hide finished switch (after it in DOM order). */
+.ck-bulk { display: inline-flex; gap: 6px; }
+.ck-bulk-btn {
+  padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text-secondary); font-size: 11.5px; font-weight: 600; cursor: pointer; line-height: 1.3;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.ck-bulk-btn:hover { background: var(--surface-4); color: var(--text-primary); }
+.ck-bulk-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: none; }
+
+/* AGE454 sidebar layout: master-detail. Left, compact cards in a scrolling column; right, one ticket. */
+.ck-split { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; align-items: start; }
+.ck-cards {
+  list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 8px;
+  max-height: calc(100vh - 230px); min-height: 120px; overflow-y: auto; position: sticky; top: 0;
+}
+.ck-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; cursor: pointer;
+  background: var(--surface-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
+  transition: background 140ms ease, box-shadow 140ms ease;
+}
+.ck-card:hover { background: var(--surface-3); }
+.ck-card.ck-selected { box-shadow: 0 0 0 2px var(--accent); background: var(--surface-3); }
+.ck-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.ck-card-top { display: flex; align-items: baseline; gap: 8px; width: 100%; font-size: 12px; }
+.ck-card-id { font-weight: 600; color: var(--text-primary); }
+.ck-card-date { margin-left: auto; color: var(--text-tertiary); }
+.ck-card-title {
+  font-size: 13px; color: var(--text-secondary); line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.ck-detail { min-width: 0; }
+.ck-detail .rp-review-list { margin: 0; }
+/* the one ticket is always open: its "n/m checked" toggle is on its card instead */
+.ck-detail .rp-chip-toggle { display: none; }
+.ck-detail .ck-finished, .ck-cards .ck-finished { opacity: .7; }
+
+@media (max-width: 900px) {
+  .ck-split { grid-template-columns: minmax(0, 1fr); }
+  .ck-cards { position: static; max-height: 240px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ck-card, .ck-bulk-btn { transition: none; }
+}

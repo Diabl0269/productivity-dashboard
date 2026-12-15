@@ -13,7 +13,7 @@ async (page) => {
   await page.goto(`${base}/`);
   await page.click('#metricsTabBtn');
   await page.waitForSelector('.mc-insight');
-  ok(await page.getAttribute('#metricsTabBtn', 'aria-selected') === 'true', 'tab button selected');
+  ok(await page.getAttribute('#metricsTabBtn', 'aria-current') === 'page', 'nav entry marked as the current page (AGE454: the sidebar entries use aria-current, the top bar tabs aria-selected)');
   ok(page.url().endsWith('/dashboard/metrics'), `url is /metrics, got ${page.url()}`);
   ok((await page.locator('.mc-tile').count()) === 12, '8 headline tiles + 4 cost tiles');
   // Cost section: tiles with $ at API prices, per-ticket / per-epic / per-shipped tables.
@@ -76,9 +76,9 @@ async (page) => {
   ok(await page.getAttribute('#mcRefresh', 'aria-busy') === 'true', 'refresh busy');
   await page.waitForSelector('.mc-note.ok');
 
-  // Hotkey: Control+7 (Metrics is the 7th tab since the Overview tab went) from another tab.
+  // Hotkey: Control+6 (Metrics is the 6th of state.js MAIN_TAB_ORDER) from another tab.
   await page.click('#tasksTabBtn');
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+6');
   await page.waitForSelector('#metricsPanel.active');
 
   // Narrow viewport: no horizontal page scroll.

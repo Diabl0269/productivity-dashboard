@@ -4,6 +4,7 @@
 //   C-OPEN   review ticket, 2 checks, one ticked                          -> shows
 //   C-DONE   review ticket, all checks ticked, one unsent note (stays in review) -> hidden by default, "finished" with the switch off
 //   E-PART   in-progress epic with one unticked check                     -> shows
+//   C-TICKB  in-progress task with one unticked check, entered after E-PART (AGE454: the side layout's selection moves to it when E-PART leaves)
 //   FRO9     done ticket named in C-OPEN's second check, which also carries a board link and a still -> its id is a button (FRO2246)
 'use strict';
 const fs = require('fs');
@@ -39,7 +40,10 @@ const doc = {
     {
       id: 'in-progress',
       name: 'In progress',
-      tasks: [base('E-PART', { type: 'epic', lane: 'a', result: result('2026-11-03T10:00:00Z'), checks: [check('Listen to the result', false, '2026-11-03T10:00:00Z')] })],
+      tasks: [
+        base('E-PART', { type: 'epic', lane: 'a', result: result('2026-11-03T10:00:00Z'), checks: [check('Listen to the result', false, '2026-11-03T10:00:00Z')] }),
+        base('C-TICKB', { type: 'epic', lane: 'b', result: result('2026-11-04T10:00:00Z'), checks: [check('Look at the second result', false, '2026-11-04T10:00:00Z')] }),
+      ],
     },
   ],
 };

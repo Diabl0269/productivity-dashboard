@@ -8,12 +8,19 @@ import { createPlanCtx, preparePlan } from './run-plan-page.js';
 import { renderReviewList } from './run-plan-review.js';
 import { el, makeToast } from './run-plan-util.js';
 import { hideFinished, setHideFinished, buildSwitch, switchGroup, finishedCount } from './hide-finished-switch.js';
+import { currentLayout, LAYOUT_EVENT } from './layout-mode.js';
+import { nextSelection } from './layout.js';
+import { bulkButtons, installBulkKeys, renderMasterDetail, captureFocus, restoreFocus } from './checks-layout.js';
 
 const LEAVE_MS = 200;
 
 let getState = null;
 let pending = false; // a leaving row is animating out; the render follows it
-const seen = new Set(); // rows already opened once, so the user's own collapse sticks
+// AGE454: top bar layout = every row starts closed and the person's own open/close sticks (page.ui.openReview);
+// sidebar layout = master-detail, one ticket (selectedId) at a time.
+let selectedId = null;
+let shownIds = []; // ids drawn by the last render, in order (the master list's old order picks the next selection)
+let keysInstalled = false;
 const toast = makeToast('checksToast');
 
 const page = createPlanCtx({
@@ -64,21 +71,23 @@ function markRows(list, rows, previous) {
 export function renderChecksView(opts = {}) {
   const root = document.getElementById('checksMain');
   if (!root) return;
+  const layout = currentLayout();
   const previous = new Set([...root.querySelectorAll('li[data-ck-id]')].map(li => li.dataset.ckId));
+  const focus = layout === 'side' ? captureFocus(root) : null;
   root.textContent = '';
+  root.dataset.layout = layout;
   const state = getState?.();
   if (!state?.tasks) {
     root.appendChild(el('p', 'rp-empty', 'Load tasks to see the checks.'));
     return;
   }
+  if (!keysInstalled) {
+    keysInstalled = true;
+    installBulkKeys(root, currentLayout, ids => setAllOpen(true, ids), ids => setAllOpen(false, ids));
+  }
   preparePlan(page, root, state);
   const hide = hideFinished();
   const rows = openCheckTickets(page.doc, { hideAllTicked: hide });
-  for (const row of rows) {
-    if (seen.has(row.id)) continue;
-    seen.add(row.id);
-    page.ui.openReview.add(row.id);
-  }
   const counts = checksPageCounts(rows);
   const headRow = el('div', 'ck-head');
   const heading = el('h2', 'ck-title', `Checks (${counts.tickets})`);
@@ -88,8 +97,12 @@ export function renderChecksView(opts = {}) {
     redrawChecks({ focusSwitch: true });
   });
   headRow.append(heading, switchGroup(sw, finishedCount(page.doc), hide));
+  if (layout === 'top' && rows.length) headRow.appendChild(bulkButtons(() => setAllOpen(true), () => setAllOpen(false)));
   root.appendChild(headRow);
   root.appendChild(el('p', 'ck-hint', 'Tickets with a check only you can tick. Finished ones wait for the next notes run.'));
+  const ids = rows.map(r => r.id);
+  selectedId = layout === 'side' ? nextSelection(shownIds, ids, selectedId) : selectedId;
+  shownIds = ids;
   if (!rows.length) {
     let text = 'No open checks. Everything you were asked to look at is ticked.';
     if (hide) {
@@ -97,6 +110,9 @@ export function renderChecksView(opts = {}) {
       if (hidden) text += ` ${hidden} finished hidden.`;
     }
     root.appendChild(el('p', 'rp-empty ck-empty', text));
+  } else if (layout === 'side') {
+    root.appendChild(renderMasterDetail({ page, rows, selectedId, onSelect: (id) => { selectedId = id; } }));
+    restoreFocus(root, focus);
   } else {
     const list = renderReviewList(page, rows, [], []);
     installListKeys(list);
@@ -104,6 +120,13 @@ export function renderChecksView(opts = {}) {
     markRows(list, rows, previous);
   }
   if (opts.focusSwitch) root.querySelector('.ck-switch')?.focus();
+  if (opts.focusRow) root.querySelector(`li[data-ck-id="${CSS.escape(opts.focusRow)}"] .rp-chip-toggle`)?.focus();
+}
+
+/** Open all / Close all (top bar layout): every listed ticket opens or closes; focus stays on the row it was on. */
+function setAllOpen(open, focusRow) {
+  for (const id of shownIds) { if (open) page.ui.openReview.add(id); else page.ui.openReview.delete(id); }
+  renderChecksView({ focusRow: typeof focusRow === 'string' ? focusRow : undefined });
 }
 
 /** A redraw after a tick or tasks change: rows about to disappear fade out first, then the page renders. */
@@ -111,7 +134,7 @@ function redrawChecks(opts = {}) {
   if (pending) return;
   const root = document.getElementById('checksMain');
   const state = getState?.();
-  if (!root || !state?.tasks) { renderChecksView(opts); return; }
+  if (!root || !state?.tasks || currentLayout() === 'side') { renderChecksView(opts); return; }
   const next = new Set(openCheckTickets(stateToDoc(state), { hideAllTicked: hideFinished() }).map(r => r.id));
   const leavers = [...root.querySelectorAll('li[data-ck-id]')].filter(li => !next.has(li.dataset.ckId));
   if (!leavers.length || reducedMotion()) { renderChecksView(opts); return; }
@@ -131,6 +154,11 @@ function redrawChecks(opts = {}) {
   leavers[0].addEventListener('transitionend', finish, { once: true });
   timer = setTimeout(finish, LEAVE_MS);
 }
+
+// Switching layout redraws the page in place (the choice itself is saved by layout-mode.js).
+window.addEventListener(LAYOUT_EVENT, () => {
+  if (document.getElementById('checksPanel')?.classList.contains('active')) renderChecksView();
+});
 
 /** Re-render when tasks change (called from renderTasks); only if the tab is showing. */
 export function refreshChecksView() {
