@@ -33,7 +33,7 @@ async (page) => {
     });
   };
   // Warm-up: the dashboard adds its default sections (Inbox, Review...) the fixture lacks; that one
-  // structural change goes through the whole-tracker save. Save it once, then load both tabs fresh.
+  // structural change saves as a `sections` op of the per-ticket save (PRO197). Save it once, then load both tabs fresh.
   await load(tab1);
   await tab1.evaluate(async () => { const io = await import('/dashboard/js/tasks-io.js'); io.markChanged(null); await io.flushAutoSave(); });
   const warmUp = saves.splice(0); // empty when the store already has every default section

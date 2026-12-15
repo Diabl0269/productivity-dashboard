@@ -23,6 +23,23 @@ export function setFullCallbacks({ stateFn, renderFn, filledFn }) {
 
 export function isStub(task) { return !!task && task.stub === true; }
 
+/**
+ * Put a freshly loaded row's fields into an existing row, keeping the row object and its internal id.
+ * PRO177: the open panel keeps nodes it already drew, so a list they hold stays the same array.
+ */
+export function assignRowInPlace(row, loaded) {
+  const next = { ...loaded, id: row.id };
+  for (const [key, value] of Object.entries(next)) {
+    const current = row[key];
+    if (Array.isArray(current) && Array.isArray(value) && current !== value) {
+      current.splice(0, current.length, ...value);
+      next[key] = current;
+    }
+  }
+  Object.assign(row, next);
+  return row;
+}
+
 function stubCount(state) {
   let n = 0;
   for (const s of state?.sections || []) for (const t of state.tasks?.[s.id] || []) if (isStub(t)) n++;
@@ -44,16 +61,7 @@ function applyTickets(state, tickets) {
     const canon = baseCanonOf(full.id);
     // Unedited: its serialised form is still what the base holds for the stub.
     if (canon === null || JSON.stringify(serializeTicketRow(hit.row)) !== canon) continue;
-    const loaded = { ...loadTicketRow(full, hit.section), id: hit.row.id };
-    // PRO177: the open panel keeps nodes it already drew, so a list they hold stays the same array.
-    for (const [key, value] of Object.entries(loaded)) {
-      const current = hit.row[key];
-      if (Array.isArray(current) && Array.isArray(value) && current !== value) {
-        current.splice(0, current.length, ...value);
-        loaded[key] = current;
-      }
-    }
-    Object.assign(hit.row, loaded);
+    assignRowInPlace(hit.row, loadTicketRow(full, hit.section));
     filled.push(full);
     changed = true;
   }

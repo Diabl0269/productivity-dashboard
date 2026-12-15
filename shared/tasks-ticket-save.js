@@ -5,13 +5,16 @@
  * It now sends only what changed:
  *
  *   { baseEtag, changes: [{ id, base, next }], moves: [{ id, from, to, index }],
- *     removes: [{ id, base }], top?: { base, next } }
+ *     removes: [{ id, base }], top?: { base, next }, sections?: { base: [{ id, name }], next: [{ id, name }] } }
  *
  *   - `base` is the ticket exactly as the dashboard loaded it (null for a new ticket), `next` the edited row.
  *   - `moves` place a ticket in a section at an index (`from` null for a new ticket). They come sorted by
  *     target index per section; the server takes every moved id out first, then inserts them in order,
  *     so a reorder ends in the dashboard's order.
  *   - `top` carries version/ticketTypes/meta when they changed.
+ *   - `sections` (PRO197) carries the section list when one was added, renamed or reordered. The server
+ *     adds new sections, takes a rename or the new order unless that changed on disk too (then the
+ *     stored one stands), and never removes a section.
  *
  * Pure (no fs, no DOM): `buildTicketSave` runs in the dashboard, `applyTicketSave` in the server, both
  * in tests. The server writes the result through shared/tasks-files.js `writeTicketStore`.
@@ -66,13 +69,11 @@ function longestIncreasing(seq) {
  *                          sections: [{ id, name, ids: [...] }], topRaw, topCanon (JSON string) }
  * @param {object} local  { sections: [{ id, name, rows: [canonical row objects] }], top (canonical object) }
  * @returns {{ payload: object, changedIds: string[] } | { fallback: string }}
- *   `fallback` names why only the whole-tracker save can do it (section added/renamed/reordered, a ticket
- *   without a valid id, a duplicate id).
+ *   `fallback` names why the state cannot be saved (a ticket without a valid id, a duplicate id).
  */
 export function buildTicketSave(base, local) {
   const sameSections = base.sections.length === local.sections.length
     && base.sections.every((s, i) => s.id === local.sections[i].id && s.name === local.sections[i].name);
-  if (!sameSections) return { fallback: 'sections changed' };
 
   const baseSectionOf = new Map();
   for (const s of base.sections) for (const id of s.ids) baseSectionOf.set(id, s.id);
@@ -93,7 +94,7 @@ export function buildTicketSave(base, local) {
     }
     // Section membership and order: tickets that came from elsewhere move in; of the ones that stayed,
     // those off the longest run already in order move too, so the fewest tickets move.
-    const baseIds = base.sections.find(x => x.id === s.id).ids;
+    const baseIds = base.sections.find(x => x.id === s.id)?.ids || [];
     const basePos = new Map(baseIds.map((id, i) => [id, i]));
     const stayed = ids.map((id, i) => ({ id, i })).filter(x => basePos.has(x.id));
     const keep = longestIncreasing(stayed.map(x => basePos.get(x.id)));
@@ -108,12 +109,16 @@ export function buildTicketSave(base, local) {
 
   const payload = { changes, moves, removes };
   if (JSON.stringify(local.top) !== base.topCanon) payload.top = { base: base.topRaw, next: local.top };
+  if (!sameSections) {
+    const named = (list) => list.map(x => ({ id: x.id, name: x.name }));
+    payload.sections = { base: named(base.sections), next: named(local.sections) };
+  }
   return { payload, changedIds: changes.map(c => c.id) };
 }
 
 /** True when a payload changes nothing. */
 export function isEmptyTicketSave(payload) {
-  return !payload.changes.length && !payload.moves.length && !payload.removes.length && !payload.top;
+  return !payload.changes.length && !payload.moves.length && !payload.removes.length && !payload.top && !payload.sections;
 }
 
 function badRequest(message) {
@@ -133,9 +138,49 @@ function badRequest(message) {
  *   `clean` is false when anything on disk differed from the dashboard's base (a merge happened, a remote
  *   placement or removal stood), so the caller knows its copy is not the whole truth.
  */
+/**
+ * PRO197: add, rename and reorder sections from a `sections` op, in place. A rename or reorder made on disk
+ * since the dashboard's base stands. Returns false when anything on disk differed from the base.
+ */
+function applySections(index, op) {
+  const base = op && op.base;
+  const next = op && op.next;
+  const valid = (list) => Array.isArray(list) && list.every(x => x && typeof x.id === 'string' && x.id && typeof x.name === 'string');
+  if (!valid(base) || !valid(next)) throw badRequest('sections must list { id, name } on both sides');
+  if (!index.sections) index.sections = [];
+  const sections = index.sections;
+  const baseById = new Map(base.map(x => [x.id, x]));
+  const before = sections.map(x => x.id);
+  let clean = true;
+  for (const s of next) {
+    const cur = sections.find(x => x.id === s.id);
+    const b = baseById.get(s.id);
+    if (!cur) {
+      if (b) { clean = false; continue; } // removed on disk: that stands
+      sections.push({ id: s.id, name: s.name, tasks: [] });
+      continue;
+    }
+    if (b && cur.name !== b.name) { if (cur.name !== s.name) clean = false; continue; } // renamed on disk
+    if (cur.name !== s.name) cur.name = s.name;
+  }
+  // The dashboard's order, unless the order changed on disk since its base.
+  const baseOrder = base.map(x => x.id).filter(id => before.includes(id));
+  const diskOrder = before.filter(id => baseById.has(id));
+  if (same(baseOrder, diskOrder)) {
+    const rank = new Map(next.map((x, i) => [x.id, i]));
+    const at = new Map(sections.map((x, i) => [x.id, i]));
+    const key = (x) => (rank.has(x.id) ? rank.get(x.id) : next.length + at.get(x.id));
+    sections.sort((a, b) => key(a) - key(b));
+  } else {
+    clean = false;
+  }
+  return clean;
+}
+
 export function applyTicketSave(index, getTicket, payload) {
   const { changes = [], moves = [], removes = [], top } = payload || {};
   if (!Array.isArray(changes) || !Array.isArray(moves) || !Array.isArray(removes)) throw badRequest('changes, moves and removes must be lists');
+  const sectionsClean = payload && payload.sections ? applySections(index, payload.sections) : true;
   const sections = index.sections || [];
   const sectionOf = new Map();
   for (const s of sections) for (const id of s.tasks || []) sectionOf.set(id, s.id);
@@ -145,7 +190,7 @@ export function applyTicketSave(index, getTicket, payload) {
   const merged = [];
   const kept = [];
   const deletes = [];
-  let clean = true;
+  let clean = sectionsClean;
   const newIds = new Set();
 
   for (const c of changes) {

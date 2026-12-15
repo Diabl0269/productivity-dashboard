@@ -31,7 +31,7 @@ export async function handleTicketsSave(req, res, { dataRoot, corsHeaders, readB
   };
   try {
     const tf = await import('../shared/tasks-files.js');
-    const { applyTicketSave } = await import('../shared/tasks-ticket-save.js');
+    const { applyTicketSave, topOf } = await import('../shared/tasks-ticket-save.js');
     const payload = JSON.parse(await readBody(req));
     if (tf.tasksLayout(dataRoot) === 'none') { send(404, { error: 'tasks.json not found' }); return; }
     const out = tf.withTasksLock(dataRoot, () => {
@@ -41,13 +41,14 @@ export async function handleTicketsSave(req, res, { dataRoot, corsHeaders, readB
       if (result.conflicts) return result;
       tf.writeTicketStore(dataRoot, store, result);
       // The tags are taken inside the lock, so a `ch` write right after cannot be reported as ours.
-      return { ...result, clean: result.clean && atBase, rev: tf.tasksRev(dataRoot).rev, etag: tf.tasksEtag(dataRoot), etagGz: tf.tasksEtag(dataRoot, { gzip: true }) };
+      return { ...result, top: payload.top ? topOf(result.index) : undefined, clean: result.clean && atBase, rev: tf.tasksRev(dataRoot).rev, etag: tf.tasksEtag(dataRoot), etagGz: tf.tasksEtag(dataRoot, { gzip: true }) };
     });
     if (out.conflicts) { send(409, { error: 'conflict', conflicts: out.conflicts }); return; }
     send(200, {
       ok: true,
       merged: out.merged,
       kept: out.kept,
+      top: out.top, // PRO197: the stored top-level keys after a save that sent them (merged when they changed on disk)
       clean: out.clean,
       rev: out.rev,
       etag: out.etag,

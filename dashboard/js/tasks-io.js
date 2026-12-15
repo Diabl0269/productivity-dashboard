@@ -1,59 +1,28 @@
 // tasks-io.js - Auto-save, file watching, markChanged
 
 import { todayStr } from './tasks-parser.js';
-import { serializeTasksJson, loadTasksJson } from './tasks-json.js';
+import { serializeTasksJson } from './tasks-json.js';
 import { showStatus, showSaved, showStatusAction } from './state.js';
-import { httpSave, getLastTaskContent, setLastTaskContent } from './http-loader.js';
-import { mergeTasksDocs } from '../../shared/tasks-merge.js';
-import { saveChangedTickets } from './tasks-ticket-io.js';
-import { stateHasStubs, ensureArchiveFull } from './tasks-full.js';
+import { saveChangedTickets, MAX_CONFLICT_RETRIES } from './tasks-ticket-io.js';
+
+export { MAX_CONFLICT_RETRIES };
 
 // Late-bind imports to avoid circular deps at module evaluation time
 let getState = null;
 let getRenderTasks = null;
 let getParseTaskMarkdown = null;
-let getApplyLoaded = null;
 
-/** `applyFn(parsed)` puts a loadTasksJson result into the state (optional; a plain replace otherwise). */
-export function setIOCallbacks({ stateFn, renderFn, parseFn, applyFn }) {
+export function setIOCallbacks({ stateFn, renderFn, parseFn }) {
   getState = stateFn;
   getRenderTasks = renderFn;
   getParseTaskMarkdown = parseFn;
-  getApplyLoaded = applyFn || null;
 }
 
-/** How many times a save that hit a conflict merges and retries before it warns. */
-export const MAX_CONFLICT_RETRIES = 4;
-
-function applyParsed(state, parsed) {
-  if (getApplyLoaded) { getApplyLoaded(parsed); return; }
-  state.sections.length = 0;
-  state.sections.push(...parsed.sections);
-  for (const key of Object.keys(state.tasks)) delete state.tasks[key];
-  Object.assign(state.tasks, parsed.tasks);
-  if (parsed.ticketTypes) state.ticketTypes = parsed.ticketTypes;
-  if (parsed.meta) state.meta = parsed.meta;
-}
-
-/** A document in the dashboard's own canonical shape, so base/local/current compare field for field. */
-function canonicalDoc(text) {
-  const r = loadTasksJson(text);
-  return JSON.parse(serializeTasksJson(r.sections, r.tasks, r.ticketTypes, r.meta));
-}
-
-/**
- * The file changed under us (a `ch` write from another session). Merge our edits with the
- * file as it is now, put the result into the state and return the text to save next.
- */
-function mergeConflict(state, currentText) {
-  const local = JSON.parse(serializeTasksJson(state.sections, state.tasks, state.ticketTypes, state.meta));
-  const baseText = getLastTaskContent();
-  const base = baseText ? canonicalDoc(baseText) : { sections: [] };
-  const merged = mergeTasksDocs(base, local, canonicalDoc(currentText));
-  applyParsed(state, loadTasksJson(JSON.stringify(merged)));
-  setLastTaskContent(currentText);
-  getRenderTasks()();
-  return serializeTasksJson(state.sections, state.tasks, state.ticketTypes, state.meta);
+/** Why a per-ticket save could not run, in words for the NOT SAVED warning. */
+function saveFailure(why) {
+  if (why === 'unsupported') return 'the server has no per-ticket save; restart the dashboard server';
+  if (why === 'nothing loaded') return 'the tracker has not loaded yet';
+  return why;
 }
 
 /** PRO168: does this loaded tasks text still hold an archive stub (the base of a whole-tracker save)? */
@@ -102,45 +71,22 @@ export async function autoSave() {
     return;
   }
   isSaving = true;
-  let seqAtStart = changeSeq;
+  const seqAtStart = changeSeq;
   let merged = false;
   try {
-    // PRO166: over HTTP, send only the changed tickets; the whole-tracker save below is the fallback.
-    const perTicket = state.taskFileHandle ? { done: false } : await saveChangedTickets(state);
-    if (perTicket.done) {
+    // PRO166/PRO197: over HTTP only the changed tickets are sent; there is no whole-tracker save for tickets.
+    if (!state.taskFileHandle) {
+      const perTicket = await saveChangedTickets(state);
+      if (!perTicket.done && perTicket.why === 'conflict') { warnUnsaved(state, 'the file keeps changing underneath'); return; }
+      if (!perTicket.done) throw new Error(saveFailure(perTicket.why));
       if (perTicket.merged) { merged = true; getRenderTasks()(); }
-    } else if (state.taskFileHandle) {
+    } else {
       const content = serializeTasksJson(state.sections, state.tasks, state.ticketTypes, state.meta);
       const writable = await state.taskFileHandle.createWritable();
       await writable.write(content);
       await writable.close();
       const file = await state.taskFileHandle.getFile();
       lastModified = file.lastModified;
-    } else {
-      // PRO168: never send a stub whole. Load the archive in full first; if stubs remain, fail so the save retries.
-      if (stateHasStubs(state) || textHasStubs(getLastTaskContent())) {
-        await ensureArchiveFull();
-        if (stateHasStubs(state)) throw new Error('the archive is not fully loaded yet');
-      }
-      let content = serializeTasksJson(state.sections, state.tasks, state.ticketTypes, state.meta);
-      for (let attempt = 0; ; attempt++) {
-        try {
-          await httpSave('tasks.json', content, { baseContent: getLastTaskContent() });
-          setLastTaskContent(content);
-          break;
-        } catch (e) {
-          if (e.code !== 'conflict') throw e;
-          if (attempt >= MAX_CONFLICT_RETRIES) { warnUnsaved(state, 'the file keeps changing underneath'); return; }
-          try {
-            content = mergeConflict(state, e.current);
-          } catch (mergeErr) {
-            warnUnsaved(state, `could not merge: ${mergeErr.message}`);
-            return;
-          }
-          seqAtStart = changeSeq; // the merge started from the latest edits
-          merged = true;
-        }
-      }
     }
     retryDelayMs = 2000;
     if (changeSeq === seqAtStart) {

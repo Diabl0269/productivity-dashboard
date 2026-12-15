@@ -2,7 +2,6 @@
 
 import { loadTasksJson } from './tasks-json.js';
 import { parseMemoryMarkdown } from './memory-parser.js';
-import { patchTasksDoc } from '../../shared/tasks-changes.js';
 
 // Base path from dashboard/ to project root
 const BASE = '..';
@@ -28,12 +27,35 @@ function revOf(res) {
   return raw !== null && raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : null;
 }
 
-export function getLastTaskContent() {
+// PRO197: the save base is kept per ticket (tasks-ticket-io.js) and moves on with every save, fill and feed
+// without rebuilding the document text. `lastTaskContent` is the text of the last whole load; the base's
+// owner hands out its current text on demand (only a backup restore still needs it whole).
+let baseTextSource = null;
+let baseSeq = 0; // bumped whenever the base moves: a poll that started before it drops its answer
+
+/** tasks-ticket-io.js registers `fn(loadedText)`: the base's current text, or null while it is the loaded text. */
+export function setBaseTextSource(fn) {
+  baseTextSource = fn;
+}
+
+/** The base moved (a save, a fill, a feed): polls in flight are stale. */
+export function noteBaseChanged() {
+  baseSeq++;
+}
+
+/** The text of the last whole load (or the last setLastTaskContent), not the moved-on base. */
+export function getLoadedTaskContent() {
   return lastTaskContent;
+}
+
+/** The document the dashboard's copy matches now. */
+export function getLastTaskContent() {
+  return (baseTextSource && lastTaskContent !== null && baseTextSource(lastTaskContent)) || lastTaskContent;
 }
 
 export function setLastTaskContent(content) {
   lastTaskContent = content;
+  baseSeq++;
 }
 
 /** The ETag of the last full body (PRO166: a clean per-ticket save moves it to the store's new tag). */
@@ -64,7 +86,7 @@ export async function loadTasksViaHttp() {
     const res = await fetch(`${BASE}/tasks.json?scope=live`, { cache: 'no-store' });
     if (!res.ok) return null;
     const content = await res.text();
-    lastTaskContent = content;
+    setLastTaskContent(content);
     lastTaskEtag = res.headers?.get?.('etag') || null;
     lastTaskRev = revOf(res);
     return { content, parsed: loadTasksJson(content) };
@@ -76,11 +98,12 @@ export async function loadTasksViaHttp() {
 
 /**
  * Start polling tasks.json for changes via HTTP.
- * Ignores in-flight responses that race with a local save (stale body after
- * lastTaskContent was updated), and never applies while shouldSkip() is true.
+ * `onUpdate(parsed)` gets a whole reloaded document; `onChanges(feed)` gets a change-feed answer
+ * ({ changed, removed, index? }) to apply ticket by ticket (PRO197: ticket-store.js applyFeed). Without
+ * onChanges only whole reloads run. Ignores in-flight responses that race with a local save (the base
+ * moved meanwhile), and never applies while shouldSkip() is true.
  */
-// Every poll makes the server rebuild and send the whole tasks doc (~0.6 s, 9 MB), so poll gently.
-export function startHttpTaskWatching(onUpdate, { shouldSkip, intervalMs = 5000 } = {}) {
+export function startHttpTaskWatching(onUpdate, { shouldSkip, intervalMs = 5000, onChanges } = {}) {
   if (httpWatchInterval) clearInterval(httpWatchInterval);
   let polling = false; // a slow poll (a big tasks file) must not stack another behind it
   httpWatchInterval = setInterval(async () => {
@@ -89,9 +112,10 @@ export function startHttpTaskWatching(onUpdate, { shouldSkip, intervalMs = 5000 
     try {
       if (shouldSkip && shouldSkip()) return;
       const baseline = lastTaskContent;
+      const seq = baseSeq;
       // PRO167: ask what changed since our revision; only a few tickets come back (or nothing).
-      if (lastTaskRev !== null && !changesUnsupported && baseline) {
-        const outcome = await pollChanges(onUpdate, shouldSkip, baseline);
+      if (onChanges && lastTaskRev !== null && !changesUnsupported && baseline) {
+        const outcome = await pollChanges(onChanges, shouldSkip);
         if (outcome === 'handled') return;
         // 'reload': fall through to the whole-document fetch below.
       }
@@ -103,11 +127,10 @@ export function startHttpTaskWatching(onUpdate, { shouldSkip, intervalMs = 5000 
       // of those fill the browser's connection pool so the save after an edit never gets through.
       const content = await res.text();
       if (shouldSkip && shouldSkip()) return;
-      // Save (or another poll) updated lastTaskContent while we were fetching —
-      // drop stale responses that don't match the latest known content.
-      if (lastTaskContent !== baseline && content !== lastTaskContent) return;
-      if (content === lastTaskContent) return;
-      lastTaskContent = content;
+      // A save (or another poll) moved the base while we were fetching: drop the stale response.
+      if (baseSeq !== seq && content !== lastTaskContent) return;
+      if (content === getLastTaskContent()) return;
+      setLastTaskContent(content);
       lastTaskEtag = res.headers?.get?.('etag') || null;
       lastTaskRev = revOf(res);
       onUpdate(loadTasksJson(content));
@@ -119,24 +142,22 @@ export function startHttpTaskWatching(onUpdate, { shouldSkip, intervalMs = 5000 
  * One change poll. 'handled': nothing to do or the changes were applied. 'reload': the server cannot answer
  * from our revision (too old, single-file layout, an older server), so the caller fetches the whole document.
  */
-async function pollChanges(onUpdate, shouldSkip, baseline) {
+async function pollChanges(onChanges, shouldSkip) {
+  const seq = baseSeq;
   const res = await fetch(`/api/tasks/changes?since=${lastTaskRev}`, { cache: 'no-store' });
   if (res.status === 404 || res.status === 405) { changesUnsupported = true; return 'reload'; }
   if (!res.ok) return 'handled'; // a hiccup: try again next tick
   const out = await res.json();
   if (out.reset) { lastTaskRev = null; return 'reload'; }
   if (shouldSkip && shouldSkip()) return 'handled';
-  if (lastTaskContent !== baseline) return 'handled'; // a save landed while we asked: ask again next tick
-  const nothing = !out.changed.length && !out.removed.length && !out.index;
-  if (nothing) { lastTaskRev = out.rev; return 'handled'; }
-  const doc = patchTasksDoc(JSON.parse(baseline), out);
-  // Same shape as the text we hold: the gzip body is compact, the plain body is indented.
-  const content = baseline.includes('\n  ') ? JSON.stringify(doc, null, 2) + '\n' : JSON.stringify(doc);
+  if (baseSeq !== seq) return 'handled'; // a save landed while we asked: ask again next tick
+  const changed = out.changed || [];
+  const removed = out.removed || [];
   lastTaskRev = out.rev;
+  if (!changed.length && !removed.length && !out.index) return 'handled';
   if (out.etag) lastTaskEtag = retag(lastTaskEtag, out.etag);
-  if (content === lastTaskContent) return 'handled';
-  lastTaskContent = content;
-  onUpdate(loadTasksJson(content));
+  // PRO197: ticket by ticket into the store and the save base; the document text is never rebuilt.
+  onChanges({ changed, removed, index: out.index });
   return 'handled';
 }
 

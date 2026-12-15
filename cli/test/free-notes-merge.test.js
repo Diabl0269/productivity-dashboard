@@ -8,6 +8,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +17,6 @@ import { mergeTasksDocs } from '../../shared/tasks-merge.js';
 import { addFreeNote, setFreeNoteState } from '../../shared/review-notes.js';
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'dashboard', 'js');
-const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const AT = '2026-10-01T10:00:00.000Z';
 
@@ -98,7 +99,7 @@ test('merge: a dismissal on one side and a new note on the other both land; othe
   assert.equal(merged2.meta.freeNotes[0].filed, 'BKR3');
 });
 
-test('autosave: a 409 from a CLI free note merges and saves both notes', async () => {
+test('autosave: a CLI free note added meanwhile merges and both notes are saved per ticket (PRO197)', async () => {
   const el = () => new Proxy(function () {}, {
     get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === 'classList' ? { add() {}, remove() {}, toggle() {} } : k === 'style' ? {} : () => el()),
     set: () => true,
@@ -109,30 +110,41 @@ test('autosave: a 409 from a CLI free note merges and saves both notes', async (
   const io = await import(join(dir, 'tasks-io.js'));
   const { loadTasksJson } = await import(join(dir, 'tasks-json.js'));
   const http = await import(join(dir, 'http-loader.js'));
+  const ticketIo = await import(join(dir, 'tasks-ticket-io.js'));
+  const tf = await import('../../shared/tasks-files.js');
+  const { handleTicketsSave } = await import('../../server/tickets-route.js');
 
-  const baseText = JSON.stringify(baseDoc(), null, 2) + '\n';
+  const root = fs.mkdtempSync(join(os.tmpdir(), 'ch-free-notes-'));
+  fs.mkdirSync(join(root, 'tasks.d', 'tickets'), { recursive: true });
+  fs.writeFileSync(join(root, 'tasks.d', 'index.json'), '{}');
+  tf.writeTasksDoc(root, baseDoc());
+  ticketIo.resetTicketSave();
+  const baseText = tf.readTasksText(root);
   const loaded = loadTasksJson(baseText);
   const st = { hasChanges: false, sections: loaded.sections, tasks: loaded.tasks, ticketTypes: loaded.ticketTypes, meta: loaded.meta };
   http.setLastTaskContent(baseText);
+  http.setLastTaskEtag(tf.tasksEtag(root));
   io.setIOCallbacks({ stateFn: () => st, renderFn: () => () => {}, parseFn: () => loadTasksJson });
 
-  const remote = JSON.parse(baseText);
-  note(remote, 'from the CLI');
-  const remoteText = JSON.stringify(remote, null, 2) + '\n';
-  const posts = [];
+  const onDisk = tf.readTasksDoc(root);
+  note(onDisk, 'from the CLI');
+  tf.writeTasksDoc(root, onDisk);
+  const urls = [];
   globalThis.fetch = async (url, init) => {
-    if (url === '/api/tickets') return { status: 404, ok: false, json: async () => ({}) }; // whole-tracker save path (PRO166)
-    posts.push(JSON.parse(init.body));
-    if (posts.length === 1) return { status: 409, ok: false, json: async () => ({ error: 'conflict', current: remoteText }) };
-    return { status: 200, ok: true, json: async () => ({ ok: true }) };
+    urls.push(url);
+    let status = 0; let out = '';
+    const res = { writeHead: (s) => { status = s; }, end: (b) => { out = b; } };
+    await handleTicketsSave({}, res, { dataRoot: root, corsHeaders: {}, readBody: async () => init.body });
+    return { status, ok: status < 300, json: async () => JSON.parse(out) };
   };
 
   note({ meta: st.meta }, 'from the box'); // what the Home note box does (meta is shared with the state)
   io.markChanged(null);
-  await sleep(900);
+  await io.flushAutoSave();
 
-  assert.equal(posts.length, 2, 'retried after the conflict');
-  const saved = JSON.parse(posts[1].content);
-  assert.deepEqual(texts(saved), ['1:from the CLI:new', '2:from the box:new']);
-  assert.deepEqual(texts({ meta: st.meta }), ['1:from the CLI:new', '2:from the box:new'], 'the state shows the merged notes');
+  assert.deepEqual(urls, ['/api/tickets']);
+  assert.deepEqual(texts(tf.readTasksDoc(root)).sort(), ['1:from the CLI:new', '2:from the box:new']);
+  // The tab takes the merged notes from the save's answer at once, not at the next poll.
+  assert.deepEqual(texts(st).sort(), ['1:from the CLI:new', '2:from the box:new']);
+  assert.equal(st.hasChanges, false);
 });

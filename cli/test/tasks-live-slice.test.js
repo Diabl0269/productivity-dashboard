@@ -254,7 +254,7 @@ test('a tab loads the live slice; a per-ticket save is clean and the next poll i
 
     log.length = 0;
     const updates = [];
-    loader.startHttpTaskWatching((p) => updates.push(p), { intervalMs: 40 });
+    loader.startHttpTaskWatching((p) => updates.push(p), { intervalMs: 40, onChanges: (f) => updates.push(f) });
     await new Promise((r) => setTimeout(r, 250));
     loader.stopHttpTaskWatching();
     assert.equal(updates.length, 0);
@@ -368,36 +368,27 @@ test('fillBase during an in-flight save does not revert to a stub', async () => 
   });
 });
 
-test('tasks-io whole-tracker fallback fills the archive first and never posts a stub to /api/save', async () => {
+test('tasks-io over HTTP never posts /api/save; an edited archive stub saves through /api/tickets and merges with the full stored ticket', async () => {
   globalThis.document = { getElementById: () => el(), createElement: () => el(), body: el() };
   globalThis.window = globalThis;
   const io = await import(path.join(js, 'tasks-io.js'));
   const root = makeRoot();
   await withTab(root, async ({ state, log }) => {
     io.setIOCallbacks({ stateFn: () => state, renderFn: () => () => {}, parseFn: () => () => {} });
-    state.sections[0].name = 'Renamed'; // a section rename: only the whole-tracker save can do it
+    const z1 = find(state, 'Z1');
+    assert.equal(z1.stub, true);
+    z1.title = 'edited stub';
     state.hasChanges = true;
     await io.flushAutoSave();
-    const saves = log.filter((l) => l.url === '/api/save');
-    assert.equal(saves.length, 1, 'one whole save');
-    const sent = JSON.parse(JSON.parse(saves[0].body).content);
-    assert.ok(sent.sections.flatMap((s) => s.tasks).every((t) => t.stub !== true), 'no stub was sent');
-    assert.equal(fileJson(root, 'Z1').description, 'long description of Z1');
-    assert.equal(readTasksDoc(root).sections[0].name, 'Renamed');
+    assert.equal(log.filter((l) => l.url === '/api/save').length, 0, 'no whole-tracker save');
+    assert.equal(log.filter((l) => l.method === 'POST' && l.url === '/api/tickets').length, 1, 'one per-ticket save');
+    const stored = fileJson(root, 'Z1');
+    assert.equal(stored.title, 'edited stub');
+    assert.equal(stored.description, 'long description of Z1', 'the full stored ticket is kept');
+    assert.equal(stored.decisions.length, 1);
+    assert.equal(stored.stub, undefined);
     assert.equal(state.hasChanges, false);
   });
-
-  // An older server cannot fill the archive: the save fails (and retries) rather than sending a stub.
-  const root2 = makeRoot();
-  await withTab(root2, async ({ state, log }) => {
-    io.setIOCallbacks({ stateFn: () => state, renderFn: () => () => {}, parseFn: () => () => {} });
-    state.sections[0].name = 'Renamed';
-    state.hasChanges = true;
-    await io.flushAutoSave();
-    assert.equal(log.filter((l) => l.url === '/api/save').length, 0, 'nothing was posted');
-    assert.equal(state.hasChanges, true, 'the edit is kept for the retry');
-    state.hasChanges = false; // stop the retry timer from doing more
-  }, { hook: (p) => (p.startsWith('/api/tickets?') ? new Response('Not found', { status: 404 }) : null) });
 });
 
 test('the slice keeps full exactly what Home "Finished lately" reads (its FINISHED_DAYS window)', async () => {
