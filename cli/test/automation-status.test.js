@@ -163,7 +163,8 @@ test('gh-workflow: success, failure, running, gh failing; one call per workflow 
     gh: `echo "$@" >> "$(dirname "$0")/calls"
 case "$*" in
   *--workflow\\ CI*) echo '[{"status":"completed","conclusion":"success","createdAt":"2026-06-15T10:00:00Z","url":"https://github.com/o/r/actions/runs/1","displayTitle":"Fix the oven"}]' ;;
-  *--workflow\\ Deploy*) echo '[{"status":"completed","conclusion":"failure","createdAt":"2026-06-15T09:00:00Z","url":"u","displayTitle":"Ship"}]' ;;
+  run\\ view\\ 77*) echo '{"jobs":[{"name":"Lint","conclusion":"success"},{"name":"Build macOS","conclusion":"failure"}]}' ;;
+  *--workflow\\ Deploy*) echo '[{"status":"completed","conclusion":"failure","createdAt":"2026-06-15T09:00:00Z","url":"u","displayTitle":"Ship","headBranch":"main","databaseId":77}]' ;;
   *--workflow\\ Nightly*) echo '[{"status":"in_progress","conclusion":"","createdAt":"2026-06-15T11:00:00Z","url":"u","displayTitle":"Nightly"}]' ;;
   *--workflow\\ Empty*) echo '[]' ;;
   *) echo 'HTTP 404: workflow not found' >&2; exit 1 ;;
@@ -176,7 +177,15 @@ esac`,
     assert.match(ci.detail, /success: Fix the oven/);
     await readStatus({ type: 'gh-workflow', repo: 'o/r', workflow: 'CI' });
     assert.equal(fs.readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n').length, 1, 'cached');
-    assert.equal((await readStatus({ type: 'gh-workflow', repo: 'o/r', workflow: 'Deploy' })).ok, false);
+    const deploy = await readStatus({ type: 'gh-workflow', repo: 'o/r', workflow: 'Deploy' });
+    assert.equal(deploy.ok, false);
+    assert.match(deploy.detail, /^failure on main: Ship, job "Build macOS", /, 'failed detail names branch, commit title and failing job (PRO191)');
+    const calls = fs.readFileSync(path.join(dir, 'calls'), 'utf8');
+    assert.match(calls, /--workflow CI --branch main /, 'asks the default branch');
+    assert.match(calls, /headBranch,headSha,event,databaseId/);
+    assert.doesNotMatch(calls.split('\n').filter(l => /--workflow CI/.test(l)).join(), /run view/, 'jobs only fetched for failed runs');
+    await readStatus({ type: 'gh-workflow', repo: 'o/r', workflow: 'Deploy', branch: 'release' });
+    assert.match(fs.readFileSync(path.join(dir, 'calls'), 'utf8'), /--workflow Deploy --branch release /, 'branch is configurable');
     assert.equal((await readStatus({ type: 'gh-workflow', repo: 'o/r', workflow: 'Nightly' })).ok, null);
     assert.match((await readStatus({ type: 'gh-workflow', repo: 'o/r', workflow: 'Empty' })).detail, /no runs/);
     const missing = await readStatus({ type: 'gh-workflow', repo: 'o/r', workflow: 'Nope' });

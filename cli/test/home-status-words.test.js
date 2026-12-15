@@ -5,6 +5,10 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { readGhWorkflow, clearGhCache } from '../lib/automation-status.js';
 import { healthState, HEALTH_STATES } from '../../shared/home-config-runs.js';
 import { reasonFor, problemList, healthWords, noRunWords, stripWords, REASON_STATES, STRIP_STATES } from '../../shared/home-status-words.js';
 
@@ -75,4 +79,31 @@ test('every strip state has words that name their unit; sessions come first, epi
   assert.equal(w.find(x => x.key === 'idle').text, '8 tickets with no session (only a worktree or recent commit)');
   assert.equal(w.find(x => x.key === 'epics-idle').text, '2 epics in progress, nothing running');
   assert.deepEqual(stripWords({}), []);
+});
+
+test('a failed gh-workflow reason names the branch and the failing job, and a later green run clears it (PRO191)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bakery-gh-'));
+  const bin = path.join(dir, 'gh');
+  const write = list => fs.writeFileSync(bin, `#!/bin/sh
+case "$*" in
+  "run view 5"*) echo '{"jobs":[{"name":"Bake loaves","conclusion":"failure"}]}' ;;
+  "run list"*) echo '${JSON.stringify(list)}' ;;
+esac
+`, { mode: 0o755 });
+  const failed = { status: 'completed', conclusion: 'failure', createdAt: ago(180), url: 'https://example.test/run/5', displayTitle: 'Proof the dough', headBranch: 'main', headSha: 'abc1234', event: 'push', databaseId: 5 };
+  try {
+    clearGhCache();
+    write([failed]);
+    const bad = await readGhWorkflow({ type: 'gh-workflow', repo: 'bakery/oven', workflow: 'Bake' }, { gh: bin });
+    assert.equal(bad.ok, false);
+    assert.match(bad.detail, /on main/, 'names the branch');
+    assert.match(bad.detail, /job "Bake loaves"/, 'names the failing job');
+    assert.match(bad.detail, /Proof the dough/);
+    assert.match(bad.detail, /h ago$/);
+    assert.equal(bad.url, 'https://example.test/run/5');
+    clearGhCache();
+    write([{ ...failed, conclusion: 'success', databaseId: 6, displayTitle: 'Fix the dough' }]);
+    const good = await readGhWorkflow({ type: 'gh-workflow', repo: 'bakery/oven', workflow: 'Bake' }, { gh: bin });
+    assert.equal(good.ok, true, 'a later green run of the same workflow stays cleared');
+  } finally { clearGhCache(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

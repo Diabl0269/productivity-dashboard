@@ -231,26 +231,55 @@ export async function readLaunchctl(src, { launchctl = 'launchctl', uid = proces
 const ghCache = new Map();
 export function clearGhCache() { ghCache.clear(); }
 
-export async function readGhWorkflow(src, { gh = 'gh', ttlMs = 60e3, timeout = READER_TIMEOUT_MS } = {}) {
-  const key = `${gh}\0${src.repo}\0${src.workflow}`;
+function agoWords(ms, now = Date.now()) {
+  const min = Math.max(0, Math.round((now - ms) / 60e3));
+  return min < 60 ? `${min} min ago` : min < 2880 ? `${Math.round(min / 60)} h ago` : `${Math.round(min / 1440)} days ago`;
+}
+
+// One cached gh call (same minute-long cache for the run list and the failed run's jobs).
+function ghCached(key, gh, args, ttlMs, timeout) {
   const hit = ghCache.get(key);
-  let promise = hit && Date.now() - hit.at < ttlMs ? hit.promise : null;
-  if (!promise) {
-    promise = run(gh, ['run', 'list', '--repo', src.repo, '--workflow', src.workflow, '-L', '1', '--json', 'status,conclusion,createdAt,url,displayTitle'], timeout);
-    ghCache.set(key, { at: Date.now(), promise });
-  }
-  const { err, stdout, stderr } = await promise;
+  if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
+  const promise = run(gh, args, timeout);
+  ghCache.set(key, { at: Date.now(), promise });
+  return promise;
+}
+
+// PRO191: asks the default branch (`src.branch`, else main) so a PR branch or a re-run does not decide the row, and
+// names the failing job of a failed run. A later green run of the workflow is the newest run, so it clears an old failure.
+export async function readGhWorkflow(src, { gh = 'gh', ttlMs = 60e3, timeout = READER_TIMEOUT_MS } = {}) {
+  const branch = typeof src.branch === 'string' && src.branch ? src.branch : 'main';
+  const key = `${gh}\0${src.repo}\0${src.workflow}\0${branch}`;
+  const { err, stdout, stderr } = await ghCached(key, gh, ['run', 'list', '--repo', src.repo, '--workflow', src.workflow, '--branch', branch, '-L', '1', '--json', 'status,conclusion,createdAt,url,displayTitle,headBranch,headSha,event,databaseId'], ttlMs, timeout);
   if (err) {
     ghCache.delete(key);
     return unknown(err.code === 'ENOENT' ? 'gh (GitHub CLI) is not installed' : `gh did not answer (${clip((stderr || err.message).trim().split('\n')[0], 100)})`);
   }
   let r;
   try { r = JSON.parse(stdout)[0]; } catch { return unknown('gh gave an answer that is not JSON'); }
-  if (!r) return unknown(`no runs of "${src.workflow}" yet`);
+  if (!r) return unknown(`no runs of "${src.workflow}" on ${branch} yet`);
   const done = String(r.status).toLowerCase() === 'completed';
   const concl = String(r.conclusion || '').toLowerCase();
   const ok = !done ? null : concl === 'success' ? true : ['skipped', 'neutral'].includes(concl) ? null : false;
-  return { lastRun: r.createdAt || null, ok, late: false, url: r.url || null, detail: `${done ? concl || 'finished' : 'running now'}: ${clip(r.displayTitle || src.workflow, 120)}` };
+  const title = clip(r.displayTitle || src.workflow, 120);
+  let detail = `${done ? concl || 'finished' : 'running now'}: ${title}`;
+  if (ok === false) {
+    let job = '';
+    if (r.databaseId != null) {
+      const jobsKey = `${key}\0jobs\0${r.databaseId}`;
+      const j = await ghCached(jobsKey, gh, ['run', 'view', String(r.databaseId), '--repo', src.repo, '--json', 'jobs'], ttlMs, timeout);
+      if (j.err) ghCache.delete(jobsKey);
+      else {
+        try {
+          const jobs = JSON.parse(j.stdout).jobs || [];
+          job = (jobs.find(x => String(x.conclusion).toLowerCase() === 'failure') || jobs.find(x => ['cancelled', 'timed_out'].includes(String(x.conclusion).toLowerCase())) || {}).name || '';
+        } catch { /* leave the job name out */ }
+      }
+    }
+    const when = toMs(r.createdAt);
+    detail = `${concl || 'failed'} on ${r.headBranch || branch}: ${title}${job ? `, job "${clip(job, 60)}"` : ''}${when ? `, ${agoWords(when)}` : ''}`;
+  }
+  return { lastRun: r.createdAt || null, ok, late: false, url: r.url || null, detail };
 }
 
 export function readHttp(src, { timeout = HTTP_TIMEOUT_MS } = {}) {
