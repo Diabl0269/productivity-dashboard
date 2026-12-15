@@ -168,6 +168,7 @@
 .hr-state-late { color: var(--hr-late); background: color-mix(in srgb, var(--hr-late) 12%, transparent); }
 .hr-state-failed { color: var(--hr-failed); background: color-mix(in srgb, var(--hr-failed) 12%, transparent); }
 .hr-state-waiting { color: var(--text-secondary); background: var(--surface-3); }
+.hr-state-outdated { color: var(--text-secondary); background: var(--surface-3); }
 .hr-state-off { color: var(--text-secondary); background: var(--surface-3); }
 .hr-state-unmonitored { color: var(--text-secondary); background: var(--surface-3); border-style: dashed; min-width: 92px; }
 .hr-state-unknown { color: var(--text-tertiary); border-style: dashed; }

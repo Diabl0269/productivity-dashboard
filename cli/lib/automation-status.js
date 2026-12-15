@@ -9,7 +9,8 @@
  *   log-tail     the last non-empty line of a log, its leading timestamp (else the file's mtime), ok/fail patterns
  *   launchctl    `launchctl print gui/<uid>/<label>`: loaded, last exit code, run interval or calendar times.
  *                Note: on a sandboxed shell launchctl answers "Operation not permitted"; the server must run outside it.
- *   gh-workflow  `gh run list --repo <r> --workflow <w> -L 1` (cached 60 s per workflow, like running-inputs.js)
+ *   gh-workflow  `gh run list --repo <r> --workflow <w> -L 1` (cached 60 s per workflow, like running-inputs.js). A failed run
+ *                whose branch head has moved on (PRO195: a later commit did not start the workflow) is `outdated`, not failed
  *   http         GET with a 3 s timeout: https, or http to this computer only; never a user, token or key
  *   hook-installed (AGE196) a Claude Code hook: its script exists (`path`) and some entry of the `hooks` of the settings file
  *                (default ~/.claude/settings.json) runs it; `last fired` from `logPath` (last line, or the last line matching
@@ -18,6 +19,7 @@
  *   none         nothing to read. With `monitored: false` and a `reason` it is a stated choice and shows "not monitored"
  *
  * Result: { lastRun: ISO|null, ok: true|false|null, late: bool, nextRun?: ISO, detail: string, off?: true,
+ *   outdated?: true,
  *   waiting?: { label, until: ISO|null, text } }.
  * A source may carry a `name` (PRO186, display text): one row can group several sources, each listed by name in its fold.
  * readEntryStatus(entry) reads every source of one automation or service and joins them.
@@ -248,6 +250,7 @@ function ghCached(key, gh, args, ttlMs, timeout) {
 
 // PRO191: asks the default branch (`src.branch`, else main) so a PR branch or a re-run does not decide the row, and
 // names the failing job of a failed run. A later green run of the workflow is the newest run, so it clears an old failure.
+// PRO195: when the branch head is no longer the failed run's commit, the row is `outdated` (ok null), not red.
 export async function readGhWorkflow(src, { gh = 'gh', ttlMs = 60e3, timeout = READER_TIMEOUT_MS } = {}) {
   const branch = typeof src.branch === 'string' && src.branch ? src.branch : 'main';
   const key = `${gh}\0${src.repo}\0${src.workflow}\0${branch}`;
@@ -265,20 +268,30 @@ export async function readGhWorkflow(src, { gh = 'gh', ttlMs = 60e3, timeout = R
   const title = clip(r.displayTitle || src.workflow, 120);
   let detail = `${done ? concl || 'finished' : 'running now'}: ${title}`;
   if (ok === false) {
+    const jobsKey = `${key}\0jobs\0${r.databaseId}`;
+    const headKey = `${key}\0head`;
+    // Together: the whole reader races one timeout.
+    const [j, h] = await Promise.all([
+      r.databaseId != null ? ghCached(jobsKey, gh, ['run', 'view', String(r.databaseId), '--repo', src.repo, '--json', 'jobs'], ttlMs, timeout) : null,
+      r.headSha ? ghCached(headKey, gh, ['api', `repos/${src.repo}/commits/${branch}`, '--jq', '.sha'], ttlMs, timeout) : null,
+    ]);
     let job = '';
-    if (r.databaseId != null) {
-      const jobsKey = `${key}\0jobs\0${r.databaseId}`;
-      const j = await ghCached(jobsKey, gh, ['run', 'view', String(r.databaseId), '--repo', src.repo, '--json', 'jobs'], ttlMs, timeout);
-      if (j.err) ghCache.delete(jobsKey);
-      else {
-        try {
-          const jobs = JSON.parse(j.stdout).jobs || [];
-          job = (jobs.find(x => String(x.conclusion).toLowerCase() === 'failure') || jobs.find(x => ['cancelled', 'timed_out'].includes(String(x.conclusion).toLowerCase())) || {}).name || '';
-        } catch { /* leave the job name out */ }
-      }
+    if (j?.err) ghCache.delete(jobsKey);
+    else if (j) {
+      try {
+        const jobs = JSON.parse(j.stdout).jobs || [];
+        job = (jobs.find(x => String(x.conclusion).toLowerCase() === 'failure') || jobs.find(x => ['cancelled', 'timed_out'].includes(String(x.conclusion).toLowerCase())) || {}).name || '';
+      } catch { /* leave the job name out */ }
     }
+    if (h?.err) ghCache.delete(headKey);
+    const head = h && !h.err ? h.stdout.trim() : '';
     const when = toMs(r.createdAt);
-    detail = `${concl || 'failed'} on ${r.headBranch || branch}: ${title}${job ? `, job "${clip(job, 60)}"` : ''}${when ? `, ${agoWords(when)}` : ''}`;
+    const tail = `${title}${job ? `, job "${clip(job, 60)}"` : ''}${when ? `, ${agoWords(when)}` : ''}`;
+    if (head && head !== r.headSha) {
+      detail = `a later commit to ${branch} did not rebuild this (it failed on ${String(r.headSha).slice(0, 7)}: ${tail})`;
+      return { lastRun: r.createdAt || null, ok: null, outdated: true, late: false, url: r.url || null, detail };
+    }
+    detail = `${concl || 'failed'} on ${r.headBranch || branch}: ${tail}`;
   }
   return { lastRun: r.createdAt || null, ok, late: false, url: r.url || null, detail };
 }
@@ -405,6 +418,7 @@ export async function readStatus(src, opts = {}) {
  * AGE207: a source that is on time (not late) and says the job is waiting (json-file `reasonField`) makes the entry
  * `waiting` with its reason; the other sources' lateness is then not a problem (the log only repeats an unchanged hold
  * once an hour), so `late` is false. A failure or a late heartbeat still wins.
+ * PRO195: an `outdated` source with no failing one makes the entry `outdated` with ok null, whatever the others say.
  */
 export function joinStatus(parts, now = Date.now()) {
   if (!parts.length) return { lastRun: null, ok: null, late: false, detail: 'no status in the config', sources: [] };
@@ -416,8 +430,11 @@ export function joinStatus(parts, now = Date.now()) {
   let ok = parts.some(p => p.ok === false) ? false : parts.some(p => p.ok === true) ? true : null;
   const wait = parts.find(p => p.waiting && !p.late);
   const late = wait ? false : parts.some(p => p.late);
-  if (ok === null && lastRun && !late) ok = true;
+  const outdated = ok !== false && parts.some(p => p.outdated);
+  if (outdated) ok = null; // neither red nor green: another source being ok does not rebuild it
+  else if (ok === null && lastRun && !late) ok = true;
   const out = { lastRun, ok, late, detail: parts.map(p => p.detail).filter(Boolean).join(' · '), sources: parts };
+  if (outdated) out.outdated = true;
   if (wait) out.waiting = wait.waiting;
   const note = parts.find(p => p.note)?.note;
   if (note) out.note = note;
