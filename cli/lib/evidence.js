@@ -147,6 +147,12 @@ export function registerReviewApp(dataRoot, app) {
   return true;
 }
 
+/** `--build-app` as typed (`~/` allowed): the absolute path of an existing .app bundle, or null. */
+export function resolveBuildApp(raw) {
+  const app = path.resolve(expandHome(String(raw).trim()));
+  return /\.app$/i.test(app) && fs.existsSync(app) && fs.statSync(app).isDirectory() ? app : null;
+}
+
 /** config.json `scriptRoots`: folders a relative `scripts/...` path in a check or try steps is looked up in (FRO2246). */
 export function readScriptRoots(dataRoot) {
   try {
@@ -182,9 +188,9 @@ function branchSlugs(branch) {
  */
 export function pickReviewApp(apps, branch, buildApp) {
   const slugs = branchSlugs(branch);
+  const own = buildApp && (apps || []).includes(buildApp) ? pickReviewApp([buildApp]) : null;
+  if (own) return slugs.length ? { ...own, branch } : own;
   if (slugs.length) {
-    const own = buildApp && (apps || []).includes(buildApp) ? pickReviewApp([buildApp]) : null;
-    if (own) return { ...own, branch };
     const named = (apps || []).filter(a => slugs.some(s => String(a).toLowerCase().includes(s)));
     const hit = pickReviewApp(named);
     if (hit) return { ...hit, branch };
