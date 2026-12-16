@@ -2,7 +2,7 @@
  * cli/commands/tasks-asks.js
  * Decisions a session leaves for Tal, shown in the Plan page's "For you" list (PRO73, PRO86):
  *   ask <id> "<question>" [--option "A: ..."]... [--recommend A] --details "<at least 60 chars>"
- *       [--video|--audio|--image|--project <path>] [--board <claude.ai artifact url>] [--link <url>] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--no-media "<why>"]]
+ *       [--video|--audio|--image|--project <path>] [--board <claude.ai artifact url>] [--link <url>] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--no-media "<why>"] [--build-app <path to the branch's .app>]]
  *       [--same-judgement | --not-same "<why>"] [--link-check <ticket>:<n>]... [--tag <area>] [--read-by <job-slug>] [--json]
  *   ask-eval <id> <n> (--eval-run <url> [--eval-run-label L] | --no-eval "<why>")   add the eval run (or 'no eval ran') to an open ask (AGE244)
  *   answer <id> [<key>] <A|B|"reply"> [--done | --dismiss | --park ["reason"]] [--json]
@@ -24,7 +24,7 @@ import { clearMergedHeldPrs } from '../../shared/held-pr.js';
 import { overlapsForAsk } from '../../shared/ask-check-overlap.js';
 import { checkEntries, askOverlapMessage, ticketAndEpic } from '../lib/ask-overlap.js';
 import { tagError, tagText } from '../../shared/ask-tags.js';
-import { toEvidenceRel, resolveEvidence } from '../lib/evidence.js';
+import { toEvidenceRel, resolveEvidence, resolveBuildApp, registerReviewApp } from '../lib/evidence.js';
 import { dataRoot } from '../lib/io.js';
 import { liveEpicsNow } from '../lib/next-start-inputs.js';
 
@@ -53,13 +53,20 @@ function mediaRelOrDie(value, kind) {
 const checkHasMedia = c => !!(c?.clips?.length || c?.audio || c?.video || c?.image || c?.project);
 
 const ASK_EVAL_USAGE = 'usage: ch tasks ask-eval <id> <ask n> (--eval-run <viewer run url> [--eval-run-label "<what it tested>"] | --no-eval "<why no eval ran>")';
-const ASK_USAGE = 'usage: ch tasks ask <id> "<question, max 140 chars>" [--option "A: ..."]... [--recommend A] --details "<at least 60 chars: which screen or card, what to try, why it matters>" [--video|--audio|--image|--project <path>] [--board <claude.ai artifact url>] [--eval-run <viewer run url> [--eval-run-label "<what it tested>"]] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--no-media "<why>"]] [--same-judgement | --not-same "<why>"] [--link-check <ticket>:<n>]... [--tag marketing|design|merge|taste|account|unblocks] [--read-by <job-slug>] [--start-card] [--json]';
+const ASK_USAGE = 'usage: ch tasks ask <id> "<question, max 140 chars>" [--option "A: ..."]... [--recommend A] --details "<at least 60 chars: which screen or card, what to try, why it matters>" [--video|--audio|--image|--project <path>] [--board <claude.ai artifact url>] [--eval-run <viewer run url> [--eval-run-label "<what it tested>"]] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--no-media "<why>"] [--build-app <path.app>]] [--same-judgement | --not-same "<why>"] [--link-check <ticket>:<n>]... [--tag marketing|design|merge|taste|account|unblocks] [--read-by <job-slug>] [--start-card] [--json]';
+
+/** The `buildApp` a linked check holds for the same PR, or undefined. */
+function lentBuildApp(refs, mergePr) {
+  const key = u => String(u ?? '').trim().replace(/\/+$/, '').toLowerCase();
+  return refs.map(r => r.check.heldPr).find(h => h?.buildApp && key(h.pr) === key(mergePr))?.buildApp;
+}
 
 /** `ch tasks ask <id> "<question>"`: leave a decision for Tal on the ticket (sets its waitingOn). */
 export async function cmdAsk(argv) {
   const { values, positionals } = parse(argv, {
     'ask-by': { type: 'string' },
     'merge-pr': { type: 'string' },
+    'build-app': { type: 'string' },
     option: { type: 'string', multiple: true },
     recommend: { type: 'string' },
     'read-by': { type: 'string' },
@@ -87,6 +94,12 @@ export async function cmdAsk(argv) {
   const task = ticketOrDie(doc, id);
   if (values['same-as']) ticketOrDie(doc, values['same-as']);
   if (values.tag !== undefined && tagError(values.tag)) die(`ask: ${tagError(values.tag)}`);
+  let buildApp;
+  if (values['build-app'] !== undefined) {
+    if (!values['merge-pr']) die('ask: --build-app goes with --merge-pr (the build of the unmerged branch)');
+    buildApp = resolveBuildApp(values['build-app']);
+    if (!buildApp) die(`ask: --build-app must be an existing .app bundle: ${values['build-app'].trim()}`);
+  }
   const media = {};
   for (const kind of MEDIA_KINDS) if (values[kind]) media[kind] = kind === 'board' ? values[kind].trim() : mediaRelOrDie(values[kind], kind);
   // PRO90: one judgement, one card: a question that repeats an unticked check on the ticket or its epic links to it or says it differs.
@@ -109,14 +122,20 @@ export async function cmdAsk(argv) {
   if (overlaps.length && !values['same-judgement'] && !linked.length && values['not-same'] === undefined) die(`ask: ${askOverlapMessage(overlaps)}`);
   const refSet = values['same-judgement'] ? [...overlaps, ...linked] : linked;
   const checkRefs = refSet.length ? [...new Map(refSet.map(o => [`${o.id}\0${o.check.text}`, { id: o.id, text: o.check.text }])).values()] : undefined;
+  // Open project on an unmerged desktop PR needs that branch's build; a linked held check may already name it.
+  const lent = buildApp || !values['merge-pr'] ? undefined : lentBuildApp(refSet, values['merge-pr']);
+  if (!buildApp && !lent && values['merge-pr'] && values.project && task.project === 'frontend' && process.env.CH_NO_CHECK_PROJECT_GATE !== '1') {
+    die(`ask: ${task.id}: Open project on an unmerged PR needs a build of its branch. Build the branch's app in its worktree (agentsynth profile slot build) and pass --build-app <path to the .app>.`);
+  }
   let ask;
   try {
     ask = addAsk(task, {
       text, by: values['ask-by'], mergePr: values['merge-pr'], options: values.option, recommend: values.recommend,
-      details: values.details, link: values.link, media, evalRun: evalRunOf(values), sameAs: values['same-as'], checkRefs, linkedMedia: refSet.some(o => checkHasMedia(o.check)), notSame: values['not-same'], tag: values.tag, readBy: values['read-by'], startCard: values['start-card'] === true, noMedia: values['no-media'],
+      details: values.details, link: values.link, media, evalRun: evalRunOf(values), sameAs: values['same-as'], checkRefs, linkedMedia: refSet.some(o => checkHasMedia(o.check)), notSame: values['not-same'], tag: values.tag, readBy: values['read-by'], startCard: values['start-card'] === true, noMedia: values['no-media'], buildApp: buildApp || lent,
       labels: labelsOf(doc, task),
     });
   } catch (e) { die(`ask: ${e.message}`); }
+  if (buildApp) registerReviewApp(dataRoot(), buildApp);
   task.updated = todayStr();
   save(doc);
   if (values.json) { jsonOut({ id: task.id, ask, asksForTal: countAsks(doc) }); return; }

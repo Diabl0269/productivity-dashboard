@@ -43,7 +43,7 @@
  *       (AGE363: refuses a check that is a statement not a question, per-theme (or a pair differing only by theme), a gap/alignment check with no --check-image, a test run, or a no-video reason resting on a test or "until then"; --allow-check-owner overrides)
  *       needs at least one --check (or checks in --result-json, or checks already on the ticket) unless --no-checks "<reason>" says why
  *       there is nothing to check (stored as noChecksReason). Refuses a ticket with unchecked subtasks unless --force.
- *   ask <id> "<question>" [--ask-by YYYY-MM-DD] [--merge-pr URL]   leave a decision for Tal (Plan page: For you; options, media, details: tasks-asks.js)
+ *   ask <id> "<question>" [--ask-by YYYY-MM-DD] [--merge-pr URL [--build-app <path.app>]]   leave a decision for Tal (Plan page: For you; options, media, details: tasks-asks.js)
  *   answer <id> [<key>] <A|reply> [--done | --dismiss | --park]     resolve it; the answer drives the work (decision, follow-up, park)
  *   answer <id> <key> --reopen                                      put a dismissed / answered question back to open
  *   interpret <id> "<reading>"   record an Interpretation: line; Plan page card OK / Not this, never blocks (tasks-interpret.js)
@@ -108,7 +108,7 @@ import { print, printErr, jsonOut, ok, die } from '../lib/output.js';
 import { dataRoot } from '../lib/io.js';
 import { reportLinkProblem } from '../lib/report-link.js';
 import { wavFileRmsDb, clipLevelProblem } from '../lib/wav-level.js';
-import { toEvidenceRel, resolveEvidence, readReviewApps, pickReviewApp, registerReviewApp, readScriptRoots, readAlwaysOnPorts } from '../lib/evidence.js';
+import { toEvidenceRel, resolveEvidence, readReviewApps, pickReviewApp, registerReviewApp, resolveBuildApp, readScriptRoots, readAlwaysOnPorts } from '../lib/evidence.js';
 import { harnessNameProblem } from '../lib/harness-names.js';
 import { turnkeyCheckProblem, missingScriptPaths, turnkeyOpenChecksProblems } from '../../shared/turnkey-check.js';
 import { boardCheckProblem, boardAnsweredProblem, boardSweepProblems, mentionsBoard } from '../../shared/board-check.js';
@@ -1469,9 +1469,8 @@ function cmdReview(argv) {
   if (pr.held) {
     const home = dataRoot();
     if (values['build-app'] !== undefined) {
-      const raw = values['build-app'].trim();
-      const app = path.resolve(raw.startsWith('~/') ? path.join(os.homedir(), raw.slice(2)) : raw);
-      if (!/\.app$/i.test(app) || !fs.existsSync(app) || !fs.statSync(app).isDirectory()) die(`--build-app must be an existing .app bundle: ${raw}`);
+      const app = resolveBuildApp(values['build-app']);
+      if (!app) die(`--build-app must be an existing .app bundle: ${values['build-app'].trim()}`);
       pr.held.buildApp = app;
       registerReviewApp(home, app);
     } else if (task.project === 'frontend' && !gatesOff) {
@@ -3415,10 +3414,11 @@ Subcommands:
          an --unverified "needs-tal: taste: <what to judge> | video=<path> project=<path>" line becomes a check
          (folded into an existing check on the same project); one with no media is refused (a taste question is never an ask)
   ask <id> "<question, max 140 chars>" [--option "A: ..."]... [--recommend A] [--details "..."]
-      [--video|--audio|--image|--project <path>] [--board <claude.ai artifact url>] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL] [--json]
+      [--video|--audio|--image|--project <path>] [--board <claude.ai artifact url>] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--build-app <path.app>]] [--json]
          leave a decision for Tal and set the ticket's waitingOn; it shows in the "For you" list of Home > Lanes while the
          ticket or its epic is open, with option buttons (Park is always offered), the media and a Details fold;
          --same-as shows it as one card with another ticket's ask; --merge-pr closes it once that PR merges
+         --build-app (with --merge-pr) is the branch build Open project opens; a frontend merge ask with --project needs it
   answer <id> [<key>] <A|B|"reply"> [--done | --dismiss | --park ["reason"]] [--json]
   answer <id> <key> --reopen [--json]    put a dismissed or answered question back to open (not once its follow-up has started)
          resolve an ask and its same-question twins (keys from ch tasks asks: the ask's number, L<i> for an older Left

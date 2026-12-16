@@ -3,7 +3,7 @@
  *
  * An ask is a choice between options, never a thing to look at (those are checks on the epic's
  * review card). It lives on the ticket as `asks`:
- *   asks: [{ n, at, text, by?, mergePr?, options?: [{ key, text }], recommend?, details?,
+ *   asks: [{ n, at, text, by?, mergePr?, options?: [{ key, text }], recommend?, details?, buildApp? (a merge ask's branch .app),
  *            media?: { video?, audio?, image?, project?, board? }, evalRun?: { label, url }, sameAs?, checkRefs?: [{ id, text }], notSame?,
  *            state, answer?, resolvedAt?, filedAs? }]
  *   readBy (MAR38): short slug of an automation job that reads the answer (`ch tasks ask --read-by`); such an ask is never
@@ -286,7 +286,7 @@ export function setAskEvalRun(task, n, { evalRun, noEval } = {}) {
  * empty question, a bad date, PR URL, option, recommendation or media path, or a taste question.
  */
 export function addAsk(task, {
-  text, by, mergePr, options, recommend, details, media, evalRun, sameAs, checkRefs, linkedMedia, notSame, labels, link, tag, readBy, startCard, noMedia, now = new Date().toISOString(),
+  text, by, mergePr, options, recommend, details, media, evalRun, sameAs, checkRefs, linkedMedia, notSame, labels, link, tag, readBy, startCard, noMedia, buildApp, now = new Date().toISOString(),
 } = {}) {
   if (isKillCommandText(text) || isKillCommandText(details)) {
     throw new Error('a kill command is not a question for Tal: tell the session that owns the stuck process, then kill it yourself by pid (never pkill/killall) and note it on the ticket');
@@ -297,6 +297,7 @@ export function addAsk(task, {
   const err = askTextError(text, { max: ASK_TEXT_MAX }) || (by != null && by !== '' ? askByError(by) : '')
     || (mergePr != null && mergePr !== '' ? mergePrError(mergePr) : '');
   if (err) throw new Error(err);
+  if (buildApp && !mergePr) throw new Error('--build-app goes with --merge-pr (the build of the unmerged branch)');
   const opts = (options || []).filter(o => o != null && o !== '').map(parseOption);
   const keys = new Set();
   for (const o of opts) {
@@ -364,6 +365,7 @@ export function addAsk(task, {
   const ask = { n, at: now, text: text.trim(), state: 'open' };
   if (by) ask.by = by.trim();
   if (mergePr) ask.mergePr = mergePr.trim();
+  if (buildApp) ask.buildApp = buildApp;
   if (opts.length) ask.options = opts;
   if (rec) ask.recommend = rec;
   if (det) ask.details = det;
@@ -410,7 +412,7 @@ export function taskAsks(task, { skipLine = () => false } = {}) {
   for (const a of task?.asks || []) {
     if (!a || a.state !== 'open') continue;
     const row = { key: String(a.n), kind: a.mergePr ? 'merge' : 'ask', text: a.text, at: a.at || '', legacy: false };
-    for (const k of ['by', 'mergePr', 'recommend', 'details', 'sameAs', 'tag', 'readBy', 'noMedia']) if (a[k]) row[k] = a[k];
+    for (const k of ['by', 'mergePr', 'recommend', 'details', 'sameAs', 'tag', 'readBy', 'noMedia', 'buildApp']) if (a[k]) row[k] = a[k];
     if (a.checkRefs?.length) row.checkRefs = a.checkRefs.map(r => ({ id: r.id, text: r.text }));
     if (a.options?.length) row.options = a.options.map(o => ({ key: o.key, text: o.text }));
     if (a.media && Object.keys(a.media).length) row.media = { ...a.media };
@@ -536,6 +538,8 @@ export function groupAsks(rows) {
     if (!card.tag?.area && r.tag?.area) card.tag = r.tag;
     if (!card.ids.includes(r.id)) card.ids.push(r.id);
     for (const k of ['options', 'recommend', 'details', 'media', 'evalRun', 'mergePr', 'by', 'readBy', 'noMedia']) if (card[k] == null && r[k] != null) card[k] = r[k];
+    // The branch build belongs to one PR: a merged card never takes another PR's.
+    if (!card.buildApp && r.buildApp && r.mergePr === card.mergePr) card.buildApp = r.buildApp;
     for (const ref of r.checkRefs || []) {
       if (!card.checkRefs) card.checkRefs = [];
       if (!card.checkRefs.some(x => x.id === ref.id && x.text === ref.text)) card.checkRefs.push(ref);
@@ -947,6 +951,7 @@ function askExtraErrors(a, r) {
     }
   }
   if (a.recommend !== undefined && !(Array.isArray(a.options) ? a.options : []).some(o => o && o.key === a.recommend)) errors.push(`${r}.recommend must name an option key`);
+  if (a.buildApp !== undefined && (typeof a.buildApp !== 'string' || !a.buildApp)) errors.push(`${r}.buildApp must be a non-empty string (the branch build's .app path)`);
   if (a.details !== undefined && typeof a.details !== 'string') errors.push(`${r}.details must be a string`);
   if (a.media !== undefined) {
     if (!a.media || typeof a.media !== 'object' || Array.isArray(a.media)) errors.push(`${r}.media must be an object`);
@@ -1007,7 +1012,7 @@ export function cleanAsks(task) {
     ? task.asks.filter(a => a && typeof a === 'object' && Number.isInteger(a.n) && a.n > 0 && !askTextError(a.text)
       && typeof a.at === 'string' && ASK_STATES.includes(a.state)).map((a) => {
       const e = { n: a.n, at: a.at, text: a.text, state: a.state };
-      for (const k of ['by', 'mergePr', 'answer', 'resolvedAt', 'recommend', 'details', 'sameAs', 'notSame', 'filedAs', 'tag', 'readBy', 'noMedia']) if (typeof a[k] === 'string' && a[k]) e[k] = a[k];
+      for (const k of ['by', 'mergePr', 'answer', 'resolvedAt', 'recommend', 'details', 'sameAs', 'notSame', 'filedAs', 'tag', 'readBy', 'noMedia', 'buildApp']) if (typeof a[k] === 'string' && a[k]) e[k] = a[k];
       if (Array.isArray(a.checkRefs)) {
         const refs = a.checkRefs.filter(x => x && ID_RE.test(String(x.id)) && typeof x.text === 'string' && x.text.trim()).map(x => ({ id: x.id, text: x.text }));
         if (refs.length) e.checkRefs = refs;

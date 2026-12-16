@@ -80,7 +80,7 @@ export function heldPrChip(check, buttons = []) {
 
 /**
  * WEB56: the held data of an ask with a `mergePr`: the branch and registered build app of any of its
- * checks whose heldPr is the same PR (the PR lookup fills the branch later when no check carries it).
+ * checks whose heldPr is the same PR (the ask's own `buildApp` wins; the PR lookup fills the branch later when no check carries it).
  * `checks` = the check objects the ask settles (its checkRefs resolved).
  */
 export function askHeld(ask, checks = []) {
@@ -88,7 +88,7 @@ export function askHeld(ask, checks = []) {
   const key = (u) => String(u ?? '').trim().replace(/\/+$/, '').toLowerCase();
   const own = (checks || []).map(c => c?.heldPr).filter(h => h?.pr && key(h.pr) === key(ask.mergePr));
   const branch = own.find(h => h.branch)?.branch || '';
-  const buildApp = own.find(h => h.buildApp)?.buildApp;
+  const buildApp = ask.buildApp || own.find(h => h.buildApp)?.buildApp;
   return { pr: ask.mergePr, branch, ...(buildApp ? { buildApp } : {}) };
 }
 
