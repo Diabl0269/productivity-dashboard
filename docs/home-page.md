@@ -20,6 +20,19 @@ second row of view tabs is hidden in both (the number keys, `g` letters and the 
 768 px wide the sidebar gives way to the top bar. The Checks page follows the layout: top bar = every ticket a closed
 row with Open all / Close all; sidebar = a list of ticket cards and one ticket's checks beside it.
 
+**Checks: kind and time (AGE472).** Every ticket says what kind of check it is and a rough time, worked out from what its
+unticked checks carry (`shared/check-effort.js`, never typed): **Look** (a clip or still, ~1 min), **Listen** (audio, ~3),
+**Try in app** (a project, or nothing attached so you do it yourself, ~5), **In person** (hardware, sign-in, consent, a
+pick: ~10) and **Waiting** (the check is on an unmerged PR, no estimate, shown as an en dash). A ticket takes its heaviest
+kind and the sum of its checks' minutes; needs-tal lines count too (hardware, outside and consent are in person, the rest
+a look). A ticket whose epic still has other tickets open carries an "epic still open" chip. The controls bar under the
+hint line: **Group** (Effort, the default, or None), **Sort** (Shortest first, the default, Oldest first, Newest first),
+type buttons (All, Look, Listen, ... with counts) and a **Tag** select (only when a ticket has an area). Each is saved per
+browser (`checks.group`, `checks.sort`, `checks.kind`, `checks.tag`); a saved type or tag no ticket carries any more counts as
+All. The heading still counts every ticket before the type and tag filter. All controls are native, Tab-reachable, in the order
+Hide finished, (Open all, Close all), Group, Sort, types, Tag, then the list. In the top bar layout Up, Down, Home and End move
+between tickets across groups and Shift+Left / Shift+Right close or open all; in the sidebar layout the arrows step over the group heads.
+
 - **Overview (1)**: one sentence ("In Mixer: 1 thing needs you. 3 running, 2 ready.") and cards: Needs you,
   Running now, On the agenda, Finished lately, Open notes, Where the work is, Health. Every row opens its ticket.
   A link goes to the thing it names: a "Needs you" reading opens in Lanes; a question row opens its ticket window on the question card

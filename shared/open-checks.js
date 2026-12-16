@@ -7,8 +7,10 @@ import { flat, checkProgress, followUpsOf, reviewQueue, hiddenAsFinished, hasNee
 import { openInterpretations } from './interpretations.js';
 import { unsentNotes } from './review-notes.js';
 import { needsTalLinesByEpic } from './needs-tal-lines.js';
+import { ticketEffort } from './check-effort.js';
 
 const CLOSED = new Set(['done', 'archive']);
+const EPIC_DONE = new Set(['done', 'review', 'archive']);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const isTicked = c => !!c && (!!c.checked || !!c.handedTo);
@@ -31,7 +33,9 @@ export function openCheckTickets(doc, { hideAllTicked = true, now = new Date().t
   const readings = new Set(openInterpretations(doc).map(i => i.id));
   const nowMs = Date.parse(now);
   const rows = [];
-  for (const { task, section } of flat(doc)) {
+  const all = flat(doc);
+  const sectionOf = new Map(all.map(r => [r.task.id, r]));
+  for (const { task, section } of all) {
     const checks = (task.checks || []).filter(Boolean);
     const taskLines = lines.get(task.id) || [];
     if (!checks.length && !taskLines.length) continue;
@@ -43,6 +47,8 @@ export function openCheckTickets(doc, { hideAllTicked = true, now = new Date().t
     const unticked = checks.filter(c => !isTicked(c));
     const finished = unticked.length === 0 && taskLines.length === 0 && !(section === 'review' && hasNeedsTalLine(task));
     if (finished && hideAllTicked) continue;
+    const parent = task.parentId ? sectionOf.get(task.parentId) : null;
+    const epicOpen = !!parent && parent.task.type === 'epic' && !EPIC_DONE.has(parent.section);
     const progress = checkProgress(task);
     const handed = checks.filter(c => !c.checked && c.handedTo).length;
     rows.push({
@@ -58,6 +64,8 @@ export function openCheckTickets(doc, { hideAllTicked = true, now = new Date().t
       result: task.result || null,
       followUps: followUpsOf(doc, task.id),
       finished,
+      ...ticketEffort({ checks: unticked, lines: taskLines, finished }), // AGE472: kind + minutes
+      epicOpen,
       // PRO159: the chip on a finished row; '' when it waits on Tal after all (open ask or interpretation).
       ...(finished ? { waits: section !== 'review' ? 'All ticked, waits for the notes run' : readings.has(task.id) ? '' : finishedWaitText(task) } : {}),
     });

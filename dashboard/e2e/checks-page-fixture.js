@@ -1,11 +1,17 @@
 #!/usr/bin/env node
-// Synthetic CH_HOME for the Checks tab e2e (PRO143).
+// Synthetic CH_HOME for the Checks tab e2e (PRO143). Ids are real ticket ids (letters then digits): the page saves ticks per ticket.
 //   node dashboard/e2e/checks-page-fixture.js <dir>     (prints nothing; then CH_HOME=<dir> PORT=3142 node serve.js)
-//   C-OPEN   review ticket, 2 checks, one ticked                          -> shows
-//   C-DONE   review ticket, all checks ticked, one unsent note (stays in review) -> hidden by default, "finished" with the switch off
-//   E-PART   in-progress epic with one unticked check                     -> shows
-//   C-TICKB  in-progress task with one unticked check, entered after E-PART (AGE454: the side layout's selection moves to it when E-PART leaves)
-//   FRO9     done ticket named in C-OPEN's second check, which also carries a board link and a still -> its id is a button (FRO2246)
+//   COPEN1   review ticket, 2 checks, one ticked                          -> shows
+//   CDONE1   review ticket, all checks ticked, one unsent note (stays in review) -> hidden by default, "finished" with the switch off
+//   EPART1   in-progress epic with one unticked check                     -> shows
+//   CTICKB1  in-progress task with one unticked check, entered after EPART1 (AGE454: the side layout's selection moves to it when EPART1 leaves)
+//   AGE472 kinds (each gives the Checks page one group; default Group: Effort, Sort: Shortest first):
+//   CAUDIO1  task, one unticked audio check (Listen, ~3 min, added 11-02)
+//   CKID1    task, child of the in-progress epic EPART1, one unticked still (Look, ~1 min, "epic still open")
+//   CHARD1   task, one unticked check "Plug in the hardware controller and turn the knob" (In person, ~10 min)
+//   CHELD1   task, one unticked check held on an unmerged PR (Waiting, no estimate)
+//   Default order: COPEN1, CKID1 | CAUDIO1 | EPART1, CTICKB1 | CHARD1 | CHELD1 (kind groups, then entered order).
+//   FRO9     done ticket named in COPEN1's second check, which also carries a board link and a still -> its id is a button (FRO2246)
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -27,8 +33,8 @@ const doc = {
       id: 'review',
       name: 'Ready for review',
       tasks: [
-        base('C-OPEN', { type: 'task', result: result('2026-11-01T10:00:00Z'), checks: [check('Open it and look', true, '2026-11-01T10:00:00Z'), { ...check('Try the second thing, as in FRO9 and A4', false, '2026-11-01T10:00:00Z'), link: { label: 'Design board', url: 'https://claude.ai/artifact/example' }, image: 'C-OPEN/still.png' }] }),
-        base('C-DONE', {
+        base('COPEN1', { type: 'task', result: result('2026-11-01T10:00:00Z'), checks: [check('Open it and look', true, '2026-11-01T10:00:00Z'), { ...check('Try the second thing, as in FRO9 and A4', false, '2026-11-01T10:00:00Z'), link: { label: 'Design board', url: 'https://claude.ai/artifact/example' }, image: 'COPEN1/still.png' }] }),
+        base('CDONE1', {
           type: 'task',
           result: result('2026-10-20T10:00:00Z'),
           checks: [check('Everything looks right', true, '2026-10-20T10:00:00Z')],
@@ -41,13 +47,23 @@ const doc = {
       id: 'in-progress',
       name: 'In progress',
       tasks: [
-        base('E-PART', { type: 'epic', lane: 'a', result: result('2026-11-03T10:00:00Z'), checks: [check('Listen to the result', false, '2026-11-03T10:00:00Z')] }),
-        base('C-TICKB', { type: 'epic', lane: 'b', result: result('2026-11-04T10:00:00Z'), checks: [check('Look at the second result', false, '2026-11-04T10:00:00Z')] }),
+        base('EPART1', { type: 'epic', lane: 'a', result: result('2026-11-03T10:00:00Z'), checks: [check('Listen to the result', false, '2026-11-03T10:00:00Z')] }),
+        base('CAUDIO1', { type: 'task', result: result('2026-11-02T10:00:00Z'), checks: [{ ...check('Listen to the new sound', false, '2026-11-02T10:00:00Z'), audio: 'CAUDIO1/clip.wav' }] }),
+        base('CKID1', { type: 'task', parentId: 'EPART1', result: result('2026-11-06T10:00:00Z'), checks: [{ ...check('Look at the child result', false, '2026-11-06T10:00:00Z'), image: 'COPEN1/still.png' }] }),
+        base('CHARD1', { type: 'task', result: result('2026-11-07T10:00:00Z'), checks: [check('Plug in the hardware controller and turn the knob', false, '2026-11-07T10:00:00Z')] }),
+        base('CHELD1', { type: 'task', result: result('2026-11-08T10:00:00Z'), checks: [{ ...check('Try the branch build', false, '2026-11-08T10:00:00Z'), heldPr: { pr: 'https://github.com/example/repo/pull/1', branch: 'b' } }] }),
+        base('CTICKB1', { type: 'epic', lane: 'b', result: result('2026-11-04T10:00:00Z'), checks: [check('Look at the second result', false, '2026-11-04T10:00:00Z')] }),
       ],
     },
   ],
 };
 fs.writeFileSync(path.join(dir, 'tasks.json'), JSON.stringify(doc, null, 2));
-// A 1x1 PNG for C-OPEN's still.
-fs.mkdirSync(path.join(dir, 'evidence', 'C-OPEN'), { recursive: true });
-fs.writeFileSync(path.join(dir, 'evidence', 'C-OPEN', 'still.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64'));
+// A 1x1 PNG for COPEN1's still.
+fs.mkdirSync(path.join(dir, 'evidence', 'COPEN1'), { recursive: true });
+fs.writeFileSync(path.join(dir, 'evidence', 'COPEN1', 'still.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64'));
+// A tiny silent WAV for CAUDIO1's clip.
+fs.mkdirSync(path.join(dir, 'evidence', 'CAUDIO1'), { recursive: true });
+const wav = Buffer.alloc(44);
+wav.write('RIFF', 0); wav.writeUInt32LE(36, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36);
+fs.writeFileSync(path.join(dir, 'evidence', 'CAUDIO1', 'clip.wav'), wav);

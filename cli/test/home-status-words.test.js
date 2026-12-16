@@ -93,7 +93,7 @@ case "$*" in
   "run list"*) echo '${JSON.stringify(list)}' ;;
 esac
 `, { mode: 0o755 });
-  const failed = { status: 'completed', conclusion: 'failure', createdAt: ago(180), url: 'https://example.test/run/5', displayTitle: 'Proof the dough', headBranch: 'main', headSha: 'abc1234', event: 'push', databaseId: 5 };
+  const failed = { status: 'completed', conclusion: 'failure', createdAt: new Date(Date.now() - 180 * 60e3).toISOString() /* agoWords reads the real clock */, url: 'https://example.test/run/5', displayTitle: 'Proof the dough', headBranch: 'main', headSha: 'abc1234', event: 'push', databaseId: 5 };
   try {
     clearGhCache();
     write([failed]);
