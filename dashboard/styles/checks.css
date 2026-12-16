@@ -71,6 +71,33 @@
 .ck-detail .rp-chip-toggle { display: none; }
 .ck-detail .ck-finished, .ck-cards .ck-finished { opacity: .7; }
 
+/* AGE472: Group / Sort / type / Tag controls, group heads and the kind, effort and epic chips. */
+.ck-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: -6px; }
+.ck-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-secondary); }
+.ck-select {
+  padding: 3px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text-primary); font-size: 12.5px;
+}
+.ck-select:focus-visible, .ck-type:focus-visible, .ck-show-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ck-types { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.ck-type, .ck-show-all {
+  padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text-secondary); font-size: 12px; font-weight: 600; cursor: pointer; line-height: 1.3;
+}
+.ck-type:hover, .ck-show-all:hover { background: var(--surface-4); color: var(--text-primary); }
+.ck-type[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ck-group { display: flex; flex-direction: column; gap: 6px; }
+.ck-group + .ck-group { margin-top: 10px; }
+.ck-group-head, .ck-card-group { margin: 0; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.ck-card-group { list-style: none; padding: 6px 4px 0; }
+.ck-card-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.ck-kind-look { color: var(--rp-c-running); }
+.ck-kind-listen { color: var(--rp-c-ready); }
+.ck-kind-try { color: var(--rp-c-partial); }
+.ck-kind-person { color: var(--rp-cpick); }
+.ck-kind-waiting { color: var(--rp-c-later); }
+.ck-effort { color: var(--text-secondary); }
+
 @media (max-width: 900px) {
   .ck-split { grid-template-columns: minmax(0, 1fr); }
   .ck-cards { position: static; max-height: 240px; }

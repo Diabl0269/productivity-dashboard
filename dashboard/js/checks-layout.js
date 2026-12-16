@@ -5,6 +5,7 @@
 
 import { renderReviewList } from './run-plan-review.js';
 import { el, shortDate } from './run-plan-util.js';
+import { rowChips } from './checks-controls.js';
 
 const FOCUSABLE = 'input, textarea, select, button, a[href], [tabindex="0"]';
 const typing = (t) => !!t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
@@ -53,7 +54,9 @@ function card(row, selected) {
   const date = shortDate(row.enteredAt);
   if (date) top.appendChild(el('span', 'ck-card-date', date));
   li.append(top, el('div', 'ck-card-title', row.title));
-  li.appendChild(el('span', 'rp-chip rp-chip-review', `${row.checks.done}/${row.checks.total} checked`));
+  const chips = el('div', 'ck-card-chips');
+  chips.append(...rowChips(row), el('span', 'rp-chip rp-chip-review', `${row.checks.done}/${row.checks.total} checked`));
+  li.appendChild(chips);
   return li;
 }
 
@@ -74,11 +77,19 @@ export function restoreFocus(root, cap) {
   else if (cap.detail >= 0) [...(root.querySelector('.ck-detail')?.querySelectorAll(FOCUSABLE) || [])][cap.detail]?.focus({ preventScroll: true });
 }
 
+/** A group's heading in the card list: not focusable, not an option. */
+function groupHeader(group) {
+  const li = el('li', 'ck-card-group', `${group.label} (${group.rows.length})`);
+  li.setAttribute('role', 'presentation');
+  return li;
+}
+
 /**
- * The master-detail block. `selectedId` is already valid (checks-view.js picks it with layout.js nextSelection);
+ * The master-detail block. `rows` are in displayed order; `groups` (or null) put headers between the cards.
+ * `selectedId` is already valid (checks-view.js picks it with layout.js nextSelection);
  * `onSelect(id)` lets the page remember a new choice.
  */
-export function renderMasterDetail({ page, rows, selectedId, onSelect }) {
+export function renderMasterDetail({ page, rows, groups, selectedId, onSelect }) {
   const wrap = el('div', 'ck-split');
   const list = el('ul', 'ck-cards');
   list.setAttribute('role', 'listbox');
@@ -105,6 +116,7 @@ export function renderMasterDetail({ page, rows, selectedId, onSelect }) {
     current = id;
     onSelect(id);
     for (const c of list.children) {
+      if (!c.dataset.ckCard) continue; // a group heading
       const on = c.dataset.ckCard === id;
       c.classList.toggle('ck-selected', on);
       c.setAttribute('aria-selected', on ? 'true' : 'false');
@@ -115,11 +127,12 @@ export function renderMasterDetail({ page, rows, selectedId, onSelect }) {
     if (focus) c?.focus(); else c?.scrollIntoView?.({ block: 'nearest' });
   };
 
-  for (const row of rows) {
+  const addCard = (row) => {
     const c = card(row, row.id === current);
     c.addEventListener('click', () => select(row.id, true));
     list.appendChild(c);
-  }
+  };
+  if (groups) for (const g of groups) { list.appendChild(groupHeader(g)); g.rows.forEach(addCard); } else rows.forEach(addCard);
   list.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const ids = rows.map(r => r.id);
