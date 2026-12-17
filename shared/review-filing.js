@@ -16,6 +16,7 @@
  * Pure (no fs, no DOM); used by the CLI and the dashboard.
  */
 
+import { startsSession } from './ask-start-now.js';
 import { epicOf, allChecksTicked, REVIEW_SECTION } from './review.js';
 import { unsentNotes, hasUnsentNotes, freeNotes, freeSource, freeHandle, isFreeSource, FREE_ID } from './review-notes.js';
 import { laneDisplayName } from './run-plan.js';
@@ -61,7 +62,7 @@ export function pendingAnswers(doc, { ticket } = {}) {
   for (const { task, section } of rows(doc)) {
     if (!ANSWER_SECTIONS.includes(section) || (ticket && task.id !== ticket)) continue;
     for (const ask of task.asks || []) {
-      if (!ask || ask.state !== 'answered' || !ask.answer || ask.filedAs || answerHasNote(task, ask)) continue;
+      if (!ask || ask.state !== 'answered' || !ask.answer || ask.filedAs || answerHasNote(task, ask) || startsSession(ask.text, ask.answer)) continue;
       out.push({ task, section, ask, handle: askHandle(task, ask) });
     }
   }
