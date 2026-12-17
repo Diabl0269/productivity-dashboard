@@ -5,6 +5,11 @@
 export const MAC_CARD_PREFIX = 'Needs you at the Mac';
 export const START_NOW_MARK = '(opened from the card)';
 
+/** PRO212: a stored answer that only started a session (A on a Mac card): nothing to file from it. */
+export function startsSession(question, answer) {
+  return String(question || '').startsWith(MAC_CARD_PREFIX) && /^A: Start it now\b/i.test(String(answer || ''));
+}
+
 /** Walk parentId up from the ticket to the nearest epic; falls back to the direct parent, else ''. */
 export function parentEpicId(tasksBySection, ticketId) {
   const byId = new Map();

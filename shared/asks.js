@@ -43,6 +43,7 @@ import {
   evidencePathError, videoPathError, audioPathError, projectPathError, tidyEvidencePath, epicOf,
 } from './review.js';
 import { addReviewNote } from './review-notes.js';
+import { START_NOW_MARK, startsSession } from './ask-start-now.js';
 import { tagError, tagOfAsk } from './ask-tags.js';
 import { epicsToUnpin, unpinFromPlan, closeIfReviewComplete, isPickCheckText } from './review.js';
 import { planFiling, applyFiling } from './review-filing.js';
@@ -608,8 +609,13 @@ export function resolveAsk(task, key, {
   const question = ask.text;
   const linked = ask.checkRefs || [];
   // `options`: the card's options, for a twin ask on another ticket that has none of its own.
-  const opt = (ask.options || options || []).find(o => o.key === text.toUpperCase());
-  const said = opt ? `${opt.key}: ${opt.text}` : text;
+  // PRO212: Start it now stores the option's own text plus START_NOW_MARK, which is a pick, not free text.
+  const choices = ask.options || options || [];
+  const picked = choices.find(o => o.key === text.toUpperCase());
+  const opt = picked || choices.find(o => text === `${o.key}: ${o.text} ${START_NOW_MARK}`);
+  const said = picked ? `${picked.key}: ${picked.text}` : text; // the mark stays: autorun reads it
+  // Starting a session leaves nothing to file, on any ticket, closed ones included.
+  const sessionStart = startsSession(question, said);
   if (ask.key === 'W') {
     // nothing stored to mark: clearing waitingOn below ends the row
   } else if (ask.legacy) {
@@ -628,7 +634,7 @@ export function resolveAsk(task, key, {
   if (action === 'park') {
     out.decision = { at: now, text: `${by} ${day}: parked "${question}": ${said || 'not now'}` };
     out.park = !CLOSED_SECTIONS.includes(section) && section !== 'backlog';
-  } else if (CLOSED_SECTIONS.includes(section) || (action === 'answer' && !opt && isFinished(task, section, isLive, ask.readBy || (ask.key !== 'W' && !ask.legacy ? task.asks.find(a => String(a.n) === ask.key)?.readBy : undefined)))) {
+  } else if (!sessionStart && (CLOSED_SECTIONS.includes(section) || (action === 'answer' && !opt && isFinished(task, section, isLive, ask.readBy || (ask.key !== 'W' && !ask.legacy ? task.asks.find(a => String(a.n) === ask.key)?.readBy : undefined))))) {
     const own = ask.key !== 'W' && !ask.legacy ? task.asks.find(a => String(a.n) === ask.key) : null;
     if (filedTo) {
       if (own) own.filedAs = filedTo;
