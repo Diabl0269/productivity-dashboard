@@ -33,14 +33,26 @@ const copy = (v) => JSON.parse(JSON.stringify(v));
 let base = null; // { loadedFrom, raw: Map, canon: Map, sections: [{ id, name, ids }], topRaw, topCanon, moved, text }
 
 /** Tests: forget the cached base. */
-export function resetTicketSave() { base = null; }
+export function resetTicketSave() { base = null; deferredFill = null; }
 
 /** The base for the loaded text, rebuilt only when a whole load replaced that text. */
 function syncBase() {
   const text = getLoadedTaskContent();
   if (!text) return null;
-  if (!base || base.loadedFrom !== text) base = baseFromText(text);
+  if (!base || base.loadedFrom !== text) {
+    base = baseFromText(text);
+    // PRO200: fills that arrived before the base existed go in now, as if they had been applied eagerly.
+    const queued = deferredFill && deferredFill.text === text ? deferredFill.tickets : [];
+    deferredFill = null;
+    fillNow(queued);
+  }
   return base;
+}
+
+/** PRO200: is the save base built for the loaded text? (Opening a ticket must not be what builds it.) */
+export function isBaseBuilt() {
+  const text = getLoadedTaskContent();
+  return !!text && !!base && base.loadedFrom === text;
 }
 
 function baseMoved() {
@@ -50,6 +62,7 @@ function baseMoved() {
 }
 
 setBaseTextSource((loaded) => {
+  if (deferredFill && deferredFill.text === loaded) syncBase(); // the text asked for must hold the waiting fills (rare: restore, whole-fetch poll)
   if (!base || base.loadedFrom !== loaded || !base.moved) return null;
   if (base.text === null) base.text = textOfBase();
   return base.text;
@@ -110,8 +123,26 @@ export function baseCanonOf(id) {
 let saving = false;
 let pendingFill = [];
 
+// PRO200: the base holds raw + canonical text for every ticket, so building it on the first ticket opened cost
+// about 6 MB of heap on a 4,200-ticket tracker. While it is not built, fills wait here (only the tickets opened,
+// tied to the loaded text they were fetched against) and syncBase applies them the moment it is built, so the
+// base is the same as with eager fills. A whole load with new text drops them: the new text is the truth.
+let deferredFill = null; // { text, tickets }
+
 function applyFill(tickets) {
-  if (!tickets.length || !syncBase()) return;
+  if (!tickets.length) return;
+  if (!isBaseBuilt()) {
+    const text = getLoadedTaskContent();
+    if (!text) return;
+    if (!deferredFill || deferredFill.text !== text) deferredFill = { text, tickets: [] };
+    deferredFill.tickets.push(...tickets.map(copy)); // a copy now: screens edit the rows' objects in place
+    return;
+  }
+  fillNow(tickets);
+}
+
+function fillNow(tickets) {
+  if (!tickets.length || !base) return;
   const sectionOf = new Map();
   for (const s of base.sections) for (const id of s.ids) sectionOf.set(id, s.id);
   let changed = false;

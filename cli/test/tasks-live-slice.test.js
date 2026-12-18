@@ -324,6 +324,7 @@ test('ensureArchiveFull fills the whole archive once; an edited stub is left to 
   const root = makeRoot();
   await withTab(root, async ({ state, log }) => {
     find(state, 'Z2').title = 'edited stub, never filled';
+    state.hasChanges = true; // what markChanged does
     assert.equal(await full.ensureArchiveFull(), true);
     await full.ensureArchiveFull();
     assert.equal(log.filter((l) => l.url.startsWith('/api/tickets?all=1')).length, 1, 'memoised');
@@ -519,5 +520,36 @@ test('two in-place edits of `result` in a row both reach the server (the base do
     await drop('one');
     await drop('two');
     assert.deepEqual(fileJson(root, 'A1').result.unverified, ['three']);
+  });
+});
+
+test('PRO200: opening a ticket does not build the save base; the base built later holds the filled ticket', async () => {
+  const root = makeRoot();
+  await withTab(root, async ({ state }) => {
+    assert.equal(ticketIo.isBaseBuilt(), false, 'a load alone builds no base');
+    assert.equal(await full.ensureFull(['Z1']), true);
+    assert.equal(find(state, 'Z1').stub, false, 'the row was still filled');
+    assert.equal(find(state, 'Z1').description, 'long description of Z1');
+    assert.equal(ticketIo.isBaseBuilt(), false, 'a fill before the base exists does not build it');
+
+    find(state, 'Z1').title = 'renamed Z1'; // the first save builds the base and applies the waiting fill
+    state.hasChanges = true;
+    assert.equal((await ticketIo.saveChangedTickets(state)).done, true);
+    assert.equal(ticketIo.isBaseBuilt(), true);
+    const z1 = JSON.parse(loader.getLastTaskContent()).sections[2].tasks.find((t) => t.id === 'Z1');
+    assert.equal(z1.stub, undefined);
+    assert.equal(z1.description, 'long description of Z1');
+    assert.equal(fileJson(root, 'Z1').description, 'long description of Z1');
+  });
+});
+
+test('PRO200: an edited stub is not overwritten by a fill, with or without a base', async () => {
+  const root = makeRoot();
+  await withTab(root, async ({ state }) => {
+    find(state, 'Z2').title = 'mine';
+    state.hasChanges = true; // what markChanged does
+    assert.equal(await full.ensureFull(['Z2']), true);
+    assert.equal(find(state, 'Z2').stub, true);
+    assert.equal(find(state, 'Z2').title, 'mine');
   });
 });
