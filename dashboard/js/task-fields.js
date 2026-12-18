@@ -71,10 +71,10 @@ export function dueBadgeHtml(task) {
 }
 
 /** Flat map of taskId → task across all sections. */
-export function indexTasksById(tasksBySection) {
+export function indexTasksById(bySection) {
   const map = new Map();
-  if (!tasksBySection) return map;
-  for (const list of Object.values(tasksBySection)) {
+  if (!bySection) return map;
+  for (const list of Object.values(bySection)) {
     for (const t of list || []) {
       if (t.taskId) map.set(t.taskId, t);
     }
@@ -86,10 +86,10 @@ export function indexTasksById(tasksBySection) {
  * Peer deps that are still unresolved (not done/archive/checked).
  * @returns {string[]} unresolved task ids
  */
-export function unresolvedBlockedBy(task, tasksBySection, byId) {
+export function unresolvedBlockedBy(task, bySection, byId) {
   const deps = Array.isArray(task.blockedBy) ? task.blockedBy : [];
   if (deps.length === 0) return [];
-  const index = byId || indexTasksById(tasksBySection);
+  const index = byId || indexTasksById(bySection);
   return deps.filter(id => {
     const dep = index.get(id);
     if (!dep) return true; // missing = still blocking
@@ -100,9 +100,9 @@ export function unresolvedBlockedBy(task, tasksBySection, byId) {
 }
 
 /** True if flagged blocked OR has unresolved peer deps. Pass a prebuilt `byId` in loops. */
-export function isEffectivelyBlocked(task, tasksBySection, byId) {
+export function isEffectivelyBlocked(task, bySection, byId) {
   if (task.blocked) return true;
-  return unresolvedBlockedBy(task, tasksBySection, byId).length > 0;
+  return unresolvedBlockedBy(task, bySection, byId).length > 0;
 }
 
 /** True when a task is finished (checkbox or done/archive column). */
@@ -151,10 +151,10 @@ export function linksAffordanceHtml(task) {
   return `<span class="task-links-badge" title="${escapeHtml(title)}">${n} link${n === 1 ? '' : 's'}</span>`;
 }
 
-export function blockedIndicatorHtml(task, tasksBySection) {
-  if (!isEffectivelyBlocked(task, tasksBySection)) return '';
+export function blockedIndicatorHtml(task, bySection) {
+  if (!isEffectivelyBlocked(task, bySection)) return '';
   const waiting = task.waitingOn ? `Waiting on ${task.waitingOn}` : 'Blocked';
-  const deps = unresolvedBlockedBy(task, tasksBySection);
+  const deps = unresolvedBlockedBy(task, bySection);
   const depHint = deps.length ? ` (deps: ${deps.join(', ')})` : '';
   return `<span class="task-blocked-badge" title="${escapeHtml(waiting + depHint)}">Blocked</span>`;
 }
@@ -462,7 +462,7 @@ export function advanceDateByRecurrence(ymd, recurrence) {
  * overdue > due today > high priority unblocked in-progress > soon > rest
  * Skips snoozed tasks. Boosts next unblocked child of epics.
  */
-export function focusScore(task, tasksBySection, now = new Date()) {
+export function focusScore(task, bySection, now = new Date()) {
   if (!task || task.checked) return -Infinity;
   const sec = task.section || '';
   if (sec === 'done' || sec === 'archive' || sec === REVIEW_SECTION || sec === 'backlog' || sec === 'inbox') return -Infinity;
@@ -488,14 +488,14 @@ export function focusScore(task, tasksBySection, now = new Date()) {
   if (sec === 'in-progress') score += 150;
   else if (sec === 'todo') score += 50;
 
-  if (isEffectivelyBlocked(task, tasksBySection)) score -= 300;
+  if (isEffectivelyBlocked(task, bySection)) score -= 300;
 
   // Boost next-action children of epics
   if (task.parentId) {
-    const byId = indexTasksById(tasksBySection);
+    const byId = indexTasksById(bySection);
     const parent = byId.get(task.parentId);
     if (parent && (parent.type === 'epic' || parent.type === 'Epic')) {
-      const next = nextActionForEpic(parent, tasksBySection, now);
+      const next = nextActionForEpic(parent, bySection, now);
       if (next && next.taskId === task.taskId) score += 250;
     }
   }
@@ -536,10 +536,10 @@ export function isWaitingReminder(task, waitingReminderDays = 5, now = new Date(
 /**
  * Next unblocked, incomplete child of an epic (prefer todo/in-progress order).
  */
-export function nextActionForEpic(epic, tasksBySection, now = new Date()) {
+export function nextActionForEpic(epic, bySection, now = new Date()) {
   if (!epic?.taskId) return null;
   const children = [];
-  for (const list of Object.values(tasksBySection || {})) {
+  for (const list of Object.values(bySection || {})) {
     for (const t of list || []) {
       if (t.parentId === epic.taskId && !t.checked) {
         const sec = t.section || '';
@@ -554,7 +554,7 @@ export function nextActionForEpic(epic, tasksBySection, now = new Date()) {
   });
   for (const c of children) {
     if (isSnoozed(c, now)) continue;
-    if (isEffectivelyBlocked(c, tasksBySection)) continue;
+    if (isEffectivelyBlocked(c, bySection)) continue;
     return c;
   }
   return children[0] || null;
@@ -615,9 +615,9 @@ export function modelBadgeHtml(task) {
   return `<span class="model-badge" title="Model: ${escapeHtml(label)}">${escapeHtml(label)}</span>`;
 }
 
-export function collectModels(tasksBySection) {
+export function collectModels(bySection) {
   const set = new Set();
-  for (const list of Object.values(tasksBySection || {})) {
+  for (const list of Object.values(bySection || {})) {
     for (const t of list || []) {
       const m = normalizeModel(t.model);
       if (m) set.add(m);
@@ -627,11 +627,11 @@ export function collectModels(tasksBySection) {
 }
 
 /** Workload rows by project slug. */
-export function workloadByProject(tasksBySection, projects = []) {
+export function workloadByProject(bySection, projects = []) {
   const nameById = new Map((projects || []).map(p => [p.id, p.name || p.id]));
   const map = new Map();
   for (const sec of ['in-progress', 'todo', 'inbox']) {
-    for (const t of (tasksBySection[sec] || [])) {
+    for (const t of (bySection[sec] || [])) {
       if (t.checked) continue;
       const pid = (t.project || '').trim() || 'Unassigned';
       if (!map.has(pid)) {
@@ -653,16 +653,16 @@ export function workloadByProject(tasksBySection, projects = []) {
 }
 
 /** Planned estimate minutes for capacity widget. */
-export function plannedCapacityMinutes(tasksBySection, dailyPlan) {
+export function plannedCapacityMinutes(bySection, dailyPlan) {
   let total = 0;
   const pinned = new Set(dailyPlan?.taskIds || []);
-  const byId = indexTasksById(tasksBySection);
+  const byId = indexTasksById(bySection);
   for (const id of pinned) {
     const t = byId.get(id);
     if (t && typeof t.estimateMinutes === 'number') total += t.estimateMinutes;
   }
   for (const sec of ['todo', 'in-progress']) {
-    for (const t of (tasksBySection[sec] || [])) {
+    for (const t of (bySection[sec] || [])) {
       if (t.checked) continue;
       if (pinned.has(t.taskId)) continue;
       if (typeof t.estimateMinutes === 'number') total += t.estimateMinutes;
@@ -671,9 +671,9 @@ export function plannedCapacityMinutes(tasksBySection, dailyPlan) {
   return total;
 }
 
-export function collectProjects(tasksBySection, metaProjects = []) {
+export function collectProjects(bySection, metaProjects = []) {
   const set = new Set((metaProjects || []).map(p => p.id));
-  for (const list of Object.values(tasksBySection || {})) {
+  for (const list of Object.values(bySection || {})) {
     for (const t of list || []) {
       if (t.project) set.add(t.project);
     }
@@ -682,24 +682,24 @@ export function collectProjects(tasksBySection, metaProjects = []) {
 }
 
 /** Active tasks sorted by focusScore descending. */
-export function rankFocusTasks(tasksBySection, limit = 8, now = new Date()) {
+export function rankFocusTasks(bySection, limit = 8, now = new Date()) {
   const list = [];
   for (const sec of ['in-progress', 'todo']) {
-    for (const t of (tasksBySection[sec] || [])) {
+    for (const t of (bySection[sec] || [])) {
       if (t.checked) continue;
       if (isSnoozed(t, now)) continue;
       list.push(t);
     }
   }
-  list.sort((a, b) => focusScore(b, tasksBySection, now) - focusScore(a, tasksBySection, now));
+  list.sort((a, b) => focusScore(b, bySection, now) - focusScore(a, bySection, now));
   return list.slice(0, limit);
 }
 
 /** Workload rows: { assignee, estimateMinutes, count } for active tasks. */
-export function workloadByAssignee(tasksBySection) {
+export function workloadByAssignee(bySection) {
   const map = new Map();
   for (const sec of ['in-progress', 'todo']) {
-    for (const t of (tasksBySection[sec] || [])) {
+    for (const t of (bySection[sec] || [])) {
       if (t.checked) continue;
       const who = (t.assignee || '').trim() || 'Unassigned';
       if (!map.has(who)) map.set(who, { assignee: who, estimateMinutes: 0, count: 0 });
@@ -712,7 +712,7 @@ export function workloadByAssignee(tasksBySection) {
 }
 
 /** Collect tasks with dueDate (or startDate) in a month window for calendar. */
-export function tasksForCalendarMonth(tasksBySection, year, month /* 0-based */) {
+export function tasksForCalendarMonth(bySection, year, month /* 0-based */) {
   const byDay = new Map(); // ymd -> tasks[]
   const add = (ymd, task) => {
     if (!ymd) return;
@@ -721,7 +721,7 @@ export function tasksForCalendarMonth(tasksBySection, year, month /* 0-based */)
     if (!byDay.has(ymd)) byDay.set(ymd, []);
     byDay.get(ymd).push(task);
   };
-  for (const list of Object.values(tasksBySection || {})) {
+  for (const list of Object.values(bySection || {})) {
     for (const t of list || []) {
       if (t.section === 'archive') continue;
       add(t.dueDate, t);
@@ -742,9 +742,9 @@ export function tasksForCalendarMonth(tasksBySection, year, month /* 0-based */)
 }
 
 /** Edges for dependency graph: { from, to } where to is blocked by from. */
-export function dependencyEdges(tasksBySection) {
+export function dependencyEdges(bySection) {
   const edges = [];
-  const byId = indexTasksById(tasksBySection);
+  const byId = indexTasksById(bySection);
   for (const t of byId.values()) {
     for (const dep of (t.blockedBy || [])) {
       edges.push({ from: dep, to: t.taskId, fromTask: byId.get(dep), toTask: t });
@@ -757,11 +757,11 @@ export function dependencyEdges(tasksBySection) {
  * True when `task` is the epic or a direct/indirect child of `epicId`.
  * Pass a prebuilt `byId` (indexTasksById) when calling in a loop.
  */
-export function taskUnderEpic(task, epicId, tasksBySection, byId) {
+export function taskUnderEpic(task, epicId, bySection, byId) {
   if (!task || !epicId) return false;
   if (task.taskId === epicId) return true;
   if (!task.parentId) return false;
-  const index = byId || indexTasksById(tasksBySection);
+  const index = byId || indexTasksById(bySection);
   let cur = task;
   const seen = new Set();
   while (cur?.parentId && !seen.has(cur.parentId)) {
@@ -777,10 +777,10 @@ export function taskUnderEpic(task, epicId, tasksBySection, byId) {
  * parentId chain, cycle-safe). One pass; equals counting `taskUnderEpic` per epic.
  * Only ids that appear as a task or an ancestor get an entry.
  */
-export function countTasksUnderEpics(tasksBySection, byId) {
-  const index = byId || indexTasksById(tasksBySection);
+export function countTasksUnderEpics(bySection, byId) {
+  const index = byId || indexTasksById(bySection);
   const counts = new Map();
-  for (const list of Object.values(tasksBySection || {})) {
+  for (const list of Object.values(bySection || {})) {
     for (const t of list || []) {
       const matched = new Set();
       if (t.taskId) matched.add(t.taskId);
@@ -803,7 +803,7 @@ export function countTasksUnderEpics(tasksBySection, byId) {
  * filters: { priorities:Set, types:Set, due:Set, labels:Set, sections:Set,
  *            hasParent:bool|null, blocked:bool|null, parentEpics:Set }
  */
-export function taskMatchesFacets(task, filters, tasksBySection, byId) {
+export function taskMatchesFacets(task, filters, bySection, byId) {
   if (!filters) return true;
 
   if (filters.sections && filters.sections.size > 0) {
@@ -836,8 +836,8 @@ export function taskMatchesFacets(task, filters, tasksBySection, byId) {
   }
   if (filters.hasParent === true && !task.parentId) return false;
   if (filters.hasParent === false && task.parentId) return false;
-  if (filters.blocked === true && !isEffectivelyBlocked(task, tasksBySection, byId)) return false;
-  if (filters.blocked === false && isEffectivelyBlocked(task, tasksBySection, byId)) return false;
+  if (filters.blocked === true && !isEffectivelyBlocked(task, bySection, byId)) return false;
+  if (filters.blocked === false && isEffectivelyBlocked(task, bySection, byId)) return false;
   if (filters.dueExact && task.dueDate !== filters.dueExact && task.startDate !== filters.dueExact) {
     return false;
   }
@@ -856,9 +856,9 @@ export function taskMatchesFacets(task, filters, tasksBySection, byId) {
   if (filters.snoozed === false && isSnoozed(task)) return false;
   if (filters.parentEpics && filters.parentEpics.size > 0) {
     let ok = false;
-    const index = byId || indexTasksById(tasksBySection);
+    const index = byId || indexTasksById(bySection);
     for (const epicId of filters.parentEpics) {
-      if (taskUnderEpic(task, epicId, tasksBySection, index)) { ok = true; break; }
+      if (taskUnderEpic(task, epicId, bySection, index)) { ok = true; break; }
     }
     if (!ok) return false;
   }
@@ -867,9 +867,9 @@ export function taskMatchesFacets(task, filters, tasksBySection, byId) {
 }
 
 /** Collect unique labels across all tasks. */
-export function collectLabels(tasksBySection) {
+export function collectLabels(bySection) {
   const set = new Set();
-  for (const list of Object.values(tasksBySection || {})) {
+  for (const list of Object.values(bySection || {})) {
     for (const t of list || []) {
       for (const l of (t.labels || [])) set.add(l);
     }
@@ -877,9 +877,9 @@ export function collectLabels(tasksBySection) {
   return [...set].sort((a, b) => a.localeCompare(b));
 }
 
-export function collectAssignees(tasksBySection) {
+export function collectAssignees(bySection) {
   const set = new Set();
-  for (const list of Object.values(tasksBySection || {})) {
+  for (const list of Object.values(bySection || {})) {
     for (const t of list || []) {
       if (t.assignee) set.add(t.assignee);
     }
@@ -888,10 +888,10 @@ export function collectAssignees(tasksBySection) {
 }
 
 /** Sum estimateMinutes for tasks in given section ids. */
-export function sumEstimates(tasksBySection, sectionIds) {
+export function sumEstimates(bySection, sectionIds) {
   let total = 0;
   for (const id of sectionIds) {
-    for (const t of (tasksBySection[id] || [])) {
+    for (const t of (bySection[id] || [])) {
       if (typeof t.estimateMinutes === 'number') total += t.estimateMinutes;
     }
   }
@@ -899,9 +899,9 @@ export function sumEstimates(tasksBySection, sectionIds) {
 }
 
 /** Candidate task ids for blockedBy picker (exclude self). */
-export function blockedByCandidates(tasksBySection, excludeTaskId) {
+export function blockedByCandidates(bySection, excludeTaskId) {
   const out = [];
-  for (const list of Object.values(tasksBySection || {})) {
+  for (const list of Object.values(bySection || {})) {
     for (const t of list || []) {
       if (t.taskId && t.taskId !== excludeTaskId) {
         out.push(t);

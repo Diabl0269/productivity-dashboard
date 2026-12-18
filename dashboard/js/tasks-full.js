@@ -1,8 +1,7 @@
 // tasks-full.js - PRO168, PRO200: tickets arrive as summaries (stubs: the live slice) unless hot; this loads them in
 // full on demand.
 //
-// ensureFull(ids): the given stubs (task detail, writers). ensureArchiveFull(): every stub in every section (a
-// backup or whole-tracker save; PRO202 removes it). A full ticket replaces an unedited stub row in place (same
+// ensureFull(ids): the given stubs (task detail, writers; ticket-store.js ensureAllFull() asks for every one). A full ticket replaces an unedited stub row in place (same
 // object, so open views keep it; loadTicketRow sets stub: false); an edited stub is left alone, the server save merges it with the stored
 // ticket (PRO166). Every fetch failure (an older server has no GET /api/tickets) is a quiet no-op.
 
@@ -12,13 +11,11 @@ import { baseCanonOf, fillBase, isBaseBuilt } from './tasks-ticket-io.js';
 const CHUNK = 200;
 
 let getState = null;
-let getRenderTasks = null;
 let onFilled = null;
 
 /** Late-bound like the other modules (tasks-main.js wires it) so this file never imports the view code. */
-export function setFullCallbacks({ stateFn, renderFn, filledFn }) {
+export function setFullCallbacks({ stateFn, filledFn }) {
   getState = stateFn;
-  getRenderTasks = renderFn || null; // after the whole archive: re-run filters and searches
   onFilled = filledFn || null; // after single tickets: nothing on screen changed, only caches are old
 }
 
@@ -40,14 +37,6 @@ export function assignRowInPlace(row, loaded) {
   Object.assign(row, next);
   return row;
 }
-
-function stubCount(state) {
-  let n = 0;
-  for (const s of state?.sections || []) for (const t of state.tasks?.[s.id] || []) if (isStub(t)) n++;
-  return n;
-}
-
-export function stateHasStubs(state) { return stubCount(state) > 0; }
 
 /** Put fetched full tickets into the state rows and the save base. Returns true when a row changed. */
 function applyTickets(state, tickets) {
@@ -84,10 +73,9 @@ async function fetchTickets(query) {
   } catch { return null; }
 }
 
-function finish(state, tickets, { redraw = false } = {}) {
+function finish(state, tickets) {
   if (!applyTickets(state, tickets)) return;
-  if (redraw) getRenderTasks?.()();
-  else onFilled?.();
+  onFilled?.();
 }
 
 const inflight = new Map(); // ticket id -> promise of its chunk
@@ -119,28 +107,5 @@ export async function ensureFull(ids) {
   return (await Promise.all(waits)).every(Boolean);
 }
 
-let archiveRun = null; // { promise, done, remaining }: once per page, redone when a reload brings stubs back
-
-/** Load every stub in full (all sections, PRO200). Memoised; resolves false when it could not. */
-export function ensureArchiveFull() {
-  const state = getState?.();
-  if (!state) return Promise.resolve(false);
-  const left = stubCount(state);
-  if (archiveRun && archiveRun.done && left > archiveRun.remaining) archiveRun = null; // a reload brought stubs back
-  if (!archiveRun && left === 0) return Promise.resolve(true);
-  if (archiveRun) return archiveRun.promise;
-  const run = { done: false, remaining: 0, promise: null };
-  run.promise = (async () => {
-    const tickets = await fetchTickets('all=1');
-    if (!tickets) { archiveRun = null; return false; }
-    finish(state, tickets, { redraw: true });
-    run.remaining = stubCount(state);
-    run.done = true;
-    return true;
-  })();
-  archiveRun = run;
-  return run.promise;
-}
-
-/** Tests: forget the memoised archive load and in-flight requests. */
-export function resetFull() { archiveRun = null; inflight.clear(); }
+/** Tests: forget in-flight requests. */
+export function resetFull() { inflight.clear(); }

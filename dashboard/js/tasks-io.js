@@ -1,8 +1,8 @@
 // tasks-io.js - Auto-save, file watching, markChanged
 
 import { todayStr } from './tasks-parser.js';
-import { serializeTasksJson } from './tasks-json.js';
 import { showStatus, showSaved, showStatusAction } from './state.js';
+import { serialize as serializeStore, replaceAll } from './ticket-store.js';
 import { saveChangedTickets, MAX_CONFLICT_RETRIES } from './tasks-ticket-io.js';
 
 export { MAX_CONFLICT_RETRIES };
@@ -81,7 +81,7 @@ export async function autoSave() {
       if (!perTicket.done) throw new Error(saveFailure(perTicket.why));
       if (perTicket.merged) { merged = true; getRenderTasks()(); }
     } else {
-      const content = serializeTasksJson(state.sections, state.tasks, state.ticketTypes, state.meta);
+      const content = serializeStore();
       const writable = await state.taskFileHandle.createWritable();
       await writable.write(content);
       await writable.close();
@@ -139,13 +139,7 @@ export async function checkForExternalChanges() {
       const content = await file.text();
       if (state.hasChanges || isSaving) return;
       const result = getParseTaskMarkdown()(content);
-      state.sections.length = 0;
-      state.sections.push(...result.sections);
-      // Clear and repopulate tasks
-      for (const key of Object.keys(state.tasks)) delete state.tasks[key];
-      Object.assign(state.tasks, result.tasks);
-      if (result.ticketTypes) state.ticketTypes = result.ticketTypes;
-      if (result.meta) state.meta = result.meta;
+      replaceAll(result);
       getRenderTasks()();
       showStatus('Reloaded');
     }

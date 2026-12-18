@@ -60,8 +60,8 @@ export async function handleTicketsSave(req, res, { dataRoot, corsHeaders, readB
 }
 
 /**
- * GET /api/tickets?ids=A,B,C, ?section=archive or ?all=1 (PRO168, PRO200): the full tickets the live slice sends as
- * summaries. `all=1` is every ticket (a whole-tracker save or backup fills every summary first). In the split layout
+ * GET /api/tickets?ids=A,B,C (PRO168, PRO200, PRO202): the full tickets the live slice sends as summaries (a backup or an
+ * id rename asks for every id, 200 at a time). In the split layout
  * `ids` reads only those tickets' files. Replies { tickets: [ticket], missing: [id] }; gzip when the client accepts it.
  */
 export async function handleTicketsGet(req, res, { dataRoot, corsHeaders, url }) {
@@ -83,17 +83,7 @@ export async function handleTicketsGet(req, res, { dataRoot, corsHeaders, url })
     const tf = await import('../shared/tasks-files.js');
     if (tf.tasksLayout(dataRoot) === 'none') { send(404, { error: 'tasks.json not found' }); return; }
     const ids = url.searchParams.get('ids');
-    const section = url.searchParams.get('section');
-    if (url.searchParams.get('all') === '1') {
-      send(200, { tickets: (tf.readTasksDoc(dataRoot).sections || []).flatMap((s) => s.tasks || []), missing: [] });
-      return;
-    }
-    if (section !== null) {
-      const sec = (tf.readTasksDoc(dataRoot).sections || []).find((s) => s.id === section);
-      send(200, { tickets: sec ? sec.tasks : [], missing: [] });
-      return;
-    }
-    if (ids === null) { send(400, { error: 'give ?ids=A,B, ?section=archive or ?all=1' }); return; }
+    if (ids === null) { send(400, { error: 'give ?ids=A,B' }); return; }
     const list = ids.split(',').filter(Boolean);
     if (!list.length || list.length > MAX_TICKET_IDS) { send(400, { error: `between 1 and ${MAX_TICKET_IDS} ids` }); return; }
     const bad = list.find((id) => !TICKET_ID.test(id));

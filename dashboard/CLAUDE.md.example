@@ -6,6 +6,7 @@ Served by `node serve.js` from the repo root at `http://localhost:3000/dashboard
 - **Tasks live in `tasks.json`** (not TASKS.md). The dashboard reads and writes JSON; `ch tasks export --md` gives a markdown snapshot.
 - Memory files (people, projects, glossary) remain Markdown in `memory/`.
 - `serve.js` adds `/api/save` (POST) and `/api/memory-manifest` (GET) on top of static serving; port via `PORT` env or first CLI arg (default 3000).
+- **Tickets go through `dashboard/js/ticket-store.js` only** (PRO196): the page loads every ticket as a summary (`/tasks.json?scope=live`), fetches a ticket's full text when it opens (`/api/tickets?ids=`), searches the archive on the server (`/api/tickets/search`) and saves per ticket (`/api/tickets`). No other module reads `state.tasks`, `taskState.tasks`, `tasksBySection` or `stateToDoc`; `cli/test/ticket-store-guard.test.js` fails on a new one (no baseline).
 - Tasks poll every 2s for changes — edits via `ch` or the CLI appear automatically.
 - Falls back to static `memory/manifest.json` if the custom server isn't used.
 - **FS-Access caveat:** users who previously opened a `TASKS.md` FileSystem handle must re-pick `tasks.json` once in the dashboard (the old handle is stale).
