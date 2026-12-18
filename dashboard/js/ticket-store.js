@@ -16,7 +16,8 @@ import { normalizeTicketTypes } from './ticket-types.js';
 import { ensureFull as ensureFullTickets, isStub, assignRowInPlace } from './tasks-full.js';
 import { applyFeedToBase } from './tasks-ticket-io.js';
 import { REVIEW_SECTION, REVIEW_SECTION_NAME } from '../../shared/review.js';
-import { underReviewIds } from '../../shared/ticket-summary.js';
+import { underReviewIds, underOpenEpicIds } from '../../shared/ticket-summary.js';
+import { ASK_OPEN_SECTIONS } from '../../shared/asks.js';
 
 /** The sections every tracker shows, in this order; other sections follow in the order the file has them. */
 export const CANONICAL_SECTIONS = ['inbox', 'backlog', 'todo', 'in-progress', 'review', 'done', 'archive'];
@@ -383,6 +384,22 @@ export function stubsUnderReview() {
   const stubs = list({ filter: row => isStub(row) && !!row.taskId }).map(row => row.taskId);
   if (!stubs.length) return [];
   return [...underReviewIds(stubs, { sectionOf, parentOf: id => get(id)?.parentId || null })];
+}
+
+/**
+ * PRO200: summaries holding an open ask or interpretation that the Plan page must now show: the ticket sits in an
+ * ask-open section, or under an epic in one (an epic that moved from backlog or done into To do). Same reason as
+ * stubsUnderReview: the feed re-sends only the epic, so its unchanged closed descendants are loaded here.
+ */
+export function stubsWithOpenAsks() {
+  const stubs = list({ filter: row => isStub(row) && !!row.taskId && ((row.summary?.openAsks || 0) > 0 || (row.summary?.openInterps || 0) > 0) }).map(row => row.taskId);
+  if (!stubs.length) return [];
+  const underEpic = underOpenEpicIds(stubs, { sectionOf, parentOf: id => get(id)?.parentId || null, typeOf: id => get(id)?.type });
+  return stubs.filter((id) => {
+    const row = get(id);
+    const own = ASK_OPEN_SECTIONS.includes(sectionOf(id));
+    return (own && ((row.summary?.openAsks || 0) > 0 || (row.summary?.openInterps || 0) > 0)) || (underEpic.has(id) && (row.summary?.openAsks || 0) > 0);
+  });
 }
 
 /** Tests: forget the index and subscribers. */

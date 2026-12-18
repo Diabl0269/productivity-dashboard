@@ -316,3 +316,18 @@ test('closed summaries keep what Home rows, the epic build note and the lifecycl
   assert.deepEqual(snap(live), snap(doc));
   assert.equal(snap(live).count, 1, 'the filed ticket shows although the note sits on a ticket that is a summary');
 });
+
+test('store: an epic that moves into To do brings its closed descendants with an open ask in full, others stay summaries (PRO200)', () => {
+  const ask = { n: 1, state: 'open', text: 'which colour?', at: iso(1) };
+  const closedAsk = tk('K1', { parentId: 'E2', description: 'x', asks: [ask] });
+  assert.ok(taskAsks(closedAsk).length, 'the fixture holds an open ask');
+  loadStore({ version: 1, sections: [
+    { id: 'backlog', name: 'Backlog', tasks: [tk('E2', { type: 'epic' })] },
+    { id: 'todo', name: 'To do', tasks: [] },
+    { id: 'done', name: 'Done', tasks: [summaryOf(closedAsk, 'done'), summaryOf(tk('K2', { parentId: 'E2' }), 'done')] },
+  ] });
+  assert.deepEqual(store.stubsWithOpenAsks(), [], 'while the epic sits in the backlog nothing shows its asks');
+  store.applyFeed({ changed: [tk('E2', { type: 'epic' })], index: { sections: [{ id: 'backlog', tasks: [] }, { id: 'todo', tasks: ['E2'] }, { id: 'done', tasks: ['K1', 'K2'] }] } });
+  assert.equal(store.sectionOf('E2'), 'todo');
+  assert.deepEqual(store.stubsWithOpenAsks(), ['K1']);
+});
