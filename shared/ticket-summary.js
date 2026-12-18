@@ -110,13 +110,21 @@ function hasHeldPr(t) {
   return !!t?.heldPr?.pr || (Array.isArray(t?.checks) && t.checks.some(c => c?.heldPr?.pr));
 }
 
-/** The computed part of a summary. `t` is a full stored ticket. */
-export function summaryFields(t) {
+/** True for a value a sparse summary leaves out: 0, false, '', null, undefined or an empty array. A reader treats a missing field as that default. */
+const isEmptyValue = v => v === 0 || v === false || v === '' || v == null || (Array.isArray(v) && v.length === 0);
+
+/**
+ * The computed part of a summary. `t` is a full stored ticket. Sparse: a field that is 0, false, '', null or an
+ * empty array is left out (every reader goes through a helper that defaults a missing field). In done or archive
+ * (`sectionId`) the notice and the links are left out too (only `linksCount` stays): nothing reads them on a closed
+ * ticket, which is no longer on the Plan page; the card preview stays (the board and list show it on closed cards).
+ */
+export function summaryFields(t, sectionId) {
   const checks = (Array.isArray(t.checks) ? t.checks : []).filter(Boolean);
   const links = Array.isArray(t.links) ? t.links : [];
   const desc = String(t.description || '');
-  const closedAt = closedAtMs(t);
-  return {
+  const closed = CLOSED.has(sectionId);
+  const all = {
     checksTotal: checks.length,
     checksUnticked: checks.filter(c => !c.checked).length,
     checksOpen: checks.filter(c => !c.checked && !c.handedTo).length,
@@ -127,26 +135,32 @@ export function summaryFields(t) {
     hasDescription: desc.trim().length > 0,
     descriptionLength: desc.length,
     preview: previewOf(desc),
-    notice: noticeText(desc),
+    notice: closed ? '' : noticeText(desc),
     hasHowToCheck: hasHowToCheck(t),
     needsComputerUse: needsComputerUseOf(t),
     unrefinedEpic: isStubEpic(t),
-    closedAt,
+    closedAt: closedAtMs(t),
     linksCount: links.length,
-    prUrls: links.map(l => String(l?.url ?? l ?? '').trim()).filter(u => PR_URL.test(u)),
     hasHeldPr: hasHeldPr(t),
     hasDecisions: Array.isArray(t.decisions) && t.decisions.length > 0,
   };
+  const out = {};
+  for (const [k, v] of Object.entries(all)) if (!isEmptyValue(v)) out[k] = v;
+  return out;
 }
 
-/** A ticket as a summary (a new object; `t` is not changed). A summary passed in comes back as it is. */
-export function summaryOf(t) {
+/** A ticket as a summary (a new object; `t` is not changed). A summary passed in comes back as it is. `sectionId` is the section it sits in. */
+export function summaryOf(t, sectionId) {
   if (isStub(t)) return t;
+  const closed = CLOSED.has(sectionId);
   const out = { id: t.id, title: t.title, stub: true };
-  for (const k of SUMMARY_KEYS) if (t[k] !== undefined && t[k] !== null) out[k] = t[k];
+  for (const k of SUMMARY_KEYS) {
+    if (closed && k === 'links') continue; // only linksCount stays
+    if (t[k] !== undefined && t[k] !== null) out[k] = t[k];
+  }
   // Kept as stubOf always did: needs-tal lines feed the Plan page's Unverified rows (shared/needs-tal-lines.js).
   if (Array.isArray(t.result?.unverified) && t.result.unverified.length) out.result = { unverified: t.result.unverified };
-  out.summary = summaryFields(t);
+  out.summary = summaryFields(t, sectionId);
   return out;
 }
 
@@ -156,20 +170,21 @@ export function summaryOf(t) {
  * build-freshness rollup read the checks, result and links of a review ticket's descendants).
  *   - in review or in progress (small and active), or under a review ticket
  *   - done or archived within KEEP_CLOSED_DAYS (Home's "Finished lately")
- *   - an open ask or interpretation, an unticked check (handed to someone or not), any check on open work,
- *     an unsent review note
+ *   - an open ask or interpretation, any check on open work (none on a done or archived one), an unsent review note
  *   - a held PR on the ticket or on a check
  *   - an open pick gate or design pick (the Plan page reads its links and decisions for the pick stage)
  */
 export function holdsFull(t, sectionId, { now = Date.now(), keepDays = KEEP_CLOSED_DAYS, underReview = false } = {}) {
   if (!t || isStub(t)) return false;
-  if (sectionId === 'review' || sectionId === 'in-progress' || underReview) return true;
+  // Archived descendants of a review ticket are merged history: they are not held (older than keepDays; newer ones fall to the rule below).
+  if (sectionId === 'review' || sectionId === 'in-progress' || (underReview && sectionId !== 'archive')) return true;
   if (CLOSED.has(sectionId)) {
     const at = closedAtMs(t);
     if (at !== null && at >= now - keepDays * DAY) return true;
   }
-  // Any check on open work (the Checks page lists ticked ones too), any unticked check anywhere.
-  if ((t.checks || []).some(c => c && (!c.checked || !CLOSED.has(sectionId)))) return true;
+  // Any check on open work (the Checks page lists ticked ones too). Closed tickets never: shared/open-checks.js skips
+  // them except done within a week, which the recent-close rule above already holds.
+  if (!CLOSED.has(sectionId) && (t.checks || []).some(Boolean)) return true;
   if (unsentNotes(t).length) return true;
   if (hasHeldPr(t)) return true;
   if (taskAsks(t).length) return true;

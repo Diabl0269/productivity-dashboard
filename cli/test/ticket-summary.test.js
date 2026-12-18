@@ -61,8 +61,10 @@ test('summary keys: short fields verbatim, long fields left out, `stub: true` an
 
 test('parity: every computed field equals the rule run on the full ticket', () => {
   for (const t of FIXTURES) {
-    const s = summaryOf(t);
+    const s = summaryOf(t, 'todo');
     const f = s.summary;
+    for (const [k, v] of Object.entries(f)) assert.ok(!(v === 0 || v === false || v === '' || v == null || (Array.isArray(v) && !v.length)), `${t.id} ${k} is sparse`);
+    const num = k => f[k] || 0; // a missing field reads as its empty default
     assert.deepEqual(checkCounts(s), checkCounts(t), `${t.id} checks`);
     assert.equal(cardPreview(s), cardPreview(t).length > PREVIEW_MAX ? cardPreview(s) : cardPreview(t), `${t.id} preview`);
     assert.ok(cardPreview(t).startsWith(cardPreview(s).replace(/…$/, '')), `${t.id} preview is the start of the text`);
@@ -72,13 +74,24 @@ test('parity: every computed field equals the rule run on the full ticket', () =
     assert.equal(hasHowToCheck(s), howToCheckText(t) !== null, `${t.id} how to check`);
     assert.equal(needsComputerUseOf(s), needsComputerUseOf(t), `${t.id} computer use`);
     assert.equal(reviewNoteCount(s), (t.reviewNotes || []).length, `${t.id} notes`);
-    assert.equal(f.openAsks, taskAsks(t).length, `${t.id} asks`);
-    assert.equal(f.notesOpen, unsentNotes(t).length, `${t.id} unsent notes`);
-    assert.equal(f.linksCount, (t.links || []).length);
-    assert.deepEqual(summaryFields(t), f);
+    assert.equal(num('openAsks'), taskAsks(t).length, `${t.id} asks`);
+    assert.equal(num('notesOpen'), unsentNotes(t).length, `${t.id} unsent notes`);
+    assert.equal(num('linksCount'), (t.links || []).length);
+    assert.deepEqual(summaryFields(t, 'todo'), f);
+    // Closed (done, archive): no notice and no links; the preview and every count stay.
+    for (const sec of ['done', 'archive']) {
+      const c = summaryOf(t, sec);
+      assert.equal(c.links, undefined, `${t.id} closed: no links`);
+      assert.equal(c.summary.notice, undefined, `${t.id} closed: no notice`);
+      assert.equal(c.summary.prUrls, undefined);
+      assert.equal(cardPreview(c), cardPreview(s), `${t.id} closed: preview kept`);
+      assert.equal(c.summary.linksCount, f.linksCount, `${t.id} closed: linksCount kept`);
+      assert.deepEqual(checkCounts(c), checkCounts(t));
+    }
   }
-  assert.equal(summaryOf(FIXTURES[0]).summary.notice, 'The bakery shows bread.');
-  assert.deepEqual(summaryOf(FIXTURES[0]).summary.prUrls, ['https://github.com/o/r/pull/7']);
+  assert.equal(summaryOf(FIXTURES[0], 'todo').summary.notice, 'The bakery shows bread.');
+  assert.equal(summaryOf(FIXTURES[0], 'todo').summary.prUrls, undefined, 'prUrls is not computed (no reader)');
+  assert.deepEqual(summaryOf(FIXTURES[0], 'todo').links, FIXTURES[0].links, 'open: links verbatim');
   assert.equal(summaryOf(FIXTURES[1]).summary.needsComputerUse, true);
   assert.equal(summaryOf(FIXTURES[4]).summary.needsComputerUse, true, 'an autorun skip left for Tal (decisions)');
   assert.equal(summaryOf(FIXTURES[3]).summary.unrefinedEpic, true);
@@ -96,7 +109,11 @@ test('holdsFull: review, in progress, under review, recently closed, asks, check
   assert.equal(at(tk('A', { history: [{ at: iso(30), event: 'moved', to: 'done' }] }), 'archive'), false, 'closed 30 days ago');
   assert.equal(at(FIXTURES[6], 'todo'), true, 'an open ask');
   assert.equal(at(FIXTURES[7], 'todo'), true, 'an open interpretation');
-  assert.equal(at(tk('A', { checks: [{ text: 'x', checked: false, handedTo: 'claude' }] }), 'archive'), true, 'an unticked check, even handed on');
+  assert.equal(at(tk('A', { checks: [{ text: 'x', checked: false, handedTo: 'claude' }] }), 'todo'), true, 'an unticked check, even handed on');
+  assert.equal(at(tk('A', { checks: [{ text: 'x', checked: false }] }), 'archive'), false, 'a closed ticket with a check is a summary (open-checks skips it)');
+  assert.equal(at(tk('A', { checks: [{ text: 'x', checked: false }] }), 'done'), false);
+  assert.equal(at(tk('A'), 'archive', { underReview: true }), false, 'archived under review: merged history');
+  assert.equal(at(tk('A'), 'done', { underReview: true }), true);
   assert.equal(at(tk('A', { checks: [{ text: 'x', checked: true }] }), 'todo'), true, 'any check on open work (the Checks page lists it)');
   assert.equal(at(tk('A', { checks: [{ text: 'x', checked: true }] }), 'archive'), false, 'all ticked and long closed');
   assert.equal(at(tk('A', { reviewNotes: [{ n: 1, text: 'n', kind: 'fix', state: 'new' }] }), 'done'), true, 'an unsent note');

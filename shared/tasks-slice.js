@@ -32,7 +32,7 @@ export function liveSlice(doc, { now = Date.now(), keepDays = KEEP_CLOSED_DAYS }
     ...doc,
     sections: (doc.sections || []).map(s => ({
       ...s,
-      tasks: (s.tasks || []).map(t => (t && full.has(t.id) ? t : summaryOf(t))),
+      tasks: (s.tasks || []).map(t => (t && full.has(t.id) ? t : summaryOf(t, s.id))),
     })),
   };
 }

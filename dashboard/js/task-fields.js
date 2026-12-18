@@ -144,8 +144,9 @@ export function labelsHtml(task) {
 
 export function linksAffordanceHtml(task) {
   const links = Array.isArray(task.links) ? task.links : [];
-  if (links.length === 0) return '';
-  const n = links.length;
+  // PRO200: a closed summary has no links, only their count.
+  const n = links.length || (task.stub === true ? task.summary?.linksCount || 0 : 0);
+  if (n === 0) return '';
   const title = links.map(l => l.label || l.url).join('\n');
   return `<span class="task-links-badge" title="${escapeHtml(title)}">${n} link${n === 1 ? '' : 's'}</span>`;
 }

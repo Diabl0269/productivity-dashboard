@@ -227,7 +227,7 @@ export function applyTicketSave(index, getTicket, payload) {
     if (typeof id !== 'string' || !sectionOf.has(id)) continue; // already gone
     const current = getTicket(id);
     // PRO200: a summary's base is compared as a summary of what is stored (else every removal of one was "changed elsewhere").
-    const unchanged = r.base == null || !current || (r.base.stub === true ? same(summaryOf(current), r.base) : same(current, r.base));
+    const unchanged = r.base == null || !current || (r.base.stub === true ? same(summaryOf(current, sectionOf.get(id)), r.base) : same(current, r.base));
     if (!unchanged) { kept.push(id); clean = false; continue; }
     deletes.push(id);
   }

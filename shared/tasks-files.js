@@ -378,7 +378,7 @@ export function tasksChangesSince(root, since, { fullIds = [], now = Date.now() 
   const allFull = fullIds === '*';
   const keepFull = new Set(allFull ? [] : fullIds);
   const under = underReviewIds(changed.map(t => t.id), { sectionOf: id => sectionOf.get(id), parentOf });
-  const sent = changed.map(t => (allFull || keepFull.has(t.id) || holdsFull(t, sectionOf.get(t.id), { now, underReview: under.has(t.id) }) ? t : summaryOf(t)));
+  const sent = changed.map(t => (allFull || keepFull.has(t.id) || holdsFull(t, sectionOf.get(t.id), { now, underReview: under.has(t.id) }) ? t : summaryOf(t, sectionOf.get(t.id))));
   const out = { rev: cur.rev, changed: sent, removed };
   if (indexChanged) out.index = index;
   return out;
