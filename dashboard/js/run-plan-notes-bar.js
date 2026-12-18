@@ -14,7 +14,7 @@ import { reviewNoteRow } from './review-notes-ui.js';
 import { moveTask } from './tasks-board.js';
 import { loadTasksJson } from './tasks-json.js';
 import { todayStr } from './tasks-parser.js';
-import { stateToDoc as toDoc } from './epic-ready-ui.js';
+import { doc as storeDoc, add as addTicket, list as storeList } from './ticket-store.js';
 import { el, plainTitle } from './run-plan-util.js';
 
 const HAND_TO_CLAUDE = 'File my review notes: run ch tasks notes route, adjust areas or merge near-duplicates if needed (ch tasks notes add --area / dismiss), then ch tasks notes send. Reply with the new ids only.';
@@ -35,7 +35,7 @@ function handToClaude(ctx) {
 /** Lane <select> that sets the area of an unrouted note. */
 function unroutedRow(ctx, handle) {
   const [id, n] = handle.split('#');
-  const task = id === 'free' ? freeHolder(toDoc(ctx.getState())) : ctx.findTicket(id);
+  const task = id === 'free' ? freeHolder(storeDoc()) : ctx.findTicket(id);
   const note = (task?.reviewNotes || []).find(x => String(x.n) === n);
   const row = el('li', 'rp-file-item');
   if (!note) return row;
@@ -115,7 +115,7 @@ function idAllocator(doc, state) {
  */
 export function fileReview(ctx, plan) {
   const state = ctx.getState();
-  const doc = toDoc(state);
+  const doc = storeDoc();
   const out = applyFiling(doc, plan, { newId: idAllocator(doc, state) });
   const newEpics = plan.groups.filter(g => g.epic.isNew).length;
 
@@ -128,8 +128,7 @@ export function fileReview(ctx, plan) {
   }
   for (const [secId, list] of bySection) {
     const parsed = loadTasksJson(JSON.stringify({ sections: [{ id: secId, tasks: list }] }));
-    if (!state.tasks[secId]) state.tasks[secId] = [];
-    state.tasks[secId].push(...parsed.tasks[secId]);
+    for (const row of parsed.tasks[secId]) addTicket(row, { section: secId, index: storeList({ section: secId }).length });
   }
 
   const touched = new Set(out.filed.map(f => f.handle.split('#')[0]));
@@ -163,7 +162,7 @@ export function fileReview(ctx, plan) {
 
 /** PRO86: an answer on a done ticket became a review note: file it as a follow-up now (File review's path). */
 export function fileNotesOf(ctx, id) {
-  const plan = planFiling(toDoc(ctx.getState()), { ticket: id });
+  const plan = planFiling(storeDoc(), { ticket: id });
   if (plan.groups.length) fileReview(ctx, plan);
   else ctx.toast(`${id}: the answer is a review note that needs an area before it can be filed (Notes above)`);
 }
@@ -178,7 +177,7 @@ function renderNotesList(ctx) {
   panel.setAttribute('aria-label', 'Open review notes');
   for (const entry of shownNotes(ctx, pendingReviewNotes(ctx.doc))) {
     // PRO121: a free note has no ticket; its rows edit meta.freeNotes through the same holder shape.
-    const task = entry.type === 'free' ? freeHolder(toDoc(ctx.getState())) : ctx.findTicket(entry.id);
+    const task = entry.type === 'free' ? freeHolder(storeDoc()) : ctx.findTicket(entry.id);
     if (!task) continue;
     if (entry.type === 'free') {
       const block = el('div', 'rp-file-group');

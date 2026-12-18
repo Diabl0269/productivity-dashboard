@@ -1,7 +1,7 @@
 // tasks-backup.js — Backup & restore tasks.json from the dashboard (Settings → Data)
 
 import { showStatus } from './state.js';
-import { serializeTasksJson } from './tasks-json.js';
+import { replaceAll, serialize as serializeStore } from './ticket-store.js';
 import { loadTasksJson } from './tasks-json.js';
 import { markChanged, textHasStubs } from './tasks-io.js';
 import { stateHasStubs, ensureArchiveFull } from './tasks-full.js';
@@ -40,12 +40,7 @@ export async function restoreTasksBackup(name) {
     body: JSON.stringify({ name }),
   });
   const parsed = loadTasksJson(data.content);
-  state.sections.length = 0;
-  state.sections.push(...parsed.sections);
-  for (const key of Object.keys(state.tasks)) delete state.tasks[key];
-  Object.assign(state.tasks, parsed.tasks);
-  if (parsed.ticketTypes) state.ticketTypes = parsed.ticketTypes;
-  if (parsed.meta) state.meta = parsed.meta;
+  replaceAll(parsed);
   state.hasChanges = false;
   setLastTaskContent(data.content);
   const saveBtn = document.getElementById('saveBtn');
@@ -63,7 +58,7 @@ export async function downloadTasksBackup(state) {
     await ensureArchiveFull();
     if (stateHasStubs(state)) throw new Error('the archive is not fully loaded yet; try again');
   }
-  const content = serializeTasksJson(state.sections, state.tasks, state.ticketTypes, state.meta);
+  const content = serializeStore();
   const ts = new Date().toISOString().replace(/:/g, '-').replace(/\.\d{3}Z$/, 'Z');
   const name = `tasks-${ts}.json`;
   const blob = new Blob([content], { type: 'application/json' });
@@ -80,14 +75,9 @@ export async function restoreFromFile(file) {
   const text = await file.text();
   const parsed = loadTasksJson(text);
   const state = getState();
-  state.sections.length = 0;
-  state.sections.push(...parsed.sections);
-  for (const key of Object.keys(state.tasks)) delete state.tasks[key];
-  Object.assign(state.tasks, parsed.tasks);
-  if (parsed.ticketTypes) state.ticketTypes = parsed.ticketTypes;
-  if (parsed.meta) state.meta = parsed.meta;
+  replaceAll(parsed);
   markChanged();
-  const content = serializeTasksJson(state.sections, state.tasks, state.ticketTypes, state.meta);
+  const content = serializeStore();
   try {
     if (state.taskFileHandle) {
       const writable = await state.taskFileHandle.createWritable();

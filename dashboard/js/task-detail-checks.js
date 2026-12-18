@@ -4,7 +4,7 @@
 
 import { renderCheckGrid } from './run-plan-review.js';
 import { createPlanCtx } from './run-plan-page.js';
-import { stateToDoc } from './epic-ready-ui.js';
+import { doc as storeDoc } from './ticket-store.js';
 import { openTicket } from './ticket-id-button.js';
 
 /**
@@ -14,7 +14,7 @@ import { openTicket } from './ticket-id-button.js';
  */
 export function buildCheckGrid(task, { getState, refresh, toast }) {
   const ctx = createPlanCtx({ getState, toast, openTicket, redraw: refresh, surface: 'ticket' });
-  ctx.doc = stateToDoc(getState() || {});
+  ctx.doc = storeDoc();
   ctx.checkRefresh = refresh;
   const grid = renderCheckGrid(ctx, task);
   grid.classList.add('td-check-grid');

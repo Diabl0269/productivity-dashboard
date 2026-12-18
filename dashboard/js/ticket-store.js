@@ -11,7 +11,7 @@
 //
 // Rows returned by the read API are the live rows: read them, never change them; write through the store.
 
-import { loadTicketRow, normalizeTasksMeta } from './tasks-json.js';
+import { loadTicketRow, normalizeTasksMeta, serializeTasksJson } from './tasks-json.js';
 import { normalizeTicketTypes } from './ticket-types.js';
 import { ensureFull as ensureFullTickets, isStub, assignRowInPlace } from './tasks-full.js';
 import { applyFeedToBase } from './tasks-ticket-io.js';
@@ -142,6 +142,73 @@ export function ensureFull(ids) {
 export function subscribe(fn) {
   subscribers.add(fn);
   return () => subscribers.delete(fn);
+}
+
+/**
+ * The tickets in the tasks.json doc shape ({ meta, sections: [{ id, tasks }] }) that the shared rules read
+ * (readiness, review queue, asks, checks, Home counts). Built from the store's rows, so it is a query and
+ * never a second copy kept elsewhere. Archive stubs carry no long fields; open-ticket views never need them.
+ */
+export function doc() {
+  const state = getState() || {};
+  if (!state.meta) state.meta = {};
+  return {
+    meta: state.meta,
+    sections: (state.sections || []).map(sec => ({
+      id: sec.id,
+      tasks: (state.tasks?.[sec.id] || []).filter(t => t.taskId).map(t => ({
+        id: t.taskId,
+        title: t.title,
+        checked: !!t.checked,
+        type: t.type,
+        parentId: t.parentId,
+        blockedBy: t.blockedBy || [],
+        labels: t.labels || [],
+        lane: t.lane || undefined,
+        autoPriority: t.autoPriority || undefined,
+        autoRank: t.autoRank == null ? undefined : t.autoRank,
+        project: t.project || undefined,
+        // Readiness inputs (shared/epic-ready.js).
+        description: t.description || '',
+        blocked: !!t.blocked,
+        // Home > Tickets filters and query words (PRO148)
+        assignee: t.assignee || undefined,
+        model: t.model || undefined,
+        priority: t.priority || undefined,
+        energy: t.energy || undefined,
+        dueDate: t.dueDate || undefined,
+        snoozeUntil: t.snoozeUntil || undefined,
+        custom: t.custom || undefined,
+        // Review queue inputs (shared/review.js reads these).
+        links: t.links || [],
+        waitingOn: t.waitingOn || undefined,
+        decisions: t.decisions || [],
+        reviewOf: t.reviewOf || undefined,
+        result: t.result || undefined,
+        checks: t.checks || [],
+        reviewNotes: t.reviewNotes || [],
+        asks: t.asks || [],
+        resolvedAsks: t.resolvedAsks || [],
+        history: t.history || [],
+        created: t.created || undefined,
+        updated: t.updated || undefined,
+      })),
+    })),
+  };
+}
+
+/**
+ * The rows grouped by section id, live. A bridge for the pure helpers in ticket-types.js / task-fields.js
+ * (color, parent candidates, blocked-by) that still take that map; PRO198 gives them store queries.
+ */
+export function rowsBySection() {
+  return getState()?.tasks || {};
+}
+
+/** The whole tracker as tasks.json text (backups, whole-file saves). */
+export function serialize() {
+  const st = getState();
+  return serializeTasksJson(st.sections, st.tasks, st.ticketTypes, st.meta);
 }
 
 // ---- write API ------------------------------------------------------------------------------------------

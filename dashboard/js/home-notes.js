@@ -17,7 +17,7 @@ import { uploadNoteImage, buildThumb, acceptImageFiles, pastedImageFiles } from 
 import { commitReviewChange, isTaskDetailOpen } from './task-detail.js';
 import { isTaskCreateOpen } from './task-create.js';
 import { taskState } from './tasks-main.js';
-import { stateToDoc } from './epic-ready-ui.js';
+import { doc as storeDoc } from './ticket-store.js';
 import { showStatus } from './state.js';
 import './home-notes-tab.js';
 
@@ -270,7 +270,7 @@ async function save() {
   try {
     const images = [];
     for (const item of draft.images) images.push(await uploadNoteImage({ taskId: FREE_ID }, item.file));
-    const note = addFreeNote(stateToDoc(taskState), {
+    const note = addFreeNote(storeDoc(), {
       text, kind: ui.kind.value, project, area: place?.lane || undefined, where: place?.id, page: draft.page || pageLabel(activeMainTab), images,
     });
     draft.images.forEach(item => URL.revokeObjectURL(item.url));

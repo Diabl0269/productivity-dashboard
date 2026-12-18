@@ -6,12 +6,13 @@
 
 import { openInterpretations, resolveInterpretation } from '../../shared/interpretations.js';
 import { nextStep } from '../../shared/asks.js';
-import { stateToDoc } from './epic-ready-ui.js';
+import { doc as storeDoc } from './ticket-store.js';
 import { openTaskDetail, commitReviewChange } from './task-detail.js';
 import { todayStr } from './tasks-parser.js';
 import { showEvidenceToast } from './check-evidence.js';
 import { holdAnswer, pendingAnswer, registerCard } from './answer-undo.js';
 import { pendingBar } from './asks-strip.js';
+import { get as storeGet } from './ticket-store.js';
 
 // The freshest state seen: a held answer commits against this, never a stale copy (a data reload can replace tasks).
 let liveState = null;
@@ -35,16 +36,12 @@ function button(text, className, onClick, title) {
 }
 
 function findTicket(state, id) {
-  for (const list of Object.values(state?.tasks || {})) {
-    const task = (list || []).find(t => t.taskId === id);
-    if (task) return task;
-  }
-  return null;
+  return storeGet(id);
 }
 
 /** Open interpretation cards in the dashboard state, oldest first. */
 export function interpretationsFromState(state) {
-  return state?.tasks ? openInterpretations(stateToDoc(state)) : [];
+  return state?.tasks ? openInterpretations(storeDoc()) : [];
 }
 
 /** AGE430: OK / Not this wait ~7 s with an Undo (answer-undo.js); commitAnswer writes when the window ends. */

@@ -172,3 +172,57 @@ test('feed with a stub for a full base ticket leaves the base alone', () => {
   store.applyFeed({ changed: [stubOf(full('A1'))] });
   assert.equal(ticketIo.baseCanonOf('A1'), before);
 });
+
+test('doc(): the tasks.json doc shape Home reads, built from the rows (PRO199)', () => {
+  store.update('A2', { description: 'why', checks: [{ text: 'c', checked: false }], asks: [{ key: 'q1', text: 'ask?' }], blocked: true });
+  const d = store.doc();
+  assert.deepEqual(d.sections.map(s => s.id), store.sections().map(s => s.id));
+  const todo = d.sections.find(s => s.id === 'todo').tasks;
+  assert.deepEqual(todo.map(t => t.id), ['A1', 'A2', 'A3']);
+  const a2 = todo.find(t => t.id === 'A2');
+  assert.equal(a2.parentId, 'A1');
+  assert.equal(a2.project, 'p');
+  assert.equal(a2.description, 'why');
+  assert.equal(a2.blocked, true);
+  assert.equal(a2.checks.length, 1);
+  assert.equal(a2.asks[0].key, 'q1');
+  // Short and absent fields come back as the empty form the shared rules expect.
+  assert.deepEqual(todo.find(t => t.id === 'A3').labels, []);
+  assert.equal(todo.find(t => t.id === 'A3').lane, undefined);
+  // The archive stub is listed without long fields.
+  const z1 = d.sections.find(s => s.id === 'archive').tasks[0];
+  assert.equal(z1.id, 'Z1');
+  assert.equal(z1.description, '');
+  assert.deepEqual(z1.checks, []);
+});
+
+test('doc() follows writes: a move shows in the new section, a removed ticket is gone', () => {
+  store.move('A3', 'done');
+  store.remove('A2');
+  const d = store.doc();
+  assert.deepEqual(d.sections.find(s => s.id === 'todo').tasks.map(t => t.id), ['A1']);
+  assert.deepEqual(d.sections.find(s => s.id === 'done').tasks.map(t => t.id), ['D1', 'A3']);
+});
+
+test('remove then add at the old index restores the order (undo of a delete)', () => {
+  const index = store.list({ section: 'todo' }).indexOf(store.get('A2'));
+  const row = store.remove('A2');
+  assert.equal(store.get('A2'), null);
+  store.add(row, { section: 'todo', index });
+  assert.deepEqual(store.list({ section: 'todo' }).map(r => r.taskId), ['A1', 'A2', 'A3']);
+  assert.equal(store.get('A2'), row);
+});
+
+test('serialize() writes the rows back as tasks.json text; replaceAll restores it', () => {
+  store.update('A1', { title: 'renamed' });
+  const text = store.serialize();
+  const parsed = JSON.parse(text);
+  assert.equal(parsed.sections.find(s => s.id === 'todo').tasks[0].title, 'renamed');
+  store.update('A1', { title: 'later edit' });
+  store.replaceAll(loadTasksJson(text));
+  assert.equal(store.get('A1').title, 'renamed');
+});
+
+test('rowsBySection() is the live map the pure helpers take', () => {
+  assert.equal(store.rowsBySection().todo[0], store.get('A1'));
+});

@@ -5,7 +5,8 @@
 import { NOTE_KINDS, addReviewNote, editReviewNote, setNoteState } from '../../shared/review-notes.js';
 import { laneDisplayName } from '../../shared/run-plan.js';
 import { showStatus } from './state.js';
-import { isStub, ensureFull } from './tasks-full.js';
+import { isStub } from './tasks-full.js';
+import { ensureFull } from './ticket-store.js';
 import { uploadNoteImage, buildThumb, noteImageUrl, acceptImageFiles, pastedImageFiles } from './note-images-ui.js';
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);

@@ -11,7 +11,8 @@ import { computeRunPlan } from '../../shared/run-plan.js';
 import { withAutoLabel } from '../../shared/epic-ready.js';
 import { idButton } from './ticket-id-button.js';
 import { commitReviewChange } from './task-detail.js';
-import { stateToDoc as toDoc, renderReadyState } from './epic-ready-ui.js';
+import { doc as storeDoc } from './ticket-store.js';
+import { renderReadyState } from './epic-ready-ui.js';
 import { renderAutoQueue } from './auto-queue-ui.js';
 import { clearMergedHeldChecks } from './held-pr-ui.js';
 import { asksFromState, checkMergedPrs, updateAsksBadge, setAskFiler } from './asks-strip.js';
@@ -54,7 +55,7 @@ export function createPlanCtx(opts) {
  */
 export function preparePlan(ctx, root, state) {
   ctx.root = root;
-  ctx.doc = toDoc(state);
+  ctx.doc = storeDoc();
   const plan = computeRunPlan(ctx.doc);
   setAskFiler(id => fileNotesOf(ctx, id)); // here, not at import time: the modules import each other
   const asks = asksFromState(state);

@@ -26,7 +26,7 @@ import { installHomeKeys } from './home-keys.js';
 import { keepFocusAndScroll } from './home-keep.js';
 import { paintNotice } from './home-notice.js';
 import { taskState } from './tasks-main.js';
-import { stateToDoc } from './epic-ready-ui.js';
+import { doc as storeDoc } from './ticket-store.js';
 import { idButton, openTicket } from './ticket-id-button.js';
 import { showStatus, activeMainTab } from './state.js';
 import { syncUrl, isRoutingReady } from './routing.js';
@@ -55,7 +55,7 @@ function makeCtx(owner) {
   const offs = [];
   return {
     state: () => taskState,
-    doc: () => (docCache ||= stateToDoc(taskState)),
+    doc: () => (docCache ||= storeDoc()),
     selection: getSelection,
     allProjects: isAllProjects,
     setSelection,

@@ -12,6 +12,7 @@ import { lanesForBox } from '../../shared/home-areas.js';
 import { ticketInSelection, projectScopeOf } from './home-where.js';
 import { reviewNoteRow } from './review-notes-ui.js';
 import { commitReviewChange } from './task-detail.js';
+import { get as storeGet } from './ticket-store.js';
 import { NOTE_SOURCES, sourceId, countSources, filterBySource } from '../../shared/home-note-sources.js';
 
 const FILED_SHOWN = 20;
@@ -172,11 +173,7 @@ function renderNotesTab(root, ctx) {
   if (scope) scope.ticketIn = (id) => ticketInSelection(ctx, { id });
   const doc = ctx.doc();
   const findTask = (id) => {
-    for (const list of Object.values(ctx.state().tasks || {})) {
-      const t = (list || []).find(x => x.taskId === id);
-      if (t) return t;
-    }
-    return null;
+    return storeGet(id);
   };
   const items = openNotesIn(doc, config, scope, findTask, projectScopeOf(ctx));
   source = sourceId(source || safeGet(SOURCE_KEY));
