@@ -10,6 +10,7 @@ import {
   DEFAULT_TICKET_VIEW, parseTicketParams, ticketParamsString, hasTicketParams, withTicketParams,
 } from '../../shared/home-ticket-params.js';
 import { queryShowsDone } from '../../shared/home-ticket-query.js';
+import { checkCounts, reviewNoteCount, descriptionLength } from '../../shared/ticket-summary.js';
 import { getRunning } from './home-running-data.js';
 import { selectedEpicIds, projectScopeOf } from './home-where.js';
 
@@ -22,7 +23,8 @@ function fingerprintOf(doc) {
   const parts = [];
   for (const s of doc.sections || []) {
     for (const t of s.tasks || []) {
-      parts.push(`${t.id}|${s.id}|${t.updated || ''}|${t.checked ? 1 : 0}|${t.blocked ? 1 : 0}|${t.checks?.length || 0}|${t.asks?.length || 0}|${t.reviewNotes?.length || 0}|${t.blockedBy?.length || 0}|${t.description?.length || 0}`); // the description arrives later for archived stubs (PRO148)
+      // A summary filled in full (PRO200) changes `stub` (and the full counts arrive), so the rows are rebuilt.
+      parts.push(`${t.id}|${s.id}|${t.stub ? 's' : 'f'}|${t.updated || ''}|${t.checked ? 1 : 0}|${t.blocked ? 1 : 0}|${checkCounts(t).total}|${t.asks?.length || 0}|${reviewNoteCount(t)}|${t.blockedBy?.length || 0}|${descriptionLength(t)}|${t.links?.length || 0}`);
     }
   }
   return parts.join('\n');

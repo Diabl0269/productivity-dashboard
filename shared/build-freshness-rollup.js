@@ -6,12 +6,11 @@
  */
 
 import { freshnessLine } from './build-freshness.js';
+import { prUrlsOf } from './ticket-summary.js';
 
-const PR_LINK = /\/pull\/\d+/;
 const RANK = { current: 0, unknown: 1, stale: 2 };
 
-const prUrls = (task) => (Array.isArray(task?.links) ? task.links : [])
-  .map(l => l?.url).filter(u => typeof u === 'string' && PR_LINK.test(u));
+const prUrls = (task) => prUrlsOf(task);
 
 /**
  * The PR links a card should check: [{ ticketId, url }]. The ticket's own links first, then those

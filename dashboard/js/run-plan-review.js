@@ -25,6 +25,8 @@ import { tagChip, reviewTag, renderTagFilter, effectiveTag, filterByTag } from '
 import { renderInterpretationCard } from './interpretation-card.js';
 import { markChanged } from './tasks-io.js';
 import { ensureFull, list as storeList } from './ticket-store.js';
+import { isStub } from '../../shared/ticket-summary.js';
+import { loadingNode } from './loading.js';
 import { showStatus } from './state.js';
 import { renderFileBar } from './run-plan-notes-bar.js';
 import { hideFinished, setHideFinished, buildSwitch, switchGroup, finishedCount } from './hide-finished-switch.js';
@@ -332,6 +334,17 @@ function waitChip(ctx, item) {
   return finishedWaitText(docTask);
 }
 
+const loadingChecks = new Set(); // ids whose checks are on their way (one request each)
+
+/** PRO200: a row opened on a summary shows the one loader while its ticket loads in full, then the page redraws with the grid. */
+function loadChecksLater(ctx, id) {
+  if (!loadingChecks.has(id)) {
+    loadingChecks.add(id);
+    ensureFull([id]).then((ok) => { loadingChecks.delete(id); if (ok && !isStub(ctx.findTicket(id))) ctx.redraw(); }, () => loadingChecks.delete(id));
+  }
+  return loadingNode('Loading checks');
+}
+
 /** Review items and decision cards in one list, oldest first (a review by when it entered review, a decision by when it was asked). */
 export function renderReviewList(ctx, items, asks = [], interps = []) {
   const openReview = ctx.ui.openReview;
@@ -384,7 +397,8 @@ export function renderReviewList(ctx, items, asks = [], interps = []) {
       line.appendChild(document.createTextNode(` (${fu.section})`));
       li.appendChild(line);
     }
-    if (open && task && (task.checks || []).length) li.appendChild(renderCheckGrid(ctx, task));
+    if (open && task && isStub(task)) li.appendChild(loadChecksLater(ctx, item.id)); // PRO200: a closed ticket's checks load when its row opens
+    else if (open && task && (task.checks || []).length) li.appendChild(renderCheckGrid(ctx, task));
     if (open && lines.length) li.appendChild(renderNeedsTalLines(ctx, lines, item.id));
     list.appendChild(li);
   }

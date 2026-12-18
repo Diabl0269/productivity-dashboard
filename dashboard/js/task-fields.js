@@ -2,6 +2,7 @@
 
 import { escapeHtml, findTaskByTaskId } from './ticket-types.js';
 import { REVIEW_SECTION } from '../../shared/review.js';
+import { checkCounts } from '../../shared/ticket-summary.js';
 import { normalizeModel } from '../../shared/model.js';
 import { nextTaskIdFromState, projectPrefix, derivePrefixFromSlug } from '../../shared/task-ids.js';
 
@@ -143,8 +144,9 @@ export function labelsHtml(task) {
 
 export function linksAffordanceHtml(task) {
   const links = Array.isArray(task.links) ? task.links : [];
-  if (links.length === 0) return '';
-  const n = links.length;
+  // PRO200: a closed summary has no links, only their count.
+  const n = links.length || (task.stub === true ? task.summary?.linksCount || 0 : 0);
+  if (n === 0) return '';
   const title = links.map(l => l.label || l.url).join('\n');
   return `<span class="task-links-badge" title="${escapeHtml(title)}">${n} link${n === 1 ? '' : 's'}</span>`;
 }
@@ -216,10 +218,9 @@ export function estimateBadgeHtml(task) {
 
 /** Small n/m badge for the per-ticket checks tick-list; only when some are unticked. */
 export function checksBadgeHtml(task) {
-  const checks = Array.isArray(task.checks) ? task.checks : [];
-  const done = checks.filter(c => c.checked).length;
-  if (checks.length === 0 || done === checks.length) return '';
-  const label = `${done}/${checks.length}`;
+  const { total, done } = checkCounts(task); // PRO200: a summary carries the counts
+  if (total === 0 || done === total) return '';
+  const label = `${done}/${total}`;
   return `<span class="task-checks-badge" title="Checks ${label}" aria-label="Checks ${label}">&#10003; ${label}</span>`;
 }
 

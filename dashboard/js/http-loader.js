@@ -98,12 +98,13 @@ export async function loadTasksViaHttp() {
 
 /**
  * Start polling tasks.json for changes via HTTP.
- * `onUpdate(parsed)` gets a whole reloaded document; `onChanges(feed)` gets a change-feed answer
+ * `onUpdate(parsed)` gets a whole reloaded document; `fullIds()` lists the tickets held in full (PRO200: the
+ * feed sends those in full, the others as summaries unless hot); `onChanges(feed)` gets a change-feed answer
  * ({ changed, removed, index? }) to apply ticket by ticket (PRO197: ticket-store.js applyFeed). Without
  * onChanges only whole reloads run. Ignores in-flight responses that race with a local save (the base
  * moved meanwhile), and never applies while shouldSkip() is true.
  */
-export function startHttpTaskWatching(onUpdate, { shouldSkip, intervalMs = 5000, onChanges } = {}) {
+export function startHttpTaskWatching(onUpdate, { shouldSkip, intervalMs = 5000, onChanges, fullIds } = {}) {
   if (httpWatchInterval) clearInterval(httpWatchInterval);
   let polling = false; // a slow poll (a big tasks file) must not stack another behind it
   httpWatchInterval = setInterval(async () => {
@@ -115,7 +116,7 @@ export function startHttpTaskWatching(onUpdate, { shouldSkip, intervalMs = 5000,
       const seq = baseSeq;
       // PRO167: ask what changed since our revision; only a few tickets come back (or nothing).
       if (onChanges && lastTaskRev !== null && !changesUnsupported && baseline) {
-        const outcome = await pollChanges(onChanges, shouldSkip);
+        const outcome = await pollChanges(onChanges, shouldSkip, fullIds);
         if (outcome === 'handled') return;
         // 'reload': fall through to the whole-document fetch below.
       }
@@ -142,9 +143,22 @@ export function startHttpTaskWatching(onUpdate, { shouldSkip, intervalMs = 5000,
  * One change poll. 'handled': nothing to do or the changes were applied. 'reload': the server cannot answer
  * from our revision (too old, single-file layout, an older server), so the caller fetches the whole document.
  */
-async function pollChanges(onChanges, shouldSkip) {
+/** The most ids one poll names in `full=` (the server caps the list the same way). */
+export const MAX_FULL_IDS = 500;
+
+/**
+ * The change-feed address: `full=` names the tickets held in full, so their changes come back in full (PRO200).
+ * More than MAX_FULL_IDS (every ticket was filled, for a backup or a rename) asks for everything in full: `full=*`.
+ */
+export function changesUrl(since, ids = []) {
+  const list = (ids || []).filter(id => /^[A-Z][A-Z0-9]{0,5}\d+$/.test(id));
+  const full = list.length > MAX_FULL_IDS ? '*' : list.join(',');
+  return `/api/tasks/changes?since=${since}${full ? `&full=${full}` : ''}`;
+}
+
+async function pollChanges(onChanges, shouldSkip, fullIds) {
   const seq = baseSeq;
-  const res = await fetch(`/api/tasks/changes?since=${lastTaskRev}`, { cache: 'no-store' });
+  const res = await fetch(changesUrl(lastTaskRev, fullIds ? fullIds() : []), { cache: 'no-store' });
   if (res.status === 404 || res.status === 405) { changesUnsupported = true; return 'reload'; }
   if (!res.ok) return 'handled'; // a hiccup: try again next tick
   const out = await res.json();

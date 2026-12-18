@@ -3,24 +3,18 @@
  * line) for Tal, with the same row shape as the Plan page's review queue. Pure (no fs, no DOM).
  */
 
-import { flat, checkProgress, followUpsOf, reviewQueue, hiddenAsFinished, hasNeedsTalLine, finishedWaitText } from './review.js';
+import { flat, followUpsOf, reviewQueue, hiddenAsFinished, hasNeedsTalLine, finishedWaitText } from './review.js';
 import { openInterpretations } from './interpretations.js';
 import { unsentNotes } from './review-notes.js';
 import { needsTalLinesByEpic } from './needs-tal-lines.js';
 import { ticketEffort } from './check-effort.js';
+import { isStub, checkCounts, doneAtOf, shippedLine, checksEnteredAt } from './ticket-summary.js';
 
 const CLOSED = new Set(['done', 'archive']);
 const EPIC_DONE = new Set(['done', 'review', 'archive']);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const isTicked = c => !!c && (!!c.checked || !!c.handedTo);
-
-/** ISO time of the newest history move into done, or ''. */
-function doneAt(task) {
-  const history = Array.isArray(task?.history) ? task.history : [];
-  for (let i = history.length - 1; i >= 0; i--) if (history[i]?.to === 'done') return String(history[i].at || '');
-  return '';
-}
 
 const earliest = list => list.map(c => c.addedAt || '').filter(Boolean).sort()[0];
 
@@ -36,32 +30,33 @@ export function openCheckTickets(doc, { hideAllTicked = true, now = new Date().t
   const all = flat(doc);
   const sectionOf = new Map(all.map(r => [r.task.id, r]));
   for (const { task, section } of all) {
+    // PRO200: a ticket closed lately may be a summary (counts and the since-time instead of its checks).
+    const stub = isStub(task);
     const checks = (task.checks || []).filter(Boolean);
+    const counts = checkCounts(task);
     const taskLines = lines.get(task.id) || [];
-    if (!checks.length && !taskLines.length) continue;
+    if (!counts.total && !taskLines.length) continue;
     if (CLOSED.has(section)) {
-      if (hideAllTicked || section !== 'done' || !checks.length) continue;
-      const at = Date.parse(doneAt(task));
+      if (hideAllTicked || section !== 'done' || !counts.total) continue;
+      const at = Date.parse(doneAtOf(task));
       if (!Number.isFinite(at) || !Number.isFinite(nowMs) || nowMs - at > finishedDays * DAY_MS) continue;
     }
     const unticked = checks.filter(c => !isTicked(c));
-    const finished = unticked.length === 0 && taskLines.length === 0 && !(section === 'review' && hasNeedsTalLine(task));
+    const finished = counts.open === 0 && taskLines.length === 0 && !(section === 'review' && hasNeedsTalLine(task));
     if (finished && hideAllTicked) continue;
     const parent = task.parentId ? sectionOf.get(task.parentId) : null;
     const epicOpen = !!parent && parent.task.type === 'epic' && !EPIC_DONE.has(parent.section);
-    const progress = checkProgress(task);
-    const handed = checks.filter(c => !c.checked && c.handedTo).length;
     rows.push({
       id: task.id,
       title: task.title,
       project: task.project || null,
       parentId: task.parentId || null,
       reviewOf: task.reviewOf || null,
-      enteredAt: earliest(unticked) || earliest(checks) || task.result?.at || '',
-      checks: { done: progress.done + handed, total: progress.total + taskLines.length },
+      enteredAt: stub ? checksEnteredAt(task) : earliest(unticked) || earliest(checks) || task.result?.at || '',
+      checks: { done: counts.total - counts.open, total: counts.total + taskLines.length },
       lines: taskLines,
       notes: unsentNotes(task).length,
-      result: task.result || null,
+      result: stub ? (shippedLine(task) ? { shipped: [shippedLine(task)] } : null) : task.result || null,
       followUps: followUpsOf(doc, task.id),
       finished,
       ...ticketEffort({ checks: unticked, lines: taskLines, finished }), // AGE472: kind + minutes

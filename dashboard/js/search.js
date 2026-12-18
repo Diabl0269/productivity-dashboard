@@ -9,9 +9,11 @@ import { createArchiveSearch, shownTicketId } from './archive-search.js';
 let searchInput, clearBtn, container, shortcutHint;
 let currentTerm = '';
 let includeArchiveNotes = false;
-// PRO201: archived tickets are searched on the server (their stubs hold no description); text matching only while it answers.
-const archiveFinder = createArchiveSearch({ onChange: () => applyFilter(), onBusy: (b) => container?.classList.toggle('searching', b) });
+// PRO201, PRO200: summaries (archived or not hot; their cards carry data-stub) hold no description, so the server
+// searches every section and its hits decide them; text matching only while it answers.
+const archiveFinder = createArchiveSearch({ section: '', onChange: () => applyFilter(), onBusy: (b) => container?.classList.toggle('searching', b) });
 const archiveHit = (el, text, term) => (archiveFinder.hits ? archiveFinder.hits.has(shownTicketId(el)) : text.includes(term));
+const stubHit = (el, text, term) => text.includes(term) || (el.dataset.stub === '1' && !!archiveFinder.hits && archiveFinder.hits.has(shownTicketId(el)));
 
 export function getSearchTerm() {
   return currentTerm;
@@ -203,7 +205,7 @@ function applyFilter() {
 // Facets are applied at render time; text search further hides cards.
 
 function filterTasks(term) {
-  archiveFinder.set(includeArchiveNotes ? term : '');
+  archiveFinder.set(term);
   document.querySelectorAll('#board .column').forEach(col => {
     const isArchive = col.classList.contains('archive-column');
     if (isArchive && !includeArchiveNotes && !term) {
@@ -226,7 +228,7 @@ function filterTasks(term) {
         card.style.display = 'none';
         return;
       }
-      card.style.display = (!term || (inArchive ? archiveHit(card, text, term) : text.includes(term))) ? '' : 'none';
+      card.style.display = (!term || (inArchive ? archiveHit(card, text, term) : stubHit(card, text, term))) ? '' : 'none';
     });
   });
   updateColumnCounts(term);
@@ -239,7 +241,7 @@ function filterTasks(term) {
         return;
       }
       const text = item.textContent.toLowerCase();
-      item.style.display = (!term || (isArchive ? archiveHit(item, text, term) : text.includes(term))) ? '' : 'none';
+      item.style.display = (!term || (isArchive ? archiveHit(item, text, term) : stubHit(item, text, term))) ? '' : 'none';
     });
   });
   updateSectionCounts(term);

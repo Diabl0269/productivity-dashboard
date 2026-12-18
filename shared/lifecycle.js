@@ -25,6 +25,7 @@ import { pendingReviewNotes } from './review-notes.js';
 import { openEpicReadiness } from './epic-ready.js';
 import { computeRunPlan } from './run-plan.js';
 import { openAsks, groupAsks } from './asks.js';
+import { finishedMoveMs, filedNotesOf } from './ticket-summary.js';
 
 const DAY_MS = 86400e3;
 export const RECENT_DAYS = 7;
@@ -129,8 +130,8 @@ function filed(doc, scope) {
   const since = nowOf(scope) - RECENT_DAYS * DAY_MS;
   const seen = new Map();
   for (const t of ix.byId.values()) {
-    for (const n of t.reviewNotes || []) {
-      if (!n || n.state !== 'filed' || !n.filed || seen.has(n.filed)) continue;
+    for (const n of filedNotesOf(t)) {
+      if (seen.has(n.filed)) continue;
       const target = ix.byId.get(n.filed);
       if (!target) continue;
       const created = toMs(target.created) ?? toMs(n.at);
@@ -173,8 +174,9 @@ function done(doc, scope) {
   const out = [];
   for (const [id, t] of ix.byId) {
     if (!FINISHED.has(ix.sectionOf.get(id)) || t.type === 'epic' || !inScope(ix, id, scope)) continue;
-    const moves = (t.history || []).filter(h => h && h.event === 'moved' && FINISHED.has(h.to)).map(h => toMs(h.at)).filter(n => n !== null);
-    const at = moves.length ? Math.max(...moves) : toMs(t.updated);
+    const moved = finishedMoveMs(t); // a summary carries it (PRO200)
+    // A summary closed before the window has no move field; its closing time says so (`updated` also moves on an edit).
+    const at = moved !== null ? moved : (t.stub === true && Number.isFinite(t.summary?.closedAt) ? t.summary.closedAt : toMs(t.updated));
     if (at !== null && at >= since) out.push({ ...ticketRow(ix, id), at: new Date(at).toISOString() });
   }
   return out.sort((a, b) => (a.at < b.at ? 1 : -1));

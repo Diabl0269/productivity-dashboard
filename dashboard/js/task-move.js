@@ -16,6 +16,7 @@ import {
 } from '../../shared/task-rename.js';
 import { projectPrefix } from './task-fields.js';
 import { createTasksBackup } from './tasks-backup.js';
+import { stateHasStubs, ensureArchiveFull } from './tasks-full.js';
 
 function buildRenameMessage(task, newId, refs) {
   const original = task.originalId || task.taskId;
@@ -34,6 +35,12 @@ function buildRenameMessage(task, newId, refs) {
 export function confirmAndRenameTaskId(state, task, newId, onDone) {
   const trimmed = String(newId || '').trim().toUpperCase();
   if (!trimmed || trimmed === task.taskId) return false;
+  // PRO200: a rename rewrites the id in every ticket's text; summaries hold none of it, so every ticket loads first.
+  if (stateHasStubs(state)) {
+    ensureArchiveFull();
+    showStatus('Loading every ticket so the rename can update references to it; try again in a moment');
+    return false;
+  }
 
   const refs = countIdReferencesInState(state, task.taskId);
   if (!confirm(buildRenameMessage(task, trimmed, refs))) return false;

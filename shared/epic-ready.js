@@ -37,6 +37,7 @@ export function waitUntilDate(t, nowMs = Date.now()) {
 }
 /** PRO144: an epic still on File review's stub description (not refined into a real In plain words section). */
 export function isStubEpic(task) {
+  if (task && task.stub === true) return !!task.summary?.unrefinedEpic; // PRO200: a summary carries the answer
   const d = String((task && task.description) || '');
   return d.includes('Created by File review') && /fixes and design picks noted during reviews land here/i.test(d);
 }
@@ -80,6 +81,19 @@ export function howToCheckText(task) {
   const body = next ? rest.slice(0, next.index) : rest;
   const at = body.search(/how to check it/i);
   return at < 0 ? null : body.slice(at);
+}
+
+/** PRO200: true when the ticket says "How to check it" (a summary carries the answer). */
+export function hasHowToCheck(task) {
+  if (task && task.stub === true) return !!task.summary?.hasHowToCheck;
+  return howToCheckText(task) !== null;
+}
+
+/** True when checking the ticket needs computer use: the label, its How to check it text, or an autorun skip left for Tal. */
+export function needsComputerUseOf(task) {
+  if (task && task.stub === true) return !!task.summary?.needsComputerUse;
+  const check = howToCheckText(task);
+  return labelsOf(task).includes('computer-use') || (check !== null && COMPUTER_USE_TEXT.test(check)) || skippedForTalRun(task);
 }
 
 function indexDoc(doc) {
@@ -333,7 +347,6 @@ function readinessCore(ix, epic, visiting) {
       why = pick ? `waits on your ${isDesignPick(byId.get(pick)) ? 'pick' : 'co-task'} ${pick}` : `blocked by ${blockedBy.join(', ')}`;
     } else if ((why = replyPickWait(t))) { /* held on Tal's reply */ }
     else if (held.length) why = `held: ${held.join(', ')}`;
-    const check = howToCheckText(t);
     return {
       id: t.id,
       title: t.title || '',
@@ -341,7 +354,7 @@ function readinessCore(ix, epic, visiting) {
       runnable: why === null,
       why,
       model: modelTier(t),
-      needsComputerUse: labelsOf(t).includes('computer-use') || (check !== null && COMPUTER_USE_TEXT.test(check)) || skippedForTalRun(t),
+      needsComputerUse: needsComputerUseOf(t),
       blockedBy,
     };
   });
@@ -397,7 +410,7 @@ function readinessCore(ix, epic, visiting) {
     else addReason('none-free', [], 'no ticket is free to run');
   }
   for (const c of runnable) {
-    if (howToCheckText(byId.get(c.id)) === null) addReason('no-check', [c.id], `${c.id} has no How to check it`);
+    if (!hasHowToCheck(byId.get(c.id))) addReason('no-check', [c.id], `${c.id} has no How to check it`);
   }
   // Backlog tickets this epic's own "Move to To do" may promote: never a "later" bucket (PRO85).
   const backlogIds = children.filter(c => c.section === 'backlog').map(c => c.id);

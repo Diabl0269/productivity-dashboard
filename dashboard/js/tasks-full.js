@@ -1,12 +1,13 @@
-// tasks-full.js - PRO168: archive tickets arrive as stubs (the live slice); this loads them in full on demand.
+// tasks-full.js - PRO168, PRO200: tickets arrive as summaries (stubs: the live slice) unless hot; this loads them in
+// full on demand.
 //
-// ensureFull(ids): the given stubs (task detail). ensureArchiveFull(): the whole archive (search, the
-// archive column, a whole-tracker save). A full ticket replaces an unedited stub row in place (same
+// ensureFull(ids): the given stubs (task detail, writers). ensureArchiveFull(): every stub in every section (a
+// backup or whole-tracker save; PRO202 removes it). A full ticket replaces an unedited stub row in place (same
 // object, so open views keep it; loadTicketRow sets stub: false); an edited stub is left alone, the server save merges it with the stored
 // ticket (PRO166). Every fetch failure (an older server has no GET /api/tickets) is a quiet no-op.
 
 import { loadTicketRow, serializeTicketRow } from './tasks-json.js';
-import { baseCanonOf, fillBase } from './tasks-ticket-io.js';
+import { baseCanonOf, fillBase, isBaseBuilt } from './tasks-ticket-io.js';
 
 const CHUNK = 200;
 
@@ -52,15 +53,20 @@ export function stateHasStubs(state) { return stubCount(state) > 0; }
 function applyTickets(state, tickets) {
   const rows = new Map();
   for (const s of state.sections) for (const t of state.tasks[s.id] || []) if (t.taskId) rows.set(t.taskId, { row: t, section: s.id });
+  // PRO200: with no edit since the load and no base yet, every row is still the stub as loaded, so it is unedited
+  // by definition; asking baseCanonOf would build the whole save base just to open one ticket.
+  const untouched = !state.hasChanges && !isBaseBuilt();
   const filled = [];
   let changed = false;
   for (const full of tickets) {
     const hit = rows.get(full.id);
     if (!hit) { filled.push(full); continue; }
     if (!isStub(hit.row)) { filled.push(full); continue; }
-    const canon = baseCanonOf(full.id);
-    // Unedited: its serialised form is still what the base holds for the stub.
-    if (canon === null || JSON.stringify(serializeTicketRow(hit.row)) !== canon) continue;
+    if (!untouched) {
+      const canon = baseCanonOf(full.id);
+      // Unedited: its serialised form is still what the base holds for the stub.
+      if (canon === null || JSON.stringify(serializeTicketRow(hit.row)) !== canon) continue;
+    }
     assignRowInPlace(hit.row, loadTicketRow(full, hit.section));
     filled.push(full);
     changed = true;
@@ -115,7 +121,7 @@ export async function ensureFull(ids) {
 
 let archiveRun = null; // { promise, done, remaining }: once per page, redone when a reload brings stubs back
 
-/** Load the whole archive in full. Memoised; resolves false when it could not. */
+/** Load every stub in full (all sections, PRO200). Memoised; resolves false when it could not. */
 export function ensureArchiveFull() {
   const state = getState?.();
   if (!state) return Promise.resolve(false);
@@ -125,7 +131,7 @@ export function ensureArchiveFull() {
   if (archiveRun) return archiveRun.promise;
   const run = { done: false, remaining: 0, promise: null };
   run.promise = (async () => {
-    const tickets = await fetchTickets('section=archive');
+    const tickets = await fetchTickets('all=1');
     if (!tickets) { archiveRun = null; return false; }
     finish(state, tickets, { redraw: true });
     run.remaining = stubCount(state);

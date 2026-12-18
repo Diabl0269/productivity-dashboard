@@ -16,6 +16,8 @@ import { normalizeTicketTypes } from './ticket-types.js';
 import { ensureFull as ensureFullTickets, isStub, assignRowInPlace } from './tasks-full.js';
 import { applyFeedToBase } from './tasks-ticket-io.js';
 import { REVIEW_SECTION, REVIEW_SECTION_NAME } from '../../shared/review.js';
+import { underReviewIds, underOpenEpicIds } from '../../shared/ticket-summary.js';
+import { ASK_OPEN_SECTIONS } from '../../shared/asks.js';
 
 /** The sections every tracker shows, in this order; other sections follow in the order the file has them. */
 export const CANONICAL_SECTIONS = ['inbox', 'backlog', 'todo', 'in-progress', 'review', 'done', 'archive'];
@@ -127,7 +129,7 @@ export function sections() {
   return (getState()?.sections || []).map(s => ({ id: s.id, name: s.name }));
 }
 
-/** True when the ticket is loaded in full (false for an archive stub or an unknown id). */
+/** True when the ticket is loaded in full (false for a summary or an unknown id). */
 export function isFull(id) {
   const row = get(id);
   return !!row && !isStub(row);
@@ -147,7 +149,7 @@ export function subscribe(fn) {
 /**
  * The tickets in the tasks.json doc shape ({ meta, sections: [{ id, tasks }] }) that the shared rules read
  * (readiness, review queue, asks, checks, Home counts). Built from the store's rows, so it is a query and
- * never a second copy kept elsewhere. Archive stubs carry no long fields; open-ticket views never need them.
+ * never a second copy kept elsewhere. Summaries (PRO200) carry no long fields, only `summary` (their computed counts).
  */
 export function doc() {
   const state = getState() || {};
@@ -192,6 +194,10 @@ export function doc() {
         history: t.history || [],
         created: t.created || undefined,
         updated: t.updated || undefined,
+        // PRO200: a summary row (no long fields) says so; the rules read its computed fields through the
+        // stub-aware helpers in shared/ticket-summary.js and shared/epic-ready.js.
+        stub: t.stub === true ? true : undefined,
+        summary: t.stub === true && t.summary ? t.summary : undefined,
       })),
     })),
   };
@@ -363,6 +369,37 @@ export function applyFeed(feed) {
   const ids = [...touched];
   if (ids.length || idx) notify(ids);
   return ids;
+}
+
+/** PRO200: ids of the tickets held in full (the change feed asks for those in full, so an opened ticket stays current). */
+export function fullIds() {
+  return list({ filter: row => !isStub(row) && !!row.taskId }).map(row => row.taskId);
+}
+
+/**
+ * PRO200: summaries with an ancestor in review. The review rules read a review ticket's descendants in full; the feed
+ * re-sends only tickets that changed, so after a ticket moves into review its unchanged children are loaded here.
+ */
+export function stubsUnderReview() {
+  const stubs = list({ filter: row => isStub(row) && !!row.taskId }).map(row => row.taskId);
+  if (!stubs.length) return [];
+  return [...underReviewIds(stubs, { sectionOf, parentOf: id => get(id)?.parentId || null })];
+}
+
+/**
+ * PRO200: summaries holding an open ask or interpretation that the Plan page must now show: the ticket sits in an
+ * ask-open section, or under an epic in one (an epic that moved from backlog or done into To do). Same reason as
+ * stubsUnderReview: the feed re-sends only the epic, so its unchanged closed descendants are loaded here.
+ */
+export function stubsWithOpenAsks() {
+  const stubs = list({ filter: row => isStub(row) && !!row.taskId && ((row.summary?.openAsks || 0) > 0 || (row.summary?.openInterps || 0) > 0) }).map(row => row.taskId);
+  if (!stubs.length) return [];
+  const underEpic = underOpenEpicIds(stubs, { sectionOf, parentOf: id => get(id)?.parentId || null, typeOf: id => get(id)?.type });
+  return stubs.filter((id) => {
+    const row = get(id);
+    const own = ASK_OPEN_SECTIONS.includes(sectionOf(id));
+    return (own && ((row.summary?.openAsks || 0) > 0 || (row.summary?.openInterps || 0) > 0)) || (underEpic.has(id) && (row.summary?.openAsks || 0) > 0);
+  });
 }
 
 /** Tests: forget the index and subscribers. */
