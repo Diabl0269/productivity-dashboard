@@ -246,12 +246,12 @@ async (page) => {
   await page.waitForFunction(() => !document.querySelector('#checksMain li[data-ck-id="COPEN1"]'), null, { timeout: 3000 });
   ok(await page.evaluate(() => window.__ckLeft), 'the row got ck-leaving before it went');
   ok(!(await ids()).includes('COPEN1') && (await ids()).includes('EPART1'), 'COPEN1 is gone, EPART1 stays');
-  // PRO170: Home is the first tab (Ctrl/Cmd+1); Checks is the 7th.
+  // PRO170, AGE488: Home is the first page (Ctrl/Cmd+1) and Checks the second, in the sidebar and in the top bar.
   await page.locator('#checksMain .ck-title').click();
   await page.keyboard.press('Control+1');
   ok(await page.evaluate(() => document.getElementById('homePanel')?.classList.contains('active')), 'Ctrl+1 opens Home');
-  await page.keyboard.press('Control+7'); // state.js MAIN_TAB_ORDER: home, tasks, projects, memory, settings, metrics, checks
-  ok(await page.evaluate(() => document.getElementById('checksPanel')?.classList.contains('active')), 'Ctrl+7 opens Checks');
+  await page.keyboard.press('Control+2');
+  ok(await page.evaluate(() => document.getElementById('checksPanel')?.classList.contains('active')), 'Ctrl+2 opens Checks');
 
   // ===== Sidebar layout again: a ticket that leaves hands the selection to the next; switching redraws in place =====
   // The tick is saved a moment after it: leaving first would raise the unsaved-changes prompt (tasks-main.js beforeunload) and hang goto/reload.

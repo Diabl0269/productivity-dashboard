@@ -75,9 +75,8 @@ export function paintViewTabs() {
       b.setAttribute('aria-controls', 'hmStage');
       b.dataset.id = v.id;
       b.dataset.hmKey = `view-${v.id}`;
-      b.title = `${v.label} (${v.key})`;
-      b.append(el('span', 'hm-view-label', v.label), el('kbd', 'hm-key', String(v.key)));
-      b.querySelector('kbd').setAttribute('aria-hidden', 'true');
+      b.title = v.label; // AGE488: the page's Cmd number is on its sidebar / top bar button, not here
+      b.append(el('span', 'hm-view-label', v.label));
       b.addEventListener('click', () => setView(v.id));
       refs.tabs.appendChild(b);
     }

@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { inspectorKeyToggles, keyTable, BUILTIN_KEYS, findKeyClashes } from '../../shared/home-keymap.js';
-import { homeViews } from '../../dashboard/js/home-state.js';
 
 const base = { tab: 'home', key: '\\', metaKey: false, ctrlKey: false, altKey: false, typing: false, dialogOpen: false };
 const press = (over) => inspectorKeyToggles({ ...base, ...over });
@@ -24,8 +23,8 @@ test('\\ does nothing off Home, with a modifier, while typing, or with a dialog 
 
 test('the key is in the key table once, with no clash, so the ? sheet and the docs list it', () => {
   assert.deepEqual(findKeyClashes(BUILTIN_KEYS), []);
-  assert.deepEqual(findKeyClashes(keyTable({ views: homeViews() })), []);
-  const row = keyTable({ views: homeViews() }).find(r => r.id === 'inspector');
+  assert.deepEqual(findKeyClashes(keyTable()), []);
+  const row = keyTable().find(r => r.id === 'inspector');
   assert.deepEqual(row?.keys, ['\\']);
 });
 

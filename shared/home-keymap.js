@@ -32,7 +32,7 @@ export const BUILTIN_KEYS = [
   { id: 'help', keys: ['?'], label: 'Show this sheet of keys', group: 'Help', scope: 'page' },
   { id: 'zones', keys: ['Tab'], label: 'Move to the next zone (a list keeps one Tab stop; arrows move inside it)', group: 'Help', scope: 'page' },
   { id: 'undo-answer', keys: ['Mod+Z'], label: 'Undo an answer on a question card while it shows "Saved" (it is written ~7 s later)', group: 'Dashboard', scope: 'page' },
-  { id: 'tabs', keys: ['Mod+1-9'], label: 'Switch dashboard tab', group: 'Dashboard', scope: 'page' },
+  { id: 'tabs', keys: ['Mod+1-9'], label: 'Go to the page with that number, in the order the navigation shows (the number is on its button while Mod is held): the sidebar top to bottom, or the top bar left to right with More last (Mod+8 opens it). A bare number does nothing. Pages past 9 are in the palette', group: 'Dashboard', scope: 'page' },
   { id: 'layout', keys: ['Shift+L'], label: 'Switch the page layout between the sidebar and the top bar (also the button in the header)', group: 'Dashboard', scope: 'page' },
   { id: 'pal-move', keys: ['↑', '↓'], label: 'Move through the results', group: 'In the palette', scope: 'palette' },
   { id: 'pal-group', keys: ['Tab', 'Shift+Tab'], label: 'Jump to the next or previous group', group: 'In the palette', scope: 'palette' },
@@ -62,7 +62,7 @@ export function noteKeyOpens({ tab, key, metaKey, ctrlKey, altKey, typing, dialo
 }
 
 /**
- * Does the `\` key open or close the Home inspector (the right panel)? Only on Home, never with a modifier,
+ * Does the `\` key open or close the Home inspector (the right panel)? Never with a modifier,
  * while typing (a note box keeps the character) or with a dialog open. Pure: reads plain fields.
  */
 export function inspectorKeyToggles({ tab, key, metaKey, ctrlKey, altKey, typing, dialogOpen }) {
@@ -102,12 +102,12 @@ export function formatChord(chord, mac) {
   }).join(' ');
 }
 
-/** Every key of the page as { id, keys[], label, group, scope }: built-ins, one per view, `g` letters, then commands. */
-export function keyTable({ views = [], commands = [] } = {}) {
+/** Mod+1 to Mod+9: the page keys (AGE488). The one `tabs` row lists them as "Mod+1-9"; a command may not take one of these. */
+export const PAGE_NUMBER_CHORDS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `Mod+${n}`));
+
+/** Every key of the page as { id, keys[], label, group, scope }: built-ins, `g` letters, then commands. A view has no number key of its own any more (AGE488). */
+export function keyTable({ commands = [] } = {}) {
   const rows = [...BUILTIN_KEYS];
-  for (const v of views) {
-    rows.push({ id: `view-${v.id}`, keys: [String(v.key)], label: `Go to ${v.label}`, group: 'Views', scope: 'page' });
-  }
   for (const g of GO_KEYS) {
     rows.push({ id: `go-${g.view}`, keys: [`g ${g.letter}`], label: `Go to ${g.label}`, group: 'Views', scope: 'page' });
   }

@@ -62,6 +62,44 @@ export const SIDE_GROUPS = Object.freeze([
 export const TOP_BAR_IDS = Object.freeze(['home', 'checks', 'lanes', 'tickets', 'map', 'how-it-runs', 'metrics']);
 export const MORE_IDS = Object.freeze(['projects', 'memory', 'settings', 'tasks']);
 
+/**
+ * AGE488: Cmd+number follows the drawn order, one number per page and no bare digits. The sidebar numbers its entries
+ * top to bottom (1-9; the rest are reached with Cmd+K); the top bar numbers its entries left to right and gives the
+ * More menu the next number (Cmd+8), which opens it.
+ */
+export const MAX_PAGE_NUMBER = 9;
+
+/** The entry ids a look gives numbers to, in number order (the top bar's More button follows them: see moreNumber). */
+export function numberedIds(layout) {
+  const ids = normalizeLayout(layout) === 'side' ? SIDE_GROUPS.flatMap(g => g.ids) : [...TOP_BAR_IDS];
+  return ids.slice(0, MAX_PAGE_NUMBER);
+}
+
+/** The number of the More menu in the top bar (null in the sidebar). */
+export function moreNumber(layout) {
+  return normalizeLayout(layout) === 'top' && TOP_BAR_IDS.length < MAX_PAGE_NUMBER ? TOP_BAR_IDS.length + 1 : null;
+}
+
+/** What Cmd+n does in a look: { id } for a page, { more: true } for the top bar's More menu, or null for no page. */
+export function pageForNumber(layout, n) {
+  if (!Number.isInteger(n) || n < 1 || n > MAX_PAGE_NUMBER) return null;
+  const ids = numberedIds(layout);
+  if (n <= ids.length) return { id: ids[n - 1] };
+  return n === moreNumber(layout) ? { more: true } : null;
+}
+
+/** The number a page wears in a look (null when it has none). */
+export function numberForPage(layout, id) {
+  const at = numberedIds(layout).indexOf(id);
+  return at < 0 ? null : at + 1;
+}
+
+/** Cmd (or Ctrl) plus a digit 1-9, nothing else held: the number, else null. */
+export function pageNumberFromEvent(e) {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return null;
+  return /^[1-9]$/.test(e.key) ? Number(e.key) : null;
+}
+
 export function navEntry(id) { return NAV_ENTRIES.find(e => e.id === id) || null; }
 
 /** Is this entry the page being shown? A Home view entry also needs Home's current view. */

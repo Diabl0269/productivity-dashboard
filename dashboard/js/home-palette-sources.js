@@ -4,11 +4,13 @@
 
 import * as store from './ticket-store.js';
 import {
-  homeViews, setView, inspectorTabList, hasSelection, clearSelection, setProject, getProject, homeCommands,
+  setView, inspectorTabList, hasSelection, clearSelection, setProject, getProject, homeCommands,
 } from './home-state.js';
 import { boxPath } from '../../shared/home-areas.js';
 import { GO_KEYS } from '../../shared/home-keymap.js';
 import { activeMainTab, switchMainTab } from './state.js';
+import { NAV_ENTRIES, numberForPage } from './layout.js';
+import { currentLayout } from './layout-mode.js';
 import { openInspector } from './home-inspector.js';
 
 /** The palette opens on every page; places, views and inspector tabs live on Home, so show it first. */
@@ -68,14 +70,23 @@ function showInspectorTab(id) {
   document.querySelector(`[data-hm-key="insp-${CSS.escape(id)}"]`)?.click();
 }
 
+/** " · ⌘3" for a page with a number in the look drawn now (AGE488), else "". */
+function numberHint(id) {
+  const n = numberForPage(currentLayout(), id);
+  return n == null ? '' : ` · ${navigator.platform.includes('Mac') ? '⌘' : 'Ctrl+'}${n}`;
+}
+
 export function viewItems() {
-  const out = homeViews().map((v) => {
-    const go = GO_KEYS.find(g => g.view === v.id);
-    return {
-      key: `view:${v.id}`, group: 'Views', title: v.label, hint: `view · ${v.key}${go ? ` or g ${go.letter}` : ''}`,
-      keywords: 'view go', run: () => { onHome(); setView(v.id); },
-    };
-  });
+  const out = [];
+  // Every page of the navigation, so the ones past Cmd+9 (Memory, Settings, and Metrics in the top bar's More) are here too.
+  for (const e of NAV_ENTRIES) {
+    const go = e.view && GO_KEYS.find(g => g.view === e.view);
+    out.push({
+      key: e.view ? `view:${e.view}` : `page:${e.id}`, group: 'Views', title: e.label,
+      hint: `${e.view ? 'view' : 'page'}${numberHint(e.id)}${go ? ` or g ${go.letter}` : ''}`,
+      keywords: 'view page go', run: () => { if (e.view) { onHome(); setView(e.view); } else switchMainTab(e.tab); },
+    });
+  }
   for (const t of inspectorTabList()) {
     out.push({
       key: `insp:${t.id}`, group: 'Views', title: t.label, hint: 'inspector tab', keywords: 'inspector tab',
