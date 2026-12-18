@@ -93,6 +93,9 @@ test('create then delete', { skip: !hasPlutil && 'plutil is only available on ma
   const c = await api('POST', '/api/automations', { label: 'com.example.new', arguments: ['/bin/echo', 'x'], schedule: { calendar: [{ Hour: 1, Minute: 2 }] }, load: false });
   assert.equal(c.status, 200);
   assert.equal(c.body.automation.scheduleText, 'Daily 01:02');
+  // PRO187: a job made from the page always has a log to open
+  assert.equal(c.body.automation.stdoutPath, path.join(tmp, 'logs', 'com.example.new.log'));
+  assert.equal(c.body.automation.stderrPath, c.body.automation.stdoutPath);
   assert.equal((await api('POST', '/api/automations', { label: 'com.example.new', arguments: ['/bin/echo'] })).status, 409);
   assert.equal((await api('DELETE', '/api/automations/com.example.new')).status, 200);
   assert.ok(!fs.existsSync(path.join(tmp, 'agents', 'com.example.new.plist')));

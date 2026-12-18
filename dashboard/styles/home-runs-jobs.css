@@ -1,0 +1,20 @@
+/* PRO187: Add job, "Other jobs on this Mac" and the job panel (js/home-runs-jobs.js, js/home-runs-other-jobs.js) */
+.hr-add-job { margin-left: 4px; }
+.hrj-group[hidden] { display: none; }
+.hrj-count { font-weight: 400; margin-left: 4px; }
+.hrj-line { grid-template-columns: 72px minmax(0, 1fr) minmax(0, 110px) auto; }
+.hrj-btns { display: inline-flex; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; }
+.hrj-btns[hidden], .hrj-actions[hidden] { display: none; }
+.hrj-row .hr-fold-in { padding-left: 96px; }
+.hrj-danger { color: var(--priority-high, #d96060); }
+.hrj-confirm { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; padding: 4px 0; }
+.hrj-confirm-text { margin-right: auto; }
+.hrj-panel { display: flex; flex-direction: column; gap: 14px; max-width: 640px; margin: 0 auto; }
+.hrj-actions { justify-content: flex-start; }
+.hrj-section { display: flex; flex-direction: column; gap: 10px; max-width: 640px; margin: 24px auto 0; padding-top: 16px; border-top: 1px solid var(--border-subtle); }
+.hrj-h3 { margin: 0; font-size: 14px; }
+.hrj-log { display: flex; flex-direction: column; gap: 6px; }
+.hrj-log[hidden] { display: none; }
+.hrj-dialog .au-editor { gap: 12px; }
+.hrj-dialog .au-runtime-controls { grid-template-columns: 1fr; }
+@media (max-width: 1100px) { .hrj-line { grid-template-columns: 72px minmax(0, 1fr) auto; } .hrj-line .hr-row-trigger { grid-column: 2; } .hrj-row .hr-fold-in { padding-left: 24px; } }

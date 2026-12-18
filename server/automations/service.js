@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateCalendar } from '../../shared/automation-schedule.js';
 import { readPlist, writePlist } from './plist.js';
-import { buildModel, launchAgentsDir, findScript, programArguments } from './model.js';
+import { buildModel, launchAgentsDir, logDir, automationId, findScript, programArguments } from './model.js';
 import * as lc from './launchctl.js';
 
 const REPO_RUN_JOB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'scripts', 'launchagents', 'run-job.sh');
@@ -127,8 +127,10 @@ export async function createAutomation(body) {
   const p = { Label: label, ProgramArguments: body.arguments };
   if (body.workingDirectory) p.WorkingDirectory = body.workingDirectory;
   if (body.environment) p.EnvironmentVariables = body.environment;
-  if (body.stdoutPath) p.StandardOutPath = body.stdoutPath;
-  if (body.stderrPath) p.StandardErrorPath = body.stderrPath;
+  // PRO187: a job made from the page always has a log to open (stdout and stderr in one file unless asked otherwise).
+  p.StandardOutPath = body.stdoutPath || path.join(logDir(), `${automationId(label)}.log`);
+  p.StandardErrorPath = body.stderrPath || p.StandardOutPath;
+  fs.mkdirSync(path.dirname(p.StandardOutPath), { recursive: true });
   applySchedule(p, body.schedule);
   writeScript(p.ProgramArguments, body.scriptContent);
   await writePlist(file, p);

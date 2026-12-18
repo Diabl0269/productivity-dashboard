@@ -8,14 +8,14 @@ project's map) is kept across every view and in the address, so a link opens the
 /dashboard/home/<view>?where=<box id>&hproject=<project slug>
 ```
 
-Views, in order, with their number keys: Overview (1), Map (2), Lanes (3), Tickets (4), How it runs (5).
+Views, in order, with their number keys: Overview (1), Map (2), Lanes (3), Tickets (4), Automations (5).
 Arrows move inside the inspector tabs.
 
 **Page layout (AGE454).** The dashboard has two layouts, one button in the header (`Shift+L`; saved in the browser as
 `dashboard.layout`, `side` or `top`). **Sidebar** (default) is a 170 px column left of the pages: Now (Home, Checks,
-Lanes), Work (Tickets, Tasks, Projects, Map), System (How it runs, Automations, Metrics, Memory, Settings). **Top bar**
-is Home, Checks, Lanes, Tickets, Map, Automations, Metrics and a More menu (Projects, Memory, Settings, Tasks, How it
-runs). Both come from one list (`dashboard/js/layout.js`); an entry is a main tab or one of Home's views, so Home's own
+Lanes), Work (Tickets, Tasks, Projects, Map), System (Automations, Metrics, Memory, Settings). **Top bar**
+is Home, Checks, Lanes, Tickets, Map, Automations, Metrics and a More menu (Projects, Memory, Settings, Tasks).
+There is one Automations page (PRO187: the old Automations tab is gone; `/dashboard/automations` opens it). Both come from one list (`dashboard/js/layout.js`); an entry is a main tab or one of Home's views, so Home's own
 second row of view tabs is hidden in both (the number keys, `g` letters and the palette still switch views). Below
 768 px wide the sidebar gives way to the top bar. The Checks page follows the layout: top bar = every ticket a closed
 row with Open all / Close all; sidebar = a list of ticket cards and one ticket's checks beside it.
@@ -71,7 +71,7 @@ between tickets across groups and Shift+Left / Shift+Right close or open all; in
   - **Keeps its place.** A redraw (new tasks data, a tick, a filter, a fold, a closed ticket window) keeps the centre zone's
     scroll offset and the focused control; the page does not jump to the top.
 - **Tickets (4)**: one table of every ticket (below).
-- **How it runs (5)**: the life of a note as a flow, then every automation and service with its state.
+- **Automations (5)** (view id `how-it-runs`): the life of a note as a flow, then every automation and service with its state; **Add job** makes a LaunchAgent, a launchd row edits its script, arguments, environment and log and deletes it, and the last group, "Other jobs on this Mac", lists LaunchAgents no config entry points at (run, edit, log, delete).
 
 The **inspector** on the right has tabs: Notes (open notes of the place, `N` writes one), Work (the place's
 epics), Tickets (its open tickets by state) and How it works (the place's handbook page). The **top bar** holds
@@ -87,7 +87,7 @@ dimmed backdrop; its close button, `Esc` (before any other Esc on Home) or a tap
 back to the open button. The sheet's open or shut state is not saved (the saved choice belongs to the desktop column, which
 is unchanged), and crossing 900 px restores the right state for the new width. At phone width (390 px) no page scrolls
 sideways; the main tabs, the view switch and the inspector buttons are at least 44 px tall (`e2e/narrow-layout.e2e.js`). Home's own
-**strip** says what is for you and any health problem (click: How it runs, problems only). Under 1500 px wide the usage chip drops its reset time, under 1200 px
+**strip** says what is for you and any health problem (click: Automations, problems only). Under 1500 px wide the usage chip drops its reset time, under 1200 px
 the search button shows only its icon; nothing clips.
 
 ### Which tickets a project shows
@@ -124,12 +124,12 @@ modal) or the palette or this sheet is open, or outside the Home tab. `Mod` is C
 | `2` | Go to Map |
 | `3` | Go to Lanes |
 | `4` | Go to Tickets |
-| `5` | Go to How it runs |
+| `5` | Go to Automations |
 | `g o` | Go to Overview |
 | `g m` | Go to Map |
 | `g l` | Go to Lanes |
 | `g t` | Go to Tickets |
-| `g r` | Go to How it runs |
+| `g r` | Go to Automations |
 | **Places** | |
 | `[` | Select the previous place on the same level |
 | `]` | Select the next place on the same level |
@@ -306,7 +306,7 @@ reduced motion). Code: `shared/md-queue.js` (file format), `shared/home-config-q
 
 ### How it runs: automations, services and the flow
 
-The "How it runs" view (key 5) draws the life of a note as a flow (note written, filed and explained,
+The "Automations" view (key 5, id `how-it-runs`) draws the life of a note as a flow (note written, filed and explained,
 ready, being built, questions for you, waiting for your checks, done) with live counts, then lists every
 automation and service with its state. `ch tasks automations [--project <slug>] [--json]` prints the same
 list in the terminal. The lower strip shows "2 automations late" only while something needs a look.
