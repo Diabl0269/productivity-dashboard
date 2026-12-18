@@ -5,9 +5,11 @@
 
 import { flat, followUpsOf, reviewQueue, hiddenAsFinished, hasNeedsTalLine, finishedWaitText } from './review.js';
 import { openInterpretations } from './interpretations.js';
+import { openAsks, groupAsks } from './asks.js';
+import { computeRunPlan } from './run-plan.js';
 import { unsentNotes } from './review-notes.js';
 import { needsTalLinesByEpic } from './needs-tal-lines.js';
-import { ticketEffort } from './check-effort.js';
+import { ticketEffort, DECISION_KINDS } from './check-effort.js';
 import { isStub, checkCounts, doneAtOf, shippedLine, checksEnteredAt } from './ticket-summary.js';
 
 const CLOSED = new Set(['done', 'archive']);
@@ -81,4 +83,52 @@ export function forYouFinishedCount(doc) {
   const rows = openCheckTickets(doc, { hideAllTicked: false }).filter(r => r.finished);
   const review = new Map(reviewQueue(doc).map(r => [r.id, r]));
   return rows.filter(r => !review.has(r.id)).length + [...review.values()].filter(r => hiddenAsFinished(r)).length;
+}
+
+const DECISION_MINUTES = Object.fromEntries(DECISION_KINDS.map(k => [k.slug, k.minutes]));
+const askKind = card => (card.kind === 'merge' || card.mergePr ? 'merge' : card.tag?.action === 'pick' ? 'pick' : 'question');
+
+/**
+ * AGE489: everything on the Checks page in one list, oldest first (empty enteredAt last, then key): check rows
+ * (openCheckTickets, plus review tickets with nothing to tick), ask cards, readings and design picks. Lanes keeps
+ * using openCheckTickets / needsYou unchanged.
+ */
+export function checksPageItems(doc, { hideAllTicked = true, now = new Date().toISOString(), plan = null } = {}) {
+  const p = plan || computeRunPlan(doc);
+  const items = openCheckTickets(doc, { hideAllTicked, now }).map(row => ({ ...row, key: row.id, type: 'check', ids: [row.id] }));
+  const have = new Set(items.map(i => i.id));
+  for (const r of p.review || []) {
+    if (r.finished || have.has(r.id)) continue;
+    have.add(r.id);
+    items.push({ ...r, key: r.id, type: 'check', ids: [r.id], lines: [], epicOpen: false, kind: 'look', minutes: 1 });
+  }
+  const askIds = new Set();
+  for (const card of groupAsks(openAsks(doc))) {
+    const kind = askKind(card);
+    card.ids.forEach(id => askIds.add(id));
+    items.push({
+      key: `ask:${card.members.map(m => `${m.id}#${m.key}`).join('+')}`,
+      type: 'ask', id: card.ids[0], ids: card.ids,
+      title: [...new Set(card.members.map(m => m.title))].join(' / '),
+      enteredAt: card.at || '', kind, minutes: DECISION_MINUTES[kind], card,
+    });
+  }
+  for (const i of openInterpretations(doc)) {
+    items.push({ key: `interp:${i.id}#${i.key}`, type: 'interp', id: i.id, ids: [i.id], title: i.title, enteredAt: i.at || '', kind: 'reading', minutes: DECISION_MINUTES.reading, card: i });
+  }
+  for (const pk of p.picks || []) {
+    if (pk.stage !== 'pick' || askIds.has(pk.id)) continue;
+    items.push({ key: `pick:${pk.id}`, type: 'pick', id: pk.id, ids: [pk.id], title: pk.title, enteredAt: '', kind: 'pick', minutes: DECISION_MINUTES.pick, pick: pk });
+  }
+  const last = s => (s === '' ? '\uffff' : s);
+  return items.sort((a, b) => (last(a.enteredAt) < last(b.enteredAt) ? -1 : last(a.enteredAt) > last(b.enteredAt) ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/** { items, decisions, open } for the Checks page heading. */
+export function checksPageCount(items) {
+  return {
+    items: items.length,
+    decisions: items.filter(i => i.type !== 'check').length,
+    open: items.filter(i => i.type === 'check').reduce((n, r) => n + Math.max(0, r.checks.total - r.checks.done), 0),
+  };
 }

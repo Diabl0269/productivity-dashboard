@@ -2,7 +2,7 @@
 // kind / minutes / epicOpen fields of the Checks rows (shared/open-checks.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kindOfCheck, kindOfLine, ticketEffort, effortText, sortRows, groupByKind, kindCounts, filterByKind, CHECK_KINDS } from '../../shared/check-effort.js';
+import { kindOfCheck, kindOfLine, ticketEffort, effortText, sortRows, groupByKind, kindCounts, filterByKind, CHECK_KINDS, DECISION_KINDS, DECISIONS_GROUP } from '../../shared/check-effort.js';
 import { openCheckTickets } from '../../shared/open-checks.js';
 
 test('kindOfCheck: each branch, first match wins', () => {
@@ -70,4 +70,13 @@ test('openCheckTickets rows carry kind, minutes and epicOpen', () => {
   assert.equal(by.K2.epicOpen, false);
   assert.equal(by.K3.epicOpen, false);
   assert.deepEqual([by.K1.kind, by.K1.minutes], ['listen', 3]);
+});
+
+test('AGE489: decision kinds make one group first and lead the type chips', () => {
+  const mixed = [{ kind: 'look', minutes: 1 }, { kind: 'pick', minutes: 3 }, { kind: 'question', minutes: 1 }, { kind: 'merge', minutes: 2 }, { kind: 'reading', minutes: 1 }];
+  const groups = groupByKind(mixed);
+  assert.deepEqual(groups.map(g => [g.kind, g.label, g.rows.length]), [['decisions', DECISIONS_GROUP, 4], ['look', CHECK_KINDS[0].group, 1]]);
+  assert.deepEqual(kindCounts(mixed).map(c => c.slug), ['question', 'merge', 'reading', 'pick', 'look']);
+  assert.deepEqual(DECISION_KINDS.map(k => [k.slug, k.minutes]), [['question', 1], ['merge', 2], ['reading', 1], ['pick', 3]]);
+  assert.deepEqual(groupByKind(mixed.slice(0, 1)).map(g => g.kind), ['look']); // no decisions: no empty group
 });

@@ -11,7 +11,7 @@ import { openInterpretations } from '../../shared/interpretations.js';
 import { needsYou } from '../../shared/home-needs-you.js';
 import { overviewModel } from '../../shared/home-overview.js';
 import { ticketRows } from '../../shared/home-ticket-rows.js';
-import { openCheckTickets } from '../../shared/open-checks.js';
+import { openCheckTickets, checksPageItems } from '../../shared/open-checks.js';
 
 const AT = '2026-03-01T09:00:00Z';
 const note = { n: 1, at: AT, text: 'Smaller font', kind: 'fix', state: 'new' };
@@ -71,4 +71,10 @@ test('a finished ticket says what it waits for, in Tickets and on the Checks tab
   // The Checks tab hides what is finished and keeps the line only Tal can judge.
   const listed = openCheckTickets(d).map(r => r.id);
   assert.ok(listed.includes('JUDGE') && !listed.includes('NOTES'));
+});
+
+test('AGE489: every id Needs you counts is on the Checks page', () => {
+  const d = doc();
+  const on = new Set(checksPageItems(d, { now: AT }).flatMap(i => i.ids));
+  for (const id of needsYou(d).ids) assert.ok(on.has(id), `${id} missing from the Checks page`);
 });

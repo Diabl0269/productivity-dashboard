@@ -96,6 +96,10 @@
 .ck-kind-try { color: var(--rp-c-partial); }
 .ck-kind-person { color: var(--rp-cpick); }
 .ck-kind-waiting { color: var(--rp-c-later); }
+.ck-kind-question { color: var(--rp-c4); }
+.ck-kind-merge { color: var(--rp-c2); }
+.ck-kind-reading { color: var(--rp-c-review); }
+.ck-kind-pick { color: var(--rp-cpick); }
 .ck-effort { color: var(--text-secondary); }
 
 @media (max-width: 900px) {

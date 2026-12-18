@@ -11,6 +11,15 @@ export const CHECK_KINDS = [
   { slug: 'person', label: 'In person', group: 'In person: hardware, sign-in, a pick', minutes: 10 },
   { slug: 'waiting', label: 'Waiting', group: 'Waiting', minutes: 0 },
 ];
+/** AGE489: things on the Checks page that are answered in place, not ticked (questions, merges, readings, picks). */
+export const DECISIONS_GROUP = 'Decisions: answer in place';
+export const DECISION_KINDS = [
+  { slug: 'question', label: 'Question', minutes: 1 },
+  { slug: 'merge', label: 'Merge', minutes: 2 },
+  { slug: 'reading', label: 'Reading', minutes: 1 },
+  { slug: 'pick', label: 'Pick', minutes: 3 },
+].map(k => ({ ...k, group: DECISIONS_GROUP }));
+const DECISION_SLUGS = new Set(DECISION_KINDS.map(k => k.slug));
 const ORDER = CHECK_KINDS.map(k => k.slug);
 const MINUTES = Object.fromEntries(CHECK_KINDS.map(k => [k.slug, k.minutes]));
 const PERSON_RE = /\b(hardware|physical|controller|sign[- ]?in|log[- ]?in|console|consent|password|2fa)\b/i;
@@ -57,14 +66,15 @@ export function sortRows(rows, sort) {
   return [...rows].sort(SORTS[sort] || SORTS.shortest);
 }
 
-/** [{ kind, label (the group heading text), rows }] in kind order, empty groups dropped. */
+/** [{ kind, label (the group heading text), rows }] in kind order (one Decisions group first), empty groups dropped. */
 export function groupByKind(rows) {
-  return CHECK_KINDS.map(k => ({ kind: k.slug, label: k.group, rows: rows.filter(r => r.kind === k.slug) })).filter(g => g.rows.length);
+  const decisions = { kind: 'decisions', label: DECISIONS_GROUP, rows: rows.filter(r => DECISION_SLUGS.has(r.kind)) };
+  return [decisions, ...CHECK_KINDS.map(k => ({ kind: k.slug, label: k.group, rows: rows.filter(r => r.kind === k.slug) }))].filter(g => g.rows.length);
 }
 
-/** [{ slug, label, count }] for the kinds present, in kind order. */
+/** [{ slug, label, count }] for the kinds present, in kind order (decision kinds first). */
 export function kindCounts(rows) {
-  return CHECK_KINDS.map(k => ({ slug: k.slug, label: k.label, count: rows.filter(r => r.kind === k.slug).length })).filter(c => c.count > 0);
+  return [...DECISION_KINDS, ...CHECK_KINDS].map(k => ({ slug: k.slug, label: k.label, count: rows.filter(r => r.kind === k.slug).length })).filter(c => c.count > 0);
 }
 
 /** Rows of one kind ('' or 'all' keeps all). */
