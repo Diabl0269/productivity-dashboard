@@ -57,3 +57,22 @@ test('the button system still gives buttons a display, the case the global rule 
   const button = rules(read('base.css')).find(r => r.selector === 'button');
   assert.match(button.body, /display:\s*inline-flex/);
 });
+
+test('Run site and open: hidden until the rule answers, then decided at once on a re-render (no pop)', async () => {
+  const { installDom } = await import('./fixtures/mini-dom.js');
+  installDom();
+  globalThis.window = globalThis.window || {};
+  const { branchSiteButton } = await import(path.join(dashboard, 'js', 'branch-site-ui.js'));
+  const fetchFn = async (url) => ({ ok: true, json: async () => (/project=website/.test(url) ? { configured: true, url: 'http://localhost:4321/', command: 'run {branch}' } : { configured: false }) });
+  const check = { heldPr: { pr: 'https://github.com/example/r/pull/7', branch: 'feat/x' } };
+  const site = branchSiteButton(check, 'website', { fetchFn });
+  const app = branchSiteButton(check, 'frontend', { fetchFn });
+  assert.equal(site.hidden, true, 'hidden while the rule is unknown');
+  assert.equal(await site.configured, true);
+  assert.equal(site.hidden, false, 'a website rule shows it');
+  assert.equal(await app.configured, false);
+  assert.equal(app.hidden, true, 'a desktop-app ticket never shows it');
+  const again = branchSiteButton(check, 'website', { fetchFn });
+  assert.equal(again.hidden, false, 'a re-render shows it at once');
+  assert.equal(branchSiteButton(check, 'frontend', { fetchFn }).hidden, true);
+});

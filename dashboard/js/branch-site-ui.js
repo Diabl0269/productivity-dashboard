@@ -6,6 +6,7 @@
 import { showEvidenceToast } from './check-evidence.js';
 
 const rules = new Map(); // project -> Promise<{ configured, url?, command? }>
+const known = new Map(); // project -> the answer, once it came (FRO2829: a re-render shows the button at once, no pop)
 
 /** Is a branch-site rule configured for `project`? Asked once per project per page load. */
 export function branchSiteRuleOnce(project, fetchFn = typeof fetch === 'function' ? fetch : null) {
@@ -20,7 +21,8 @@ export function branchSiteRuleOnce(project, fetchFn = typeof fetch === 'function
         }).then((j) => {
           if (!j?.configured) console.warn(`branch-site: no Run site button for project ${project}: no usable config.json branchSites rule lists it (needs projects, a command with {branch}, a localhost url)`);
           return j?.configured ? j : none;
-        }).catch((e) => { console.warn(`branch-site: no Run site button for project ${project}: ${e.message}`); return none; }));
+        }).catch((e) => { console.warn(`branch-site: no Run site button for project ${project}: ${e.message}`); return none; })
+        .then((rule) => { known.set(project, rule); return rule; }));
     }
   }
   return rules.get(project);
@@ -53,7 +55,11 @@ export function branchSiteButton(check, project, deps = {}) {
   btn.className = 'rp-btn ce-btn';
   btn.textContent = 'Run site and open';
   btn.setAttribute('aria-label', branchSiteLabel(branch));
-  btn.hidden = true;
+  // Hidden until the rule says the project has one (FRO2829: base.css makes [hidden] win over the button's display);
+  // a rule already answered this page load decides at once, so a re-rendered card does not pop the button in.
+  const answered = known.get(project);
+  btn.hidden = !answered?.configured;
+  if (answered?.configured) btn.title = answered.command || '';
   btn.configured = branchSiteRuleOnce(project, deps.fetchFn).then((rule) => {
     if (rule.configured) { btn.hidden = false; btn.title = rule.command || ''; }
     return !!rule.configured;
