@@ -8,7 +8,7 @@ project's map) is kept across every view and in the address, so a link opens the
 /dashboard/home/<view>?where=<box id>&hproject=<project slug>
 ```
 
-Views, in order, with their number keys: Overview (1), Map (2), Lanes (3), Tickets (4), Automations (5).
+Views, in order: Overview, Map, Lanes, Tickets, Automations. A view has no number key of its own: pages switch with `Cmd/Ctrl+number` (below) and `g` letters.
 Arrows move inside the inspector tabs.
 
 **Page layout (AGE454).** The dashboard has two layouts, one button in the header (`Shift+L`; saved in the browser as
@@ -16,7 +16,11 @@ Arrows move inside the inspector tabs.
 Lanes), Work (Tickets, Tasks, Projects, Map), System (Automations, Metrics, Memory, Settings). **Top bar**
 is Home, Checks, Lanes, Tickets, Map, Automations, Metrics and a More menu (Projects, Memory, Settings, Tasks).
 There is one Automations page (PRO187: the old Automations tab is gone; `/dashboard/automations` opens it). Both come from one list (`dashboard/js/layout.js`); an entry is a main tab or one of Home's views, so Home's own
-second row of view tabs is hidden in both (the number keys, `g` letters and the palette still switch views). Below
+second row of view tabs is hidden in both (the `Cmd/Ctrl+number` keys, `g` letters and the palette still switch views). **Page numbers (AGE488):** `Cmd/Ctrl+1` to `9` go to the page at that number in the order the layout draws, and the
+number shows on each button while Cmd/Ctrl is held. Sidebar: top to bottom, so 1 Home, 2 Checks, 3 Lanes, 4 Tickets,
+5 Tasks, 6 Projects, 7 Map, 8 Automations, 9 Metrics; Memory and Settings are reached from the palette (`Cmd+K`), which
+lists every page. Top bar: 1 to 7 are the bar left to right and `Cmd+8` opens More. A bare number does nothing. The
+numbers come from `numberedIds` in `dashboard/js/layout.js`, one function for the keys and the badges. Below
 768 px wide the sidebar gives way to the top bar. The Checks page follows the layout: top bar = every ticket a closed
 row with Open all / Close all; sidebar = a list of ticket cards and one ticket's checks beside it.
 
@@ -73,15 +77,23 @@ between tickets across groups and Shift+Left / Shift+Right close or open all; in
 - **Tickets (4)**: one table of every ticket (below).
 - **Automations (5)** (view id `how-it-runs`): the life of a note as a flow, then every automation and service with its state; **Add job** makes a LaunchAgent, a launchd row edits its script, arguments, environment and log and deletes it, and the last group, "Other jobs on this Mac", lists LaunchAgents no config entry points at (run, edit, log, delete).
 
-The **inspector** on the right has tabs: Notes (open notes of the place, `N` writes one), Work (the place's
-epics), Tickets (its open tickets by state) and How it works (the place's handbook page). The **top bar** holds
+The **right panel** (the inspector) has tabs: Notes (open notes of the place, `N` writes one), Work (the place's
+epics), Talks to, Tickets (its open tickets by state) and How it works (the place's handbook page). **AGE483: it is on
+every page, not only Home.** It is built once in the app shell (`mountSharedChrome` -> `buildInspector` in
+`js/home-inspector.js`) as the second column of `#appMain`, beside whichever page shows, and `\` opens and closes it
+from anywhere (not while typing, not with a dialog open). One open or shut choice (saved as `home.inspectorOpen`) serves
+every page and the tab it was on is kept (`home.inspectorTab`); **Checks starts shut** (it has its own detail pane) on every
+visit, and opening or closing it there is for that stay only, so it never changes the saved choice. The column slides open
+and shut (the grid column animates; no slide under reduced motion). Notes and How it works show everywhere; Work, Talks to
+and Tickets follow the place last selected on Home, and off Home they begin with a line naming that place, or saying none
+is selected. Rules that need no browser: `shared/home-inspector-state.js`. The **top bar** holds
 the project switcher, the selected place (its name; the parent too when there is room; `×` clears it) and the
 view switch. Search (`⌘K`), Add note (`N`) and the usage chip (this week's cost; click for the details) sit in
 the dashboard header on **every page**, and so does the running strip (click: the running panel) at the very
 bottom (PRO171); each is built once at startup (`mountSharedChrome` in `home-view.js`), never again on Home.
 `⌘K` works on every page; `N` writes a note on every page except Tasks, where it keeps adding a ticket
 (`noteKeyOpens` in `shared/home-keymap.js`). A note keeps the page it was written on (`page`, "from Tasks" in the Notes
-tab). Picking a place, view or inspector tab in the palette from another page goes to Home first. Under 900 px wide the inspector is a **bottom sheet**
+tab). Picking a place or view in the palette from another page goes to Home first; an inspector tab does not (the panel is there). Under 900 px wide the panel, on every page, is a **bottom sheet**
 (PRO146): shut at first, opened by the round button at the bottom right (or the palette), at most 70% of the height over a
 dimmed backdrop; its close button, `Esc` (before any other Esc on Home) or a tap on the backdrop shuts it, and the focus goes
 back to the open button. The sheet's open or shut state is not saved (the saved choice belongs to the desktop column, which
@@ -105,11 +117,11 @@ The Map (2) lays itself out for the window at every level (it does not use `box`
 
 ## Keys and the palette
 
-`?` shows this table on the page. It is drawn from one list, `shared/home-keymap.js` (plus the number key
-of each registered view and the `keys` of every registered command), and the table below is generated
+`?` shows this table on the page. It is drawn from one list, `shared/home-keymap.js` (plus the `keys` of
+every registered command), and the table below is generated
 from the same list: `node scripts/home-keys-doc.js --write` rewrites it, and a test fails when it drifts.
-No key fires while you type in an input, textarea, select or editable text, while a modal (the ticket
-modal) or the palette or this sheet is open, or outside the Home tab. `Mod` is Cmd on a Mac and Ctrl elsewhere.
+No key fires while you type in an input, textarea, select or editable text, or while a modal (the ticket
+modal) or the palette or this sheet is open. Page keys (`Mod+number`, `\`, `N`, `⌘K`) work on every page; the rest only on Home. `Mod` is Cmd on a Mac and Ctrl elsewhere.
 
 <!-- keys:start (generated by scripts/home-keys-doc.js) -->
 | Keys | What it does |
@@ -119,12 +131,7 @@ modal) or the palette or this sheet is open, or outside the Home tab. `Mod` is C
 | `/` | Open the palette (a view with a search box of its own keeps this key) |
 | `n` | Write a note with no ticket, on every page except Tasks, where n adds a ticket (handled by the Note button) |
 | **Views** | |
-| `\` | Open or close the right panel (Notes and the other tabs); it keeps the tab it was on |
-| `1` | Go to Overview |
-| `2` | Go to Map |
-| `3` | Go to Lanes |
-| `4` | Go to Tickets |
-| `5` | Go to Automations |
+| `\` | Open or close the right panel (Notes and the other tabs) on any page; it keeps the tab it was on |
 | `g o` | Go to Overview |
 | `g m` | Go to Map |
 | `g l` | Go to Lanes |
@@ -150,7 +157,7 @@ modal) or the palette or this sheet is open, or outside the Home tab. `Mod` is C
 | `Esc` | Close the palette |
 | **Dashboard** | |
 | `⌘Z` (`Ctrl+Z`) | Undo an answer on a question card while it shows "Saved" (it is written ~7 s later) |
-| `⌘1-9` (`Ctrl+1-9`) | Switch dashboard tab |
+| `⌘1-9` (`Ctrl+1-9`) | Go to the page with that number, in the order the navigation shows (the number is on its button while Mod is held): the sidebar top to bottom, or the top bar left to right with More last (Mod+8 opens it). A bare number does nothing. Pages past 9 are in the palette |
 | `⇧L` | Switch the page layout between the sidebar and the top bar (also the button in the header) |
 <!-- keys:end -->
 
@@ -460,7 +467,7 @@ Picking a place on the map narrows the table ("Showing Mixer: 23 of 412 tickets.
 
 **Filters (PRO148).** The bar has a text box, the state chips, type toggles, Group by, Lane, Model and Show done, and a second row: **Project** and **Label** menus, toggles for **Blocked** (flagged blocked, or waiting on an open ticket), **Has open checks** and **Has notes**, and **Created** / **Updated** menus (last 7 days, last 30 days, older than 30 days). The summary line says the active ones in words. The text box takes the words the old Search tab had, space-separated and all ANDed (`shared/home-ticket-query.js`): `id:T42` / `key:T42` (exact), `label:auth` (contains), `project:app`, `type:bug`, `status:todo` (exact), `model:opus` (contains), plus `assignee:`, `priority:`, `energy:`, `epic:ID`, `due:overdue|today|soon|has|YYYY-MM-DD`, `is:blocked|stale|snoozed|done`, `has:check|note|parent|due` and `<custom field id>:value`. Other words match the id, title, description, labels, project, assignee, model, epic, place, lane and state. Finished tickets show with "Show done", or when the words name them (`id:`, `status:done`, `status:archive`, `is:done`); archived tickets arrive without their description, so Tickets loads the archive in full (`ensureArchiveFull`) before it searches them.
 
-**The Search tab is gone.** Home > Tickets replaces it. Old links land here: `/dashboard/search?q=foo` opens `/dashboard/home/tickets?tq=foo` (its `label`, `project` and `blocked` parameters carry over too), and a bare `/dashboard/search` opens Tickets. The tab shortcuts after Tasks moved up by one (Projects is now `⌘3`).
+**The Search tab is gone.** Home > Tickets replaces it. Old links land here: `/dashboard/search?q=foo` opens `/dashboard/home/tickets?tq=foo` (its `label`, `project` and `blocked` parameters carry over too), and a bare `/dashboard/search` opens Tickets.
 
 **Address parameters** (only differences from the default are written; each project also remembers its own): `tq` text, `tstate` states, `ttype` types, `tgroup` none/place/epic/state/lane, `tsort` and `tdir` sort, `tdone=1` show done, `tlane`, `tmodel`, `tlabel`, `tproject`, `tblocked=1`, `tcheck=1`, `tnote=1`, `tcreated` and `tupdated` (`7`, `30` or `older`).
 

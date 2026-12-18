@@ -1,10 +1,16 @@
-// home-inspector.js — Home's right inspector: registered tabs (How it works | Work | Tickets | Notes),
-// one shown at a time, and a collapse toggle that slides the column shut (CSS animates the width).
+// home-inspector.js — the right panel (the inspector) of every page: registered tabs (Notes | How it works | Work |
+// Talks to | Tickets), one shown at a time, and a collapse toggle that slides the column shut (CSS animates the width).
+// AGE483: it is built once in the app shell (#appMain, beside every tab panel by home-view.js mountSharedChrome), not
+// inside Home. One open or closed choice serves every page, except Checks, which starts shut (shared/home-inspector-state.js).
+// The `\` key toggles it from anywhere. Work, Talks to and Tickets follow the place last selected on Home and say so.
 // PRO146: under 900 px it is a bottom sheet instead: closed by default, opened by a floating button, closed by the
 // toggle, Esc or a tap on the backdrop. That state is not saved (the saved key is the desktop column's).
 
-import { inspectorShouldOpen } from '../../shared/home-inspector-state.js';
-import { inspectorTabList } from './home-state.js';
+import { inspectorShouldOpen, toggleIsSaved, followNote, FOLLOW_HOME_TABS } from '../../shared/home-inspector-state.js';
+import { inspectorKeyToggles } from '../../shared/home-keymap.js';
+import { boxPath } from '../../shared/home-areas.js';
+import { inspectorTabList, selectedBoxId, getHomeConfig } from './home-state.js';
+import { activeMainTab, onMainTabSwitch } from './state.js';
 import { rovingTabs, markSelectedTab, isTypingTarget, somethingOnTop } from './home-keys.js';
 import { keepFocusAndScroll } from './home-keep.js';
 
@@ -31,14 +37,15 @@ let refs = null;
 let sheetOpen = false;
 let narrowMq = null;
 let mounted = null; // { id, ctx }
+let visit = null; // open or shut by hand during this stay on a page that starts closed (Checks); never saved
 
 /**
  * Build the inspector once.
- * @param {HTMLElement} body the .hm-body grid whose second column is the inspector
+ * @param {HTMLElement} body #appMain, the grid whose second column is the inspector (it carries data-inspector)
  * @param {(tab: object) => object} makeCtx a fresh ctx for a mounted tab (its subscriptions end on unmount)
  */
 export function buildInspector(body, makeCtx) {
-  const aside = el('aside', 'hm-inspector');
+  const aside = el('aside', 'hm-inspector app-chrome');
   aside.setAttribute('aria-label', 'Inspector');
   const head = el('div', 'hm-insp-head');
   const tabs = el('div', 'hm-insp-tabs');
@@ -70,12 +77,27 @@ export function buildInspector(body, makeCtx) {
   openBtn.addEventListener('click', () => setOpen(true, { focus: true }));
   const backdrop = el('div', 'hm-insp-backdrop');
   backdrop.addEventListener('click', () => setOpen(false, { focus: true }));
-  body.append(backdrop, openBtn);
+  body.append(aside, backdrop, openBtn);
   refs = { body, aside, tabs, toggle, pane, panel, openBtn, makeCtx };
   paintInspectorTabs();
   narrowMq = window.matchMedia(NARROW_QUERY);
   sheetOpen = false;
+  visit = null;
   applyState();
+  // The first paint has no slide; every change after it animates (inspector.css [data-ready]).
+  requestAnimationFrame(() => requestAnimationFrame(() => { body.dataset.ready = ''; }));
+  // A new page: a page that starts closed (Checks) is shut on arrival, the rest follow the one saved choice; a shown sheet closes.
+  onMainTabSwitch(() => { visit = null; sheetOpen = false; applyState(); redrawFollowing(); });
+  // The `\` key, from any page (not while typing, not with a dialog open).
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented) return;
+    if (!inspectorKeyToggles({
+      key: e.key, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey,
+      typing: isTypingTarget(e.target), dialogOpen: somethingOnTop(),
+    })) return;
+    e.preventDefault();
+    toggleInspector();
+  });
   // Crossing the breakpoint restores the right state for the new width.
   narrowMq.addEventListener('change', () => applyState());
   // Window capture runs before every document-level Esc handler: a shown sheet closes first and nothing else sees the key.
@@ -87,6 +109,11 @@ export function buildInspector(body, makeCtx) {
     setOpen(false, { focus: true });
   }, true);
   return aside;
+}
+
+/** Work, Talks to and Tickets follow the place chosen on Home: off Home, redraw them when the page changes so they say so. */
+function redrawFollowing() {
+  if (mounted && FOLLOW_HOME_TABS.includes(mounted.id)) redrawInspector();
 }
 
 /** Tab buttons, one per registered inspector tab. */
@@ -131,6 +158,16 @@ function mount(tab) {
   void refs.panel.offsetWidth; // restart the short fade for the new tab
   refs.panel.classList.add('hm-swap');
   tab.render(refs.panel, ctx);
+  addFollowNote(tab.id);
+}
+
+/** Off Home, a tab that follows the selected place says which place that is, or that none is (AGE483). */
+function addFollowNote(id) {
+  if (!FOLLOW_HOME_TABS.includes(id) || activeMainTab === 'home') return;
+  const box = selectedBoxId();
+  const config = getHomeConfig();
+  const name = box && config ? boxPath(config, box).pop()?.name || null : null;
+  refs.panel.prepend(el('p', 'hm-muted hm-insp-follow', followNote(name)));
 }
 
 /** Redraw the shown tab in place (selection change, data refresh): no jump, focus kept. */
@@ -141,12 +178,13 @@ export function redrawInspector() {
   keepFocusAndScroll(refs.panel, () => {
     refs.panel.textContent = '';
     tab.render(refs.panel, mounted.ctx);
+    addFollowNote(tab.id);
   });
 }
 
 function applyState({ focus = false } = {}) {
   const narrow = !!narrowMq?.matches;
-  paintState(inspectorShouldOpen({ narrow, saved: load(OPEN_KEY, 'open'), sheetOpen }), narrow, focus);
+  paintState(inspectorShouldOpen({ narrow, saved: load(OPEN_KEY, 'open'), sheetOpen, tab: activeMainTab, visit }), narrow, focus);
 }
 
 function paintState(open, narrow, focus) {
@@ -180,6 +218,7 @@ export function setOpen(open, { quiet = false, focus = false } = {}) {
   if (!refs) return;
   const narrow = !!narrowMq?.matches;
   if (narrow) sheetOpen = open;
+  else if (!toggleIsSaved(activeMainTab)) visit = open;
   else if (!quiet) save(OPEN_KEY, open ? 'open' : 'closed');
   paintState(open, narrow, focus);
 }

@@ -2,11 +2,16 @@
 // (aside#sideNav, layout 'side') or as the top bar (#mainTabToggle plus a More menu, layout 'top'). The buttons are
 // the same elements in both: the legacy tab buttons of index.html (state.js keeps their look and Cmd+1-9 working)
 // and four built here for Home views; they are moved, never copied. Routing is untouched (routing.js).
+// AGE488: Cmd+number switches page in the order the current look draws (layout.js pageForNumber), and each numbered
+// button wears its number in a .tab-shortcut badge (shown while Cmd/Ctrl is held: state.js initShortcutReveal).
 
 import { switchMainTab, onMainTabSwitch, activeMainTab } from './state.js';
 import { getHomeView, setView, subscribe } from './home-state.js';
-import { NAV_ENTRIES, SIDE_GROUPS, TOP_BAR_IDS, MORE_IDS, entryActive } from './layout.js';
+import {
+  NAV_ENTRIES, SIDE_GROUPS, TOP_BAR_IDS, MORE_IDS, entryActive, navEntry, pageForNumber, numberForPage, moreNumber, pageNumberFromEvent,
+} from './layout.js';
 import { currentLayout, LAYOUT_EVENT } from './layout-mode.js';
+import { isTypingTarget } from './home-keys.js';
 
 const buttons = new Map(); // entry id -> button
 let side = null;
@@ -212,6 +217,37 @@ function renderTop() {
   for (const b of ext) { setMode(b, 'tab'); bar.appendChild(b); }
 }
 
+const MOD_KEY_LABEL = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl+';
+
+function badge(btn, n) {
+  if (!btn) return;
+  btn.querySelector(':scope > .tab-shortcut')?.remove();
+  if (n == null) return;
+  const kbd = document.createElement('kbd');
+  kbd.className = 'tab-shortcut';
+  kbd.textContent = `${MOD_KEY_LABEL}${n}`;
+  kbd.setAttribute('aria-hidden', 'true');
+  btn.appendChild(kbd);
+}
+
+/** Put each button's Cmd number on it for the look being drawn: pages in the sidebar; bar pages and More in the top bar. */
+function paintBadges() {
+  const layout = currentLayout();
+  for (const entry of NAV_ENTRIES) badge(buttons.get(entry.id), numberForPage(layout, entry.id));
+  if (more) badge(more.btn, moreNumber(layout));
+}
+
+/** Cmd/Ctrl + 1-9 goes to the page at that number in the drawn order (More opens its menu). */
+function onPageNumberKey(e) {
+  const n = pageNumberFromEvent(e);
+  if (n == null || isTypingTarget(e.target)) return;
+  const hit = pageForNumber(currentLayout(), n);
+  if (!hit) return;
+  e.preventDefault();
+  if (hit.more) { if (more?.wrap.dataset.open === 'true') closeMore(true); else openMore(true); return; }
+  go(navEntry(hit.id));
+}
+
 /** Draw the nav for the current layout. Keeps keyboard focus on the same button when it moves. */
 export function renderNav() {
   if (!side || !bar) return;
@@ -221,6 +257,7 @@ export function renderNav() {
   closeMore();
   if (currentLayout() === 'side') renderSide(); else renderTop();
   if (keep && document.activeElement !== keep && keep.isConnected) keep.focus({ preventScroll: true });
+  paintBadges();
   sync();
   rendering = false;
 }
@@ -232,6 +269,7 @@ export function initNavLayout() {
   if (!side || !bar) return;
   for (const entry of NAV_ENTRIES) buttons.set(entry.id, buttonFor(entry));
   side.addEventListener('keydown', onSideKeys);
+  document.addEventListener('keydown', onPageNumberKey);
   renderNav();
   onMainTabSwitch(sync);
   subscribe((e) => { if (e.type === 'view' || e.type === 'registry') sync(); });

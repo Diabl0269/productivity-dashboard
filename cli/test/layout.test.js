@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   LAYOUT_KEY, DEFAULT_LAYOUT, NAV_ENTRIES, SIDE_GROUPS, TOP_BAR_IDS, MORE_IDS, normalizeLayout, otherLayout,
   readLayout, writeLayout, effectiveLayout, toggleLabel, navEntry, entryActive, isLayoutKey, nextSelection,
+  numberedIds, moreNumber, pageForNumber, numberForPage, pageNumberFromEvent, MAX_PAGE_NUMBER,
 } from '../../dashboard/js/layout.js';
 
 const memory = () => { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
@@ -114,4 +115,70 @@ test('PRO187: one Automations entry in every look, no second one in More, and no
   assert.ok(!MORE_IDS.includes(id));
   assert.ok(!NAV_ENTRIES.some(e => e.tab === 'automations' || e.btnId === 'automationsTabBtn'));
   assert.ok(!NAV_ENTRIES.some(e => e.label === 'How it runs'));
+});
+
+test('AGE488: in the sidebar Cmd+1..9 are the first nine entries top to bottom, Home first', () => {
+  const drawn = SIDE_GROUPS.flatMap(g => g.ids);
+  assert.deepEqual(numberedIds('side'), drawn.slice(0, MAX_PAGE_NUMBER));
+  for (let n = 1; n <= MAX_PAGE_NUMBER; n++) assert.deepEqual(pageForNumber('side', n), { id: drawn[n - 1] }, `Cmd+${n}`);
+  assert.deepEqual(pageForNumber('side', 1), { id: 'home' });
+  assert.deepEqual(pageForNumber('side', 2), { id: 'checks' });
+  assert.deepEqual(pageForNumber('side', 3), { id: 'lanes' });
+  assert.deepEqual(pageForNumber('side', 7), { id: 'map' });
+  assert.deepEqual(pageForNumber('side', 8), { id: 'how-it-runs' });
+  assert.equal(moreNumber('side'), null);
+  // the pages past 9 have no number (the palette reaches them)
+  assert.equal(numberForPage('side', 'settings'), null);
+  assert.equal(numberForPage('side', 'memory'), null);
+});
+
+test('AGE488: in the top bar Cmd+1..7 are the bar left to right and Cmd+8 is More', () => {
+  assert.deepEqual(numberedIds('top'), [...TOP_BAR_IDS]);
+  TOP_BAR_IDS.forEach((id, i) => assert.deepEqual(pageForNumber('top', i + 1), { id }));
+  assert.equal(moreNumber('top'), TOP_BAR_IDS.length + 1);
+  assert.equal(moreNumber('top'), 8);
+  assert.deepEqual(pageForNumber('top', 8), { more: true });
+  assert.equal(pageForNumber('top', 9), null);
+  // pages in the More menu have no number of their own
+  for (const id of MORE_IDS) assert.equal(numberForPage('top', id), null, id);
+});
+
+test('AGE488: every number follows the drawn order, one page per number, in each look', () => {
+  for (const look of ['side', 'top']) {
+    const seen = new Set();
+    for (let n = 1; n <= MAX_PAGE_NUMBER; n++) {
+      const hit = pageForNumber(look, n);
+      if (!hit || hit.more) continue;
+      assert.ok(navEntry(hit.id), `${look} Cmd+${n} names a real entry`);
+      assert.ok(!seen.has(hit.id), `${look}: ${hit.id} has one number`);
+      seen.add(hit.id);
+      assert.equal(numberForPage(look, hit.id), n, 'the badge and the key agree');
+    }
+  }
+  assert.equal(pageForNumber('side', 0), null);
+  assert.equal(pageForNumber('side', 10), null);
+  assert.equal(pageForNumber('side', 1.5), null);
+});
+
+test('AGE488: only Cmd or Ctrl with a digit 1-9 and nothing else is a page key', () => {
+  assert.equal(pageNumberFromEvent({ key: '3', metaKey: true }), 3);
+  assert.equal(pageNumberFromEvent({ key: '9', ctrlKey: true }), 9);
+  assert.equal(pageNumberFromEvent({ key: '3' }), null, 'a bare 3 changes nothing');
+  assert.equal(pageNumberFromEvent({ key: '3', shiftKey: true }), null);
+  assert.equal(pageNumberFromEvent({ key: '3', metaKey: true, altKey: true }), null);
+  assert.equal(pageNumberFromEvent({ key: '3', metaKey: true, shiftKey: true }), null);
+  assert.equal(pageNumberFromEvent({ key: '0', metaKey: true }), null);
+  assert.equal(pageNumberFromEvent({ key: 'a', metaKey: true }), null);
+});
+
+test('AGE488: one keymap for pages (action-drift guard): the keys and badges come from layout.js, no second order or bare-digit branch', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = (f) => readFileSync(new URL(`../../dashboard/js/${f}`, import.meta.url), 'utf8');
+  assert.ok(!/MAIN_TAB_ORDER|MAIN_TAB_BTN_IDS/.test(src('state.js')), 'state.js has no second page order');
+  assert.ok(!/\[1-9\]|parseInt\(e\.key/.test(src('state.js') + src('home-keys.js')), 'no digit-key branch outside nav-layout.js');
+  const nav = src('nav-layout.js');
+  assert.match(nav, /pageForNumber\(currentLayout\(\)/, 'the key reads the drawn order');
+  assert.match(nav, /numberForPage\(layout, entry\.id\)/, 'the badge reads the same order');
+  assert.match(nav, /window\.addEventListener\(LAYOUT_EVENT, renderNav\)/, 'badges are redrawn with the nav when the look changes');
+  assert.match(nav, /paintBadges\(\);\n\s+sync\(\)/, 'renderNav repaints the badges');
 });

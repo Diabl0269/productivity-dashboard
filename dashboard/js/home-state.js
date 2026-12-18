@@ -45,7 +45,7 @@ function put(map, kind, def) {
   notify({ type: 'registry', kind });
 }
 
-/** A centre view. `key` is its number key (1-9) and its place in the view switch. */
+/** A centre view. `key` (1-9) is its place in the view order, which sets the slide direction; it is no key press (AGE488: pages switch with Cmd+number, from layout.js). */
 export function registerHomeView(def) {
   if (!Number.isInteger(def?.key) || def.key < 1 || def.key > 9) {
     throw new Error(`registerHomeView "${def?.id}": "key" should be a whole number 1-9`);

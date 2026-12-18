@@ -79,14 +79,24 @@ async (page) => {
   await page.locator('#sideNav [data-nav="home"]').click();
   await expectAt(['home', 'homePanel', 'overview'], 'sidebar Home goes back to Overview');
   ok(!page.url().includes('lanes'), `the address follows the view: ${page.url()}`);
-  // other ways to change page keep the sidebar in step
-  await page.keyboard.press('Control+2');
-  await expectAt(['tasks', 'tasksPanel', null], 'Ctrl+2');
+  // other ways to change page keep the sidebar in step. AGE488: Ctrl+number follows the drawn order; a bare number does nothing.
+  await page.keyboard.press('Control+5');
+  await expectAt(['tasks', 'tasksPanel', null], 'Ctrl+5 (Tasks is fifth in the sidebar)');
   await page.keyboard.press('Control+1');
   await panel('homePanel');
   await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press('3');
-  await expectAt(['lanes', 'homePanel', 'lanes'], 'number key 3');
+  await expectAt(['home', 'homePanel', 'overview'], 'a bare 3 changes nothing');
+  await page.keyboard.press('Control+3');
+  await expectAt(['lanes', 'homePanel', 'lanes'], 'Ctrl+3 (Lanes)');
+  await page.keyboard.press('Control+7');
+  await expectAt(['map', 'homePanel', 'map'], 'Ctrl+7 (Map)');
+  await page.keyboard.press('Control+2');
+  await expectAt(['checks', 'checksPanel', null], 'Ctrl+2 (Checks)');
+  // every numbered sidebar button wears its number, in the order drawn
+  const badges = await page.$$eval('#sideNav button', bs => bs.map(b => [b.dataset.nav, b.querySelector(':scope > .tab-shortcut')?.textContent.replace(/\D/g, '') || '']));
+  ok(JSON.stringify(badges.slice(0, 9).map(b => b[1])) === JSON.stringify(['1', '2', '3', '4', '5', '6', '7', '8', '9']), `sidebar badges 1-9 top to bottom: ${JSON.stringify(badges)}`);
+  ok(badges.slice(9).every(b => b[1] === ''), 'entries past the ninth have no badge');
   await go(`${base}/dashboard/home/map`);
   await homeReady();
   await expectAt(['map', 'homePanel', 'map'], 'an old Home address');
@@ -132,6 +142,23 @@ async (page) => {
     await page.locator(`#mainTabToggle > [data-nav="${e[0]}"]`).click();
     await expectAt(e, 'top bar click');
   }
+  // AGE488: the same keys in the top bar: 1-7 are the bar left to right, 8 opens More, a bare number does nothing.
+  await page.locator('#mainTabToggle > [data-nav="home"]').click();
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('3');
+  await expectAt(['home', 'homePanel', 'overview'], 'top bar: a bare 3 changes nothing');
+  await page.keyboard.press('Control+3');
+  await expectAt(['lanes', 'homePanel', 'lanes'], 'top bar Ctrl+3');
+  await page.keyboard.press('Control+7');
+  await expectAt(['metrics', 'metricsPanel', null], 'top bar Ctrl+7 (Metrics)');
+  await page.keyboard.press('Control+2');
+  await expectAt(['checks', 'checksPanel', null], 'top bar Ctrl+2');
+  const topBadges = await page.$$eval('#mainTabToggle > button, #mainTabToggle > .nav-more > button', bs => bs.map(b => b.querySelector(':scope > .tab-shortcut')?.textContent.replace(/\D/g, '') || ''));
+  ok(JSON.stringify(topBadges) === JSON.stringify(['1', '2', '3', '4', '5', '6', '7', '8']), `top bar badges 1-7 and More 8: ${JSON.stringify(topBadges)}`);
+  await page.keyboard.press('Control+8');
+  await page.waitForFunction(() => document.getElementById('navMoreBtn')?.getAttribute('aria-expanded') === 'true', null, { timeout: 15000 });
+  ok(await page.evaluate(() => document.activeElement?.dataset.nav === 'projects'), 'Ctrl+8 opens More with focus on its first item');
+  await page.keyboard.press('Escape');
   await go(`${base}/dashboard/home`);
   await homeReady();
   await page.screenshot({ path: `${shots}/toggle-home-top.png` });

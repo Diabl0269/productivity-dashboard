@@ -7,7 +7,7 @@
 // `when(ctx)` hides it while it does not apply. Registering an id twice keeps the first; a key that
 // another key of the page already uses is refused (the command stays, without its key).
 
-import { keyTable, findKeyClashes } from '../../shared/home-keymap.js';
+import { keyTable, findKeyClashes, PAGE_NUMBER_CHORDS } from '../../shared/home-keymap.js';
 
 const commands = new Map();
 let ctxRef = null;
@@ -23,8 +23,8 @@ export function registerHomeCommand(def) {
   }
   const keys = [].concat(def.keys || []).filter(k => typeof k === 'string' && k);
   const entry = { ...def, keys };
-  const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(key => ({ id: `key${key}`, key, label: '' })); // number keys belong to views
-  const clash = findKeyClashes(keyTable({ views: digits, commands: [...commands.values(), entry] }));
+  const pages = { id: 'page-numbers', title: '', group: 'Dashboard', keys: PAGE_NUMBER_CHORDS }; // Mod+number belongs to the pages (AGE488)
+  const clash = findKeyClashes(keyTable({ commands: [pages, ...commands.values(), entry] }));
   const bad = new Set(clash.flatMap(c => (c.ids.includes(`cmd-${def.id}`) ? [c.chord] : [])));
   if (bad.size) {
     console.warn(`Home command "${def.id}": key ${[...bad].join(', ')} is already used; the command stays without it.`);

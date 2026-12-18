@@ -1,11 +1,9 @@
-// home-keys.js — Home keyboard: number keys pick a view, Esc clears the selection, arrows move inside
+// home-keys.js — Home keyboard: Esc clears the selection, arrows move inside
 // a tab list (roving tabindex: one Tab stop per list, so Tab hops zone to zone).
 
-import { homeViews, setView, hasSelection, clearSelection } from './home-state.js';
+import { hasSelection, clearSelection } from './home-state.js';
 import { isTaskDetailOpen } from './task-detail.js';
 import { isTaskCreateOpen } from './task-create.js';
-import { inspectorKeyToggles } from '../../shared/home-keymap.js';
-import { toggleInspector } from './home-inspector.js';
 
 export function isTypingTarget(el) {
   if (!el) return false;
@@ -26,14 +24,6 @@ export function somethingOnTop() {
 export function installHomeKeys(isActive) {
   document.addEventListener('keydown', (e) => {
     if (!isActive() || e.defaultPrevented) return;
-    if (inspectorKeyToggles({
-      tab: 'home', key: e.key, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey,
-      typing: isTypingTarget(e.target), dialogOpen: somethingOnTop(),
-    })) {
-      e.preventDefault();
-      toggleInspector();
-      return;
-    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (isTypingTarget(e.target) || somethingOnTop()) return;
     if (e.key === 'Escape') {
@@ -41,12 +31,6 @@ export function installHomeKeys(isActive) {
       e.preventDefault();
       clearSelection();
       return;
-    }
-    if (/^[1-9]$/.test(e.key) && !e.shiftKey) {
-      const view = homeViews().find(v => v.key === Number(e.key));
-      if (!view) return;
-      e.preventDefault();
-      setView(view.id);
     }
   });
 }

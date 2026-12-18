@@ -117,6 +117,24 @@ async (page) => {
     report.push(`More/${id}: ${s.sw <= s.iw + 1 ? 'ok' : `SIDEWAYS ${s.sw}>${s.iw}`}`);
     await noSideways(`More item ${id}`);
   }
+  // AGE483: the right panel is on every page. On a phone each page has its floating button, the sheet opens as a bottom
+  // sheet no taller than 70vh, `\\` and Esc shut it, and the page still does not scroll sideways.
+  for (const id of ['home', 'checks', 'lanes', 'tickets', 'tasks', 'projects', 'map', 'how-it-runs', 'metrics', 'memory', 'settings']) {
+    await page.evaluate((nav) => document.querySelector(`[data-nav="${nav}"]`).click(), id);
+    await settle();
+    ok(await vis('[data-hm-key="insp-open-sheet"]'), `${id}: the open button is there`);
+    ok(!(await sheetShown()), `${id}: the sheet is shut on arrival`);
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.keyboard.press('\\'); await anim();
+    ok(await sheetShown(), `${id}: \\ opens the sheet`);
+    const sh = await page.locator('.hm-inspector').boundingBox();
+    ok(sh.height <= 844 * 0.71 && sh.x === 0 && sh.width === 390, `${id}: the sheet is a bottom sheet: ${JSON.stringify(sh)}`);
+    await shot(`sheet-${id}`);
+    await page.keyboard.press('Escape'); await anim();
+    ok(!(await sheetShown()), `${id}: Esc shuts the sheet`);
+    await noSideways(`${id} with the panel`);
+    report.push(`panel/${id}: ok`);
+  }
   ok(errors.length === 0, `page errors: ${errors.join(' | ')}`);
   return report.join('\n');
 }

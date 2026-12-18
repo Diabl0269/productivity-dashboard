@@ -5,10 +5,6 @@ import { syncUrl, isRoutingReady } from './routing.js';
 
 export let activeMainTab = 'home'; // tasks | projects | checks | memory | settings | metrics | home
 
-const MAIN_TAB_ORDER = [
-  'home', 'tasks', 'projects', 'memory', 'settings', 'metrics', 'checks',
-];
-
 // Externally-configured tabs (config.json externalTabs) register themselves here so
 // switchMainTab can toggle their button/panel without hardcoding each one by id.
 const externalTabs = new Map(); // id -> { btn, panel }
@@ -16,25 +12,6 @@ const externalTabs = new Map(); // id -> { btn, panel }
 /** @param {string} id @param {{ btn?: HTMLElement, panel?: HTMLElement }} refs */
 export function registerExternalTab(id, refs) {
   externalTabs.set(id, refs);
-}
-
-const MAIN_TAB_BTN_IDS = [
-  'homeTabBtn', 'tasksTabBtn', 'projectsTabBtn',
-  'memoryTabBtn', 'settingsTabBtn', 'metricsTabBtn', 'checksTabBtn',
-];
-
-const MOD_KEY_LABEL = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl+';
-
-function initTabShortcutBadges() {
-  MAIN_TAB_BTN_IDS.forEach((id, i) => {
-    const btn = document.getElementById(id);
-    if (!btn || btn.querySelector('.tab-shortcut')) return;
-    const kbd = document.createElement('kbd');
-    kbd.className = 'tab-shortcut';
-    kbd.textContent = `${MOD_KEY_LABEL}${(i + 1) % 10}`;
-    kbd.setAttribute('aria-hidden', 'true');
-    btn.appendChild(kbd);
-  });
 }
 
 function initShortcutReveal() {
@@ -48,14 +25,6 @@ function initShortcutReveal() {
     if (e.key === 'Meta' || e.key === 'Control') hide();
   });
   window.addEventListener('blur', hide);
-}
-
-function isTypingTarget(el) {
-  if (!el) return false;
-  const tag = el.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-  if (el.isContentEditable) return true;
-  return false;
 }
 
 const statusEl = document.getElementById('status');
@@ -240,7 +209,6 @@ export function switchMainTab(tab, opts = {}) {
 }
 
 export function initStateListeners() {
-  initTabShortcutBadges();
   initShortcutReveal();
 
   const tasksTabBtn = document.getElementById('tasksTabBtn');
@@ -257,15 +225,5 @@ export function initStateListeners() {
   memoryTabBtn.addEventListener('click', () => switchMainTab('memory'));
   if (settingsTabBtn) settingsTabBtn.addEventListener('click', () => switchMainTab('settings'));
   document.getElementById('homeTabBtn')?.addEventListener('click', () => switchMainTab('home'));
-
-  document.addEventListener('keydown', (e) => {
-    if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
-    if (isTypingTarget(e.target)) return;
-    const k = parseInt(e.key, 10);
-    const n = k === 0 ? 10 : k; // ⌘1 is Home; ⌘0 is a 10th tab if there ever is one
-    if (n >= 1 && n <= MAIN_TAB_ORDER.length) {
-      e.preventDefault();
-      switchMainTab(MAIN_TAB_ORDER[n - 1]);
-    }
-  });
+  // Cmd+number page keys and their badges: nav-layout.js (AGE488), from the order each look draws.
 }
