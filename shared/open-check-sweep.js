@@ -16,7 +16,15 @@
 import { checkOwnerProblem, checkWorthReviewerProblems, listenCheckProblem, soundCheckNamesClipsProblem, checkProjectGateProblem } from './review.js';
 import { turnkeyCheckProblems } from './turnkey-check.js';
 import { openCheckEntries } from './check-entries.js';
+import { splitLeadingTicketId } from './leading-ticket-id.js';
 
+// The exemptions `ch tasks review` gives at its call sites, so whatever it just stored passes the sweep:
+// a held "Try on branch" check (AGE162, gated when filed; older ones carry the generic text), the website launcher
+// named in try-steps (WEB39, setup for Tal's look), and held and folded taste checks, which join after the
+// project and turnkey gates (PRO100).
+const HELD_TRY_RE = /^\s*(?:[A-Za-z]{2,6}\d+:\s*)?Try on branch\b/i;
+const LAUNCHER_RE = /`scripts\/launch-web-branch\.sh[^`]*`/g;
+const lateJoiner = (c) => !!(c.heldPr || c.taste);
 const first = (s) => (s ? String(s).split('\n')[0].replace(/^\d+ (?:check|listening check)\(s\) /, '') : null);
 
 /**
@@ -24,12 +32,13 @@ const first = (s) => (s ? String(s).split('\n')[0].replace(/^\d+ (?:check|listen
  * functions the review gate calls (the drift test matches them against cli/commands/tasks.js).
  */
 export const FILING_RULES = [
-  { name: 'checkOwnerProblem', run: (c) => [checkOwnerProblem(c.text, c)].filter(Boolean) },
+  { name: 'checkOwnerProblem', run: (c) => (c.heldPr && HELD_TRY_RE.test(c.text) ? []
+    : [checkOwnerProblem(c.heldPr ? String(c.text).replace(LAUNCHER_RE, 'the branch site') : c.text, c)].filter(Boolean)) },
   { name: 'checkWorthReviewerProblems', run: (c, ctx) => checkWorthReviewerProblems([c], { existing: ctx.existing || [], fixtures: !!ctx.fixtures }).map(l => l.replace(/^check 1 \(".*?"\): /s, '')) },
   { name: 'listenCheckProblem', run: (c) => [listenCheckProblem(c)].filter(Boolean) },
   { name: 'soundCheckNamesClipsProblem', run: (c) => [first(soundCheckNamesClipsProblem([c]))].filter(Boolean) },
-  { name: 'checkProjectGateProblem', gate: 'project', run: (c) => [first(checkProjectGateProblem([c]))].filter(Boolean) },
-  { name: 'turnkeyCheckProblem', gate: 'turnkey', run: (c, ctx) => turnkeyCheckProblems([c], ctx).map(l => l.replace(/^check 1 \(".*?"\): /s, '')) },
+  { name: 'checkProjectGateProblem', gate: 'project', run: (c) => (lateJoiner(c) ? [] : [first(checkProjectGateProblem([c]))].filter(Boolean)) },
+  { name: 'turnkeyCheckProblem', gate: 'turnkey', run: (c, ctx) => (lateJoiner(c) ? [] : turnkeyCheckProblems([c], ctx)).map(l => l.replace(/^check 1 \(".*?"\): /s, '')) },
 ];
 
 /**
@@ -44,7 +53,7 @@ export function checkFilingProblems(check, ctx = {}) {
 }
 
 const contextOf = (e, siblings, opts) => ({
-  off: opts.off, fixtures: opts.fixtures,
+  off: opts.off, fixtures: opts.fixtures, alwaysOnPorts: opts.alwaysOnPorts,
   labels: [...(e.task.labels || []), ...(e.epic?.labels || [])],
   project: e.task.project || e.epic?.project || null,
   existing: siblings.filter(s => s !== e.check),
@@ -54,15 +63,29 @@ const contextOf = (e, siblings, opts) => ({
  * Open checks (shared/check-entries.js) that break a filing rule: [{ id, n, text, problems }].
  * `ids` limits the sweep to those tickets' own checks (a review's card and its epic); `off` and `fixtures` as above.
  */
-export function openCheckFilingProblems(doc, { ids = null, off = [], fixtures = false } = {}) {
+export function openCheckFilingProblems(doc, { ids = null, off = [], fixtures = false, alwaysOnPorts } = {}) {
   const entries = openCheckEntries(doc).filter(e => !ids || ids.includes(e.task.id));
+  const byId = new Map((doc?.sections || []).flatMap(sec => sec.tasks || []).map(t => [t.id, t]));
   const out = [];
   for (const e of entries) {
+    if (forcedThrough(e, byId)) continue;
     const siblings = entries.filter(x => x.task === e.task || x.task === e.epic || x.epic === e.task).map(x => x.check);
-    const problems = checkFilingProblems(e.check, contextOf(e, siblings, { off, fixtures }));
+    const problems = checkFilingProblems(e.check, contextOf(e, siblings, { off, fixtures, alwaysOnPorts }));
     if (problems.length) out.push({ id: e.task.id, n: e.n, text: String(e.check.text || ''), problems });
   }
   return out;
+}
+
+/**
+ * Was this check accepted by a `--force "<why>"` review (`forcedReview` on the ticket it came from: the `<ID>:` of a
+ * rolled-up check, else its own), filed at or before that review? Those passed the gate on purpose.
+ */
+function forcedThrough(e, byId) {
+  const lead = splitLeadingTicketId(e.check.text);
+  const owner = (lead && byId.get(lead.id)) || e.task;
+  const at = owner?.forcedReview?.at;
+  if (!at) return false;
+  return !e.check.addedAt || String(e.check.addedAt) <= String(at);
 }
 
 /** One line per problem, `<id>#<n> "<text>": <problem>`, as `ch tasks checks --turnkey` prints them. */
@@ -77,5 +100,5 @@ export function storedChecksProblem(rows) {
     + rows.map(r => `  - ${r.id}#${r.n} "${r.text.slice(0, 90)}"\n${r.problems.map(p => `      ${p}`).join('\n')}`).join('\n')
     + '\nSettle each before the card goes to Tal: fix what the line says (attach it with `ch tasks update <id> --check-project N=... / --check-video N=... / --check-no-project N="<why>"`), '
     + 'verify it yourself and drop it (`--remove-check N`, the result goes in the review\'s --tests), or rewrite it (`--remove-check N`, then file it again on this review). '
-    + '(--allow-check-owner keeps them and marks them as accepted.)';
+    + '(--allow-check-owner, or --force "<why>", keeps them and marks them as accepted.)';
 }

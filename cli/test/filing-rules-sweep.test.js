@@ -70,6 +70,7 @@ test('drift guard: every check rule the review gate calls is in the sweep', () =
     soundCheckNeedsProjectProblem: 'inside checkProjectGateProblem',
     turnkeyCheckProblems: 'turnkeyCheckProblem wraps it',
     checkEvidenceErrors: 'schema, not a filing rule',
+    checkFilingProblems: 'the sweep itself (marks which new checks were filed past a rule)',
   };
   const names = new Set(FILING_RULES.map(r => r.name));
   const missing = [...called].filter(n => !names.has(n) && !inside[n]);
@@ -143,4 +144,41 @@ test('ch tasks checks --turnkey lists every stale stored check, with every rule,
   const c = run(['tasks', 'checks', '--turnkey'], clean);
   assert.equal(c.status, 0, c.stdout + c.stderr);
   assert.match(c.stdout, /Every open check passes/);
+});
+
+test('what one review stores never blocks the next sibling: a held website check naming the launcher, a taste line', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ch-sweep-held-'));
+  const PR = 'https://github.com/example/site/pull/42';
+  const site = (id, extra = {}) => ticket(id, { project: 'website', ...extra });
+  const doc = { version: 1, sections: [
+    { id: 'todo', name: 'Todo', tasks: [] },
+    { id: 'in-progress', name: 'In Progress', tasks: [
+      site('WEB8', { type: 'epic', labels: ['ui'] }),
+      site('WEB9', { parentId: 'WEB8', links: [{ url: PR, label: 'PR #42' }] }),
+      site('WEB10', { parentId: 'WEB8' }),
+    ] },
+    { id: 'review', name: 'Ready for review', tasks: [] },
+    { id: 'done', name: 'Done', tasks: [] },
+  ] };
+  fs.writeFileSync(path.join(home, 'tasks.json'), JSON.stringify(doc));
+  const ev = path.join(home, 'evidence', 'T');
+  fs.mkdirSync(ev, { recursive: true });
+  for (const f of ['clip.mp4', 'still.png']) fs.writeFileSync(path.join(ev, f), 'x');
+  const openGh = fs.mkdtempSync(path.join(os.tmpdir(), 'ch-fake-gh-open-'));
+  fs.writeFileSync(path.join(openGh, 'gh'), '#!/bin/sh\necho \'{"state":"OPEN","headRefName":"feat/site-y"}\'\n', { mode: 0o755 });
+  const runOpen = (args) => {
+    const env = { ...process.env, CH_HOME: home, PATH: `${openGh}:${process.env.PATH}` };
+    delete env.CH_NO_CHECK_PROJECT_GATE;
+    const r = spawnSync(process.execPath, [CH_SCRIPT, ...args], { env, encoding: 'utf8' });
+    return { stderr: r.stderr || '', status: r.status ?? 2 };
+  };
+  const first = runOpen(['tasks', 'review', 'WEB9', '--shipped', 's',
+    '--check', 'On the pricing page, is the table readable next to the plans?', '--check-no-project', '1=a website page, no synth project', '--check-video', '1=T/clip.mp4',
+    '--held-pr', 'site deploy is held', '--try-steps', 'Site started with `scripts/launch-web-branch.sh feat/site-y`, open http://localhost:4321/pricing: the table has three columns',
+    '--unverified', 'needs-tal: taste: is the table calm | video=T/clip.mp4']);
+  assert.equal(first.status, 0, first.stderr);
+  assert.ok(taskOf(home, 'WEB8').checks.length >= 2, 'held and taste checks rolled up');
+  const next = runOpen(['tasks', 'review', 'WEB10', '--shipped', 's',
+    '--check', 'On the docs page, is the menu readable next to the logo?', '--check-no-project', '1=a website page, no synth project', '--check-image', '1=T/still.png', '--evidence', 'T/still.png']);
+  assert.equal(next.status, 0, next.stderr);
 });
