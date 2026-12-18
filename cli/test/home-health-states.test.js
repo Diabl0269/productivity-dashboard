@@ -134,9 +134,24 @@ test('boxHealth: a part shows its worst state, an area and a group roll up, and 
   assert.equal(h.get('kitchen').state, 'failed');
   assert.equal(h.has('sink'), false, 'nothing monitored in sink: no dot');
   assert.deepEqual(h.get('oven').counts, { failed: 1, off: 0, late: 1, ok: 2 });
-  assert.match(boxHealthWords(h.get('dough')), /1 failed, 1 ok\. Needs a look: b: failed/);
+  assert.match(boxHealthWords(h.get('dough')), /^Red dot: 1 failed, 1 ok\. Counted from its automations and services: b: failed; a\.$/);
   assert.equal(boxHealth(config, [row('x', ['dough'], ok)]).get('dough').state, 'ok');
   assert.equal(boxHealth(config, [row('y', ['dough'], { off: true })]).get('kitchen').state, 'off');
+});
+
+test('PRO214 boxHealthWords starts with the dot meaning and names the ok ones too, four at most', () => {
+  const config = { groups: [{ id: 'kitchen', areas: [{ id: 'oven', parts: [{ id: 'dough' }] }] }] };
+  const ok = { ok: true, late: false };
+  const row = (name, result) => ({ id: name, name, usedBy: ['dough'], result });
+  const green = boxHealth(config, ['Mixer', 'Proofer', 'Baker'].map(n => row(n, ok))).get('dough');
+  assert.equal(boxHealthWords(green), 'Green dot: all 3 fine. Counted from its automations and services: Mixer; Proofer; Baker.');
+  const amber = boxHealth(config, [row('Mixer', ok), row('Proofer', { ok: true, late: true })]).get('dough');
+  assert.match(boxHealthWords(amber), /^Amber dot: 1 late, 1 ok\. .*: Proofer: late; Mixer\.$/);
+  const off = boxHealth(config, [row('Mixer', ok), row('Fridge', { off: true })]).get('dough');
+  assert.match(boxHealthWords(off), /^Red dot: 1 off, 1 ok\./);
+  const many = boxHealth(config, ['A', 'B', 'C', 'D', 'E', 'F'].map(n => row(n, ok))).get('dough');
+  assert.match(boxHealthWords(many), /^Green dot: all 6 fine\..*: A; B; C; D; \+2 more\.$/);
+  assert.equal(boxHealthWords(undefined), '');
 });
 
 test('the fold set: one button collapses all while any is open, then expands all; a section that is gone is forgotten', () => {

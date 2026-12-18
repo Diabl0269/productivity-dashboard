@@ -38,16 +38,28 @@ export function boxHealth(config, automations = [], services = []) {
       let rec = out.get(id);
       if (!rec) out.set(id, rec = { state: 'ok', counts: { failed: 0, off: 0, late: 0, ok: 0 }, names: [] });
       rec.counts[state] += 1;
-      if (state !== 'ok') rec.names.push(`${e.name}: ${state}`);
+      rec.names.push({ name: e.name, state });
     }
   }
-  for (const rec of out.values()) rec.state = WORST.find(k => rec.counts[k]) || 'ok';
+  for (const rec of out.values()) {
+    rec.state = WORST.find(k => rec.counts[k]) || 'ok';
+    rec.names.sort((a, b) => WORST.indexOf(a.state) - WORST.indexOf(b.state)); // the ones that need a look come first
+  }
   return out;
 }
 
-/** "2 failed, 5 ok" plus the names of the ones that need a look, for a tooltip. */
+const DOT_WORD = { ok: 'Green', late: 'Amber', failed: 'Red', off: 'Red' };
+const NAME_CAP = 4;
+
+/**
+ * PRO214: the tooltip line for a box's health dot. It starts with what the dot means ("Green dot: all 5 fine"), then
+ * names the automations and services counted, the ones that need a look first, ok ones included (four names at most).
+ */
 export function boxHealthWords(rec) {
   if (!rec) return '';
-  const parts = WORST.filter(k => rec.counts[k]).map(k => `${rec.counts[k]} ${k}`);
-  return `Automations and services: ${parts.join(', ')}.${rec.names.length ? ` Needs a look: ${rec.names.slice(0, 4).join('; ')}${rec.names.length > 4 ? '…' : ''}.` : ''}`;
+  const total = WORST.reduce((n, k) => n + rec.counts[k], 0);
+  const sum = rec.state === 'ok' ? `all ${total} fine` : WORST.filter(k => rec.counts[k]).map(k => `${rec.counts[k]} ${k}`).join(', ');
+  const names = rec.names.slice(0, NAME_CAP).map(n => (n.state === 'ok' ? n.name : `${n.name}: ${n.state}`)).join('; ');
+  const more = rec.names.length > NAME_CAP ? `; +${rec.names.length - NAME_CAP} more` : '';
+  return `${DOT_WORD[rec.state]} dot: ${sum}. Counted from its automations and services: ${names}${more}.`;
 }
