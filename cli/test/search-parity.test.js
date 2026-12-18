@@ -107,9 +107,10 @@ test('done and archived tickets are searchable', async () => {
   assert.deepEqual(await ids({ text: 'is:done label:auth' }), ['D1']);
 });
 
-test('wiring: Tickets loads the archive in full, keeps filters in the address, claims "/"', () => {
+test('wiring: Tickets searches the archive on the server, keeps filters in the address, claims "/"', () => {
   const home = read('dashboard/js/home-tickets.js');
-  assert.match(home, /ensureArchiveFull/, 'archive stubs are filled when done tickets are searched');
+  assert.match(home, /archive-search\.js/, 'archived tickets are searched on the server when done tickets are searched (PRO201)');
+  assert.doesNotMatch(home, /ensureArchiveFull/, 'the whole archive is not downloaded to search it');
   assert.match(home, /data-hm-claims-slash/, '"/" focuses the Tickets filter box');
   assert.match(home, /bar\.focusSearch\(\)/);
   const params = read('shared/home-ticket-params.js');

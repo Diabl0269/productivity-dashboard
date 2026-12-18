@@ -72,12 +72,12 @@ function projectRows(ctx) {
   return scoped.out;
 }
 
-export function computeModel(ctx, vs, { place = true, folds = new Set() } = {}) {
+export function computeModel(ctx, vs, { place = true, folds = new Set(), archiveHits = null } = {}) {
   const rows = projectRows(ctx);
   const placeSet = place ? selectedEpicIds(ctx) : null;
   const common = {
     text: vs.text, types: vs.types, lane: vs.lane, model: vs.model, label: vs.label, project: vs.project,
-    blocked: vs.blocked, hasCheck: vs.hasCheck, hasNote: vs.hasNote, created: vs.created, updated: vs.updated,
+    blocked: vs.blocked, hasCheck: vs.hasCheck, hasNote: vs.hasNote, created: vs.created, updated: vs.updated, archiveHits,
   };
   const showDone = vs.showDone || vs.states.includes('done') || queryShowsDone(vs.text);
   const noState = filterRows(rows, { ...common, place: placeSet, showDone: true });

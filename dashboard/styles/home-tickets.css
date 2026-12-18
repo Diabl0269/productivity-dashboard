@@ -14,6 +14,7 @@
   border-radius: 6px; padding: 5px 10px; flex: 1 1 240px; min-width: 180px; max-width: 420px; width: auto;
 }
 .ht-search:hover { border-color: var(--text-secondary); }
+.ht-searching .ht-search { border-color: var(--text-tertiary); } /* PRO201: archive search waiting on the server; colour only, no reflow */
 .ht-search::placeholder { color: var(--text-tertiary); }
 .ht-types { display: inline-flex; gap: 4px; }
 .ht-toggle {

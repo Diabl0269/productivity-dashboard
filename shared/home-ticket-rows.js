@@ -3,7 +3,7 @@
  * inspector tab. Pure: no fs, no DOM, so the CLI, the dashboard and the tests share it.
  *
  *   ticketRows(doc, config, readinessById, running) -> row[]
- *   filterRows(rows, { text, states, types, place, lane, model, label, project, blocked, hasCheck, hasNote, created, updated, now, showDone }) -> row[]
+ *   filterRows(rows, { text, states, types, place, lane, model, label, project, blocked, hasCheck, hasNote, created, updated, now, showDone, archiveHits }) -> row[]
  *     `text` also takes the query words of shared/home-ticket-query.js (label:x project:y id:T1 ...); created/updated: '' | '7' | '30' | 'older'
  *   sortRows(rows, key, dir) -> row[]        key: id | title | state | place | epic | lane | model | updated
  *   groupRows(rows, by) -> [{ key, label, rows, counts }]    by: none | place | epic | state | lane
@@ -36,6 +36,7 @@ import { checksOnOpenWork, isFinishedReview, finishedWaitText } from './review.j
 import { needsTalLinesByEpic } from './needs-tal-lines.js';
 import { needsYou as sharedNeedsYou } from './home-needs-you.js';
 import { parseQuery, queryMatches, queryShowsDone, inRange } from './home-ticket-query.js';
+import { haystackText, labelsOf, modelOf } from './ticket-search.js';
 
 export const STATES = ['running', 'needs you', 'in review', 'ready', 'waiting', 'later', 'done'];
 export const GROUPS = ['none', 'place', 'epic', 'state', 'lane'];
@@ -48,15 +49,8 @@ const CLOSED = new Set(['done', 'archive']);
 const RUN_WORDS = { working: 'Working on it now', 'waiting-ci': 'Waiting on CI', 'waiting-you': 'Waiting on you' };
 const PR_RE = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/;
 
-const labelsOf = t => (Array.isArray(t.labels) ? t.labels : []).map(l => String(l).trim()).filter(Boolean);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const joinWords = items => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
-
-function modelOf(t) {
-  const label = labelsOf(t).find(l => /^model:\s*\S/i.test(l));
-  if (label) return label.replace(/^model:\s*/i, '').toLowerCase();
-  return typeof t.model === 'string' ? t.model.trim() : '';
-}
 
 function prOf(t, run) {
   if (run?.pr) return run.pr;
@@ -221,7 +215,7 @@ const hay = new WeakMap();
 function haystack(r) {
   let h = hay.get(r);
   if (h === undefined) {
-    h = [r.id, r.title, r.description, r.epicId, r.epicTitle, r.placeName, r.lane, r.project, r.assignee, r.model, r.state, ...r.labels].join(' ').toLowerCase();
+    h = haystackText(r); // PRO201: the one field list, shared with the server's archive search
     hay.set(r, h);
   }
   return h;
@@ -245,7 +239,12 @@ export function filterRows(rows, f = {}) {
   const types = asSet(f.types);
   const place = f.place instanceof Set ? f.place : null;
   const showDone = !!f.showDone || states.has('done') || queryShowsDone(f.text);
+  // PRO201: archived rows are stubs (no description, notes or checks); `archiveHits` (ids the server's search found for
+  // the same words, plus has:note / has:check) decides their text, note and check filters. Null: match the stub as it is.
+  const hits = f.archiveHits instanceof Set ? f.archiveHits : null;
+  const wantsText = query.terms.length > 0 || query.words.length > 0 || !!f.hasCheck || !!f.hasNote;
   return rows.filter((r) => {
+    const viaServer = hits && wantsText && r.section === 'archive';
     if (r.state === 'done' && !showDone) return false;
     if (states.size && !stateMatches(r, states)) return false;
     if (types.size && !types.has(r.type)) return false;
@@ -255,10 +254,11 @@ export function filterRows(rows, f = {}) {
     if (f.project && r.project !== f.project) return false;
     if (f.label && !r.labels.includes(f.label)) return false;
     if (f.blocked && !r.blocked) return false;
-    if (f.hasCheck && !(r.checksOpen > 0)) return false;
-    if (f.hasNote && !(r.notes > 0)) return false;
+    if (!viaServer && f.hasCheck && !(r.checksOpen > 0)) return false;
+    if (!viaServer && f.hasNote && !(r.notes > 0)) return false;
     if (f.created && !inRange(r.created, f.created, now)) return false;
     if (f.updated && !inRange(r.updated || r.created, f.updated, now)) return false;
+    if (viaServer) return hits.has(r.id);
     if (query.terms.length || query.words.length) return queryMatches(r, query, haystack, now);
     return true;
   });

@@ -19,12 +19,13 @@ import { isSelected, toggleSelect } from './task-selection.js';
 import { softDeleteTask } from './task-undo.js';
 import { openSubtasks, openSubtasksMessage } from '../../shared/subtasks.js';
 
-import { ensureArchiveFull } from './tasks-full.js';
+import { createArchiveSearch, applyHits } from './archive-search.js';
 
 let getState = null;
 // PRO168: the archive opens and is searched before it is loaded in full; the fill re-renders, so remember both.
 let archiveOpen = false;
 let archiveQuery = '';
+const archiveFinders = {}; // PRO201: one debounced server search per view, kept across redraws
 let getRenderTasks = null;
 
 const SUBTASK_COLLAPSE_THRESHOLD = 3;
@@ -487,8 +488,6 @@ function createColumn(id, title, items) {
     const toggleArchive = () => {
       archiveOpen = !col.classList.contains('open');
       setArchiveOpen(archiveOpen);
-      // PRO168: the archive arrives as stubs; load it in full (the fill re-renders, which keeps this open).
-      if (archiveOpen) ensureArchiveFull();
     };
     archiveHeader.addEventListener('click', toggleArchive);
     archiveHeader.addEventListener('keydown', (e) => {
@@ -496,15 +495,16 @@ function createColumn(id, title, items) {
     });
 
     const searchInput = col.querySelector('.archive-search-input');
+    // PRO201: the server answers the search (no whole-archive download); the dot beside the box is a quiet "searching".
+    const archiveFinder = archiveFinders.board || (archiveFinders.board = createArchiveSearch());
+    archiveFinder.onChange = () => applyHits(archiveCards.querySelectorAll('.task-card'), archiveFinder.hits);
+    archiveFinder.onBusy = (b) => archiveSearch.classList.toggle('searching', b);
     const filterArchive = () => {
       archiveQuery = searchInput.value;
-      const query = archiveQuery.toLowerCase();
-      archiveCards.querySelectorAll('.task-card').forEach(card => {
-        const text = card.textContent.toLowerCase();
-        card.style.display = text.includes(query) ? '' : 'none';
-      });
+      archiveFinder.set(archiveQuery);
+      applyHits(archiveCards.querySelectorAll('.task-card'), archiveFinder.hits);
     };
-    searchInput.addEventListener('input', () => { filterArchive(); ensureArchiveFull(); });
+    searchInput.addEventListener('input', filterArchive);
     if (archiveOpen) { setArchiveOpen(true); searchInput.value = archiveQuery; if (archiveQuery) filterArchive(); }
   } else if (isBacklogCol) {
     col.classList.add('backlog-column');
