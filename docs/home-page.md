@@ -352,6 +352,11 @@ A **status source** is `{ "type": ..., ... }`. Paths may start with `~`; a relat
 config file's folder. Every reader only reads, gives up after a few seconds, and says in plain words why
 it cannot tell (the chip is then "unknown").
 
+An opened row (PRO215) lists each status source once: its name, its state and detail, its technical bits (repo and
+workflow, address, late-after) and its own files together. Below that come the row's other facts and "Other files"
+(a path two sources share, such as the settings file that registers every hook, the skill, runner, docs and `files`).
+The model is `runSources` in `shared/home-run-details.js`; a row with one source stays one short line.
+
 | `type` | Needs | Reads |
 | --- | --- | --- |
 | `mtime` | `path`; `match` (a folder's entries to count, by name pattern, e.g. `^\\.git$`) | the newest change of a file or folder; with `match`, only the matching entries (so other writers to the folder do not hide a stopped job) |

@@ -5,12 +5,12 @@
 // Rows are kept between refreshes and only their text changes, so live data never makes the page jump.
 
 import { healthState, HEALTH_STATES, relTime, GROUP_ORDER } from '../../shared/home-config-runs.js';
-import { reasonFor, noRunWords, sourceLine } from '../../shared/home-status-words.js';
+import { reasonFor, noRunWords } from '../../shared/home-status-words.js';
 import { inferRunHarness, hasDesktopApp } from '../../shared/harnesses.js';
 import { getRuns, onHealth, getHealth, loadRuns } from './home-health-data.js';
 import { editAutomation, editAutomationDefaults } from './home-state.js';
 import { makeFoldable } from './home-folds.js';
-import { runDetails, runFiles, runType } from '../../shared/home-run-details.js';
+import { runSources, runType } from '../../shared/home-run-details.js';
 import { jobLabelCandidates } from '../../shared/automation-jobs.js';
 
 function el(tag, className, text) {
@@ -84,13 +84,14 @@ function makeRow(kind, entry, ctx, src = {}) {
   const body = el('div', 'hr-fold');
   body.dataset.open = 'false';
   const bodyIn = el('div', 'hr-fold-in');
-  const detail = el('ul', 'hr-fold-lines');
+  // PRO215: each status source once, with its state, bits and files together.
+  const detail = el('ul', 'hr-fold-lines hr-fold-sources');
   const meta = el('p', 'hr-fold-meta');
   // AGE208: every fact of the row and the files behind it; only the edit controls differ by type (shared/home-run-details.js).
   const facts = el('dl', 'hr-fold-facts');
-  const filesHead = el('p', 'hr-fold-sub', 'Files');
+  const filesHead = el('p', 'hr-fold-sub', 'Other files');
   const files = el('ul', 'hr-fold-files');
-  bodyIn.append(detail, meta, facts, filesHead, files);
+  bodyIn.append(detail, facts, filesHead, files, meta);
   li.dataset.type = runType(kind, entry);
   if (kind === 'services' && entry.console) {
     const p = el('p', 'hr-fold-meta', 'Console: ');
@@ -307,11 +308,7 @@ function makeRow(kind, entry, ctx, src = {}) {
     docs.target = '_blank';
     docs.rel = 'noopener noreferrer';
     bodyIn.appendChild(docs);
-  } else if (entry.docs) {
-    const docs = el('p', 'hr-fold-meta', 'How it works: ');
-    docs.appendChild(el('code', '', entry.docs));
-    bodyIn.appendChild(docs);
-  }
+  } // a docs file path is listed once, under "Other files" (PRO215)
   body.appendChild(bodyIn);
   body.inert = true;
   fold.addEventListener('click', () => {
@@ -357,31 +354,31 @@ function makeRow(kind, entry, ctx, src = {}) {
     const tipText = `${e.name}: ${e.what || 'no description in the config'}${e.trigger ? ` Runs: ${e.trigger}.` : ''} ${STATE_HELP[state]}`;
     setText(tip, tipText);
     fold.setAttribute('aria-label', `Details of ${e.name} (${runningNow ? 'running' : HEALTH_STATES[state].label})`);
-    const lines = (res.sources?.length ? res.sources.map(sourceLine) : [res.detail || 'no status in the config']);
-    const sig = lines.join('\n');
+    li.dataset.type = runType(kind, e);
+    const model = runSources(kind, e, res, { get: id => boxName(ctx, id) });
+    const sig = JSON.stringify([model.sources, res.sources?.length ? '' : res.detail || 'no status in the config', model.facts, model.files]);
     if (detail.dataset.sig !== sig) {
       detail.dataset.sig = sig;
       detail.textContent = '';
-      for (const t of lines) detail.appendChild(el('li', '', t));
-    }
-    li.dataset.type = runType(kind, e);
-    const names = { get: id => boxName(ctx, id) };
-    const fsig = JSON.stringify([runDetails(kind, e), runFiles(kind, e), e.usedBy]);
-    if (facts.dataset.sig !== fsig) {
-      facts.dataset.sig = fsig;
+      if (!model.sources.length) detail.appendChild(el('li', '', res.detail || 'no status in the config'));
+      for (const src of model.sources) {
+        const item = el('li', 'hr-source');
+        const head = el('span', 'hr-source-head');
+        head.append(el('strong', 'hr-source-name', src.name), el('span', 'hr-source-state', src.state ? ` ${src.state}` : ''));
+        item.appendChild(head);
+        if (src.bits.length) item.appendChild(el('span', 'hr-source-bits', ` (${src.bits.join(', ')})`));
+        for (const f of src.files) { const row = el('span', 'hr-source-file'); row.append(`${f.label}: `, el('code', '', f.path)); item.appendChild(row); }
+        detail.appendChild(item);
+      }
       facts.textContent = '';
-      for (const d of runDetails(kind, e, names)) { facts.appendChild(el('dt', '', d.label)); facts.appendChild(el('dd', '', d.value)); }
+      for (const d of model.facts) { facts.appendChild(el('dt', '', d.label)); facts.appendChild(el('dd', '', d.value)); }
       files.textContent = '';
-      const list = runFiles(kind, e);
-      for (const f of list) { const item = el('li'); item.append(el('span', 'hr-file-label', `${f.label}: `), el('code', '', f.path)); files.appendChild(item); }
-      filesHead.hidden = files.hidden = !list.length;
+      for (const f of model.files) { const item = el('li'); item.append(el('span', 'hr-file-label', `${f.label}: `), el('code', '', f.path)); files.appendChild(item); }
+      filesHead.hidden = files.hidden = !model.files.length;
     }
+    // Last run, next run, plan and cost are on the row or in the facts above; only what is not said elsewhere stays here.
     const metaParts = [];
-    if (res.lastRun) metaParts.push(`last run ${new Date(res.lastRun).toLocaleString()}`);
-    if (res.nextRun) metaParts.push(`next ${new Date(res.nextRun).toLocaleString()}`);
     if (res.checkedAt) metaParts.push(`checked ${relTime(res.checkedAt, now)}`);
-    if (e.plan) metaParts.push(`plan: ${e.plan}`);
-    if (e.cost) metaParts.push(`cost: ${e.cost}`);
     if (!e.status?.length) metaParts.push('add "status" to this entry in the config to see when it last ran');
     setText(meta, metaParts.join(' · '));
     li.dataset.hidden = String(hide);
