@@ -142,7 +142,7 @@ import { migrateTaskToProjectInDoc } from '../../shared/task-rename.js';
 import { listenCheckProblem,
   REVIEW_SECTION, normalizeResult, normalizeCheckInput, noVideoReasonError, noProjectReasonError, noRefReasonError, splitLabelledAudio, soundCheckNamesClipsProblem, checkProjectGateProblem, addChecks, resultLines, followUpsOf, reviewComplete, allChecksTicked, epicOf, rollUpIntoEpic, pruneSupersededChecks, epicsToUnpin,
   rollUpAfterClose, unpinFromPlan, epicNeedsTal, settleMechanicalChecks, resolveUnverified, clearUnverified, checkOwnerProblem, checkWorthReviewerProblems, REVIEW_DONE_FAST_MS, reviewClosedTooFast,
-  toCheckLink, DESIGN_BOARD_RE,
+  toCheckLink, DESIGN_BOARD_RE, nothingForTal,
 } from '../../shared/review.js';
 import { openSubtasks, openSubtasksMessage, promoteSubtask } from '../../shared/subtasks.js';
 import {
@@ -907,7 +907,8 @@ function cmdMove(argv) {
     'allow-unanswered-pick': { type: 'string' },
   });
 
-  const [id, targetSectionId] = positionals;
+  const [id] = positionals;
+  let targetSectionId = positionals[1];
   if (!id || !targetSectionId) die('usage: ch tasks move <id> <section> [--force] [--allow-unanswered-pick "<why>"]');
 
   if (!isSectionId(targetSectionId)) {
@@ -921,6 +922,10 @@ function cmdMove(argv) {
     ok(`${id} is already in ${targetSectionId}`);
     return;
   }
+  // PRO205: a ticket with nothing to check and no open question has nothing for Tal in review: Done instead.
+  let redirectedToDone = false;
+  if (targetSectionId === REVIEW_SECTION && nothingForTal(task)) { targetSectionId = 'done'; redirectedToDone = true; }
+  if (fromSection.id === targetSectionId) { ok(`${id} is already in ${targetSectionId}`); return; }
   if (targetSectionId === 'done') {
     assertNoOpenAsk(task);
     assertReviewNotClosedBySession(task, fromSection.id, values.force);
@@ -965,7 +970,7 @@ function cmdMove(argv) {
     jsonOut({ id, from: fromSection.id, to: targetSectionId, pinned, spawned: spawned?.id || null, unpinned, epicMoved: rolled.epics });
     return;
   }
-  ok(`moved ${id} ${fromSection.id} -> ${targetSectionId}${spawned ? ` (spawned ${spawned.id})` : ''}${unpinNote(unpinned)}${pinned ? ' (pinned)' : ''}${epicNote(rolled.epics)}`);
+  ok(`moved ${id} ${fromSection.id} -> ${targetSectionId}${redirectedToDone ? ' (no checks and no open question: nothing for you in review)' : ''}${spawned ? ` (spawned ${spawned.id})` : ''}${unpinNote(unpinned)}${pinned ? ' (pinned)' : ''}${epicNote(rolled.epics)}`);
 }
 
 /** PRO85: `ch tasks promote <epicId>`: the CLI twin of the Plan page's "Move N backlog tickets to To do". Each ticket goes through `cmdMove`. */
@@ -1567,20 +1572,22 @@ function cmdReview(argv) {
   task.checked = true;
   task.updated = today;
 
-  const moved = fromSection.id !== REVIEW_SECTION;
+  // PRO205: nothing to check and no open question: straight to Done (its Left and Unverified lines stay on it).
+  const destSection = nothingForTal(task) ? sectionById(doc, 'done') : toSection;
+  const moved = fromSection.id !== destSection.id;
   if (moved) {
     fromSection.tasks = fromSection.tasks.filter(t => t.id !== id);
-    appendHistory(task, { event: 'moved', from: fromSection.id, to: REVIEW_SECTION, note: task.noChecksReason ? `no checks: ${task.noChecksReason}` : undefined });
-    toSection.tasks.push(task);
+    appendHistory(task, { event: 'moved', from: fromSection.id, to: destSection.id, note: task.noChecksReason ? `no checks: ${task.noChecksReason}` : undefined });
+    destSection.tasks.push(task);
   }
   const unpinned = autoUnpin(doc, task);
   save(doc);
 
   if (values.json) {
-    jsonOut({ id, section: REVIEW_SECTION, from: fromSection.id, moved, checks: (task.checks || []).length, added, noChecksReason: task.noChecksReason || null, result: task.result || null, unpinned, filed });
+    jsonOut({ id, section: destSection.id, from: fromSection.id, moved, checks: (task.checks || []).length, added, noChecksReason: task.noChecksReason || null, result: task.result || null, unpinned, filed });
     return;
   }
-  ok(`review ${id}${moved ? ` moved from ${fromSection.id}` : ' (already in review)'}, ${added} check(s) added${task.noChecksReason ? ` (no checks: ${task.noChecksReason})` : ''}${unpinNote(unpinned)}${filedNote(filed)}`);
+  ok(`review ${id}${moved ? ` moved from ${fromSection.id}${destSection.id === 'done' ? ' to done (nothing for you to check)' : ''}` : ` (already in ${destSection.id === 'done' ? 'done' : 'review'})`}, ${added} check(s) added${task.noChecksReason ? ` (no checks: ${task.noChecksReason})` : ''}${unpinNote(unpinned)}${filedNote(filed)}`);
   printAsksNotice(doc);
 }
 

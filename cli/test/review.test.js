@@ -224,6 +224,7 @@ test('an unrelated edit on a review ticket does not move it to done', () => {
 
 test('move into review checks the ticket; move out unchecks it', () => {
   const dir = makeTmpDir();
+  assert.equal(runCli(['tasks', 'update', 'T1', '--add-check', 'look'], dir).status, 0); // PRO205: with no check it would go to Done
   assert.equal(runCli(['tasks', 'move', 'T1', 'review'], dir).status, 0);
   assert.equal(find(dir, 'T1').task.checked, true);
   assert.equal(find(dir, 'T1').section, 'review');
@@ -341,8 +342,8 @@ test('review rollup: tidies children already sitting in review', () => {
   const tmpDir = makeTmpDir();
   const { epicId, ids } = addEpicWithChildren(tmpDir);
   for (const id of ids) {
-    runCli(['tasks', 'move', id, 'review'], tmpDir);
     runCli(['tasks', 'update', id, '--add-check', `check ${id}`], tmpDir);
+    runCli(['tasks', 'move', id, 'review'], tmpDir);
   }
   const data = readTasks(tmpDir);
   const t = data.sections.flatMap(s => s.tasks).find(x => x.id === ids[0]);

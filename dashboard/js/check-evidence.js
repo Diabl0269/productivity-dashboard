@@ -165,6 +165,21 @@ export function audioPlayer(check, number, label = `check ${number}`) {
   audio.setAttribute('aria-label', `Audio for ${label}`);
   audio.title = check.audio;
   audio.src = evidenceUrl(check.audio);
+  // PRO208: a clip the browser cannot play says so and still offers the file, instead of a dead player.
+  audio.addEventListener('error', () => {
+    if (audio.nextElementSibling?.classList.contains('ce-audio-fail')) return;
+    const note = document.createElement('div');
+    note.className = 'ce-audio-fail rp-check-muted';
+    note.setAttribute('role', 'status');
+    note.append('This clip would not play here. ');
+    const a = document.createElement('a');
+    a.href = evidenceUrl(check.audio);
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = 'Open the file';
+    note.appendChild(a);
+    audio.after(note);
+  });
   return audio;
 }
 

@@ -268,6 +268,15 @@ function isSoftBlocker(ix, blockerId, visiting) {
   return memo.get(blockerId);
 }
 
+/** PRO204: the epic's first open ask tagged `unblocks`: { n, ids } (ids of the open children it holds), or null. */
+function askHoldOf(epic, open) {
+  const ask = (epic.asks || []).find(a => a && a.state === 'open' && String(a.tag || '').toLowerCase() === 'unblocks');
+  if (!ask) return null;
+  const text = `${ask.text || ''} ${ask.details || ''}`;
+  const named = open.filter(t => new RegExp(`\\b${t.id}\\b`).test(text));
+  return { n: ask.n, ids: new Set((named.length ? named : open).map(t => t.id)) };
+}
+
 function readinessIn(ix, epic, visiting = new Set()) {
   visiting.add(epic.id);
   try { return readinessCore(ix, epic, visiting); } finally { visiting.delete(epic.id); }
@@ -302,6 +311,10 @@ function readinessCore(ix, epic, visiting) {
   // Open picks / co-tasks that another open child waits on gate the epic.
   const gatePicks = open.filter(t => isPickGate(t) && open.some(o => o.id !== t.id && (o.blockedBy || []).includes(t.id)));
 
+  // PRO204: an open ask tagged `unblocks` on the epic itself holds the children it names (by id in its text
+  // or details), or all of them when it names none; they wake when it is answered.
+  const epicAsk = askHoldOf(epic, open);
+
   const children = open.map(t => {
     const sec = sectionOf.get(t.id);
     const blockedBy = openBlockers(t);
@@ -314,6 +327,7 @@ function readinessCore(ix, epic, visiting) {
     else if (t.blocked) why = 'marked blocked';
     else if (waitUntilDate(t)) why = `waits until ${waitUntilDate(t)}`;
     else if (typeof t.waitingOn === 'string' && t.waitingOn.trim()) why = `waiting on ${t.waitingOn.trim()}`;
+    else if (epicAsk && epicAsk.ids.has(t.id)) why = `waits on your answer to ${epic.id} ask ${epicAsk.n}`;
     else if (blockedBy.length) {
       const pick = blockedBy.find(b => openIds.has(b) && isPickGate(byId.get(b)));
       why = pick ? `waits on your ${isDesignPick(byId.get(pick)) ? 'pick' : 'co-task'} ${pick}` : `blocked by ${blockedBy.join(', ')}`;

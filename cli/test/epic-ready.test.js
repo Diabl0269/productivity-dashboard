@@ -462,3 +462,18 @@ test('pick check: an open blocker still reads blocked by', () => {
   const t = childT(pickDoc([{ text: PICK, checked: false }], 'in-progress'));
   assert.equal(t.why, 'blocked by B');
 });
+
+test('PRO204: an open unblocks ask on the epic holds all its children, or only the ones it names', () => {
+  const ask = (extra = {}) => ({ n: 2, at: '2026-12-16', text: 'Eval budget?', state: 'open', tag: 'unblocks', ...extra });
+  const kids = [task('T1', { parentId: 'E1' }), task('T2', { parentId: 'E1' })];
+  const all = mk({ todo: [epic('E1', { asks: [ask()] }), ...kids] });
+  assert.equal(ready(all, 'E1').ready, false);
+  assert.ok(ready(all, 'E1').children.every(c => !c.runnable && /E1 ask 2/.test(c.why)));
+  const some = mk({ todo: [epic('E1', { asks: [ask({ details: 'Frees T1 to run the evals' })] }), ...kids] });
+  const c = Object.fromEntries(ready(some, 'E1').children.map(x => [x.id, x.runnable]));
+  assert.deepEqual(c, { T1: false, T2: true });
+  // answered, or an ask without the tag: no hold
+  for (const a of [ask({ state: 'answered' }), ask({ tag: 'merge' })]) {
+    assert.equal(ready(mk({ todo: [epic('E1', { asks: [a] }), ...kids] }), 'E1').ready, true);
+  }
+});

@@ -145,8 +145,8 @@ test('PRO32: ticking the last check of the last child in review closes the epic'
   const dir = makeTmpDir();
   const epic = addEpic(dir);
   const a = addChild(dir, 'A', epic);
-  assert.equal(runCli(['tasks', 'move', a, 'review'], dir).status, 0);
   assert.equal(runCli(['tasks', 'update', a, '--add-check', 'look'], dir).status, 0);
+  assert.equal(runCli(['tasks', 'move', a, 'review'], dir).status, 0);
   const r = runCli(['tasks', 'update', a, '--check-check', '1'], dir);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(find(dir, a).section, 'done');
@@ -241,7 +241,7 @@ test('PRO34: --no-checks "<reason>" is accepted and stored', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /no checks: pure refactor/);
   const { task, section } = find(dir, 'T2');
-  assert.equal(section, 'review');
+  assert.equal(section, 'done'); // PRO205: nothing to check, no open question: Done
   assert.equal(task.noChecksReason, 'pure refactor, tests cover it');
   assert.match(task.history.at(-1).note, /no checks: pure refactor/);
   assert.equal(runCli(['tasks', 'lint'], dir).status, 0);
