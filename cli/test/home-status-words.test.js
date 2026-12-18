@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readGhWorkflow, clearGhCache } from '../lib/automation-status.js';
 import { healthState, HEALTH_STATES } from '../../shared/home-config-runs.js';
+import { boxHealth, boxHealthWords } from '../../shared/home-box-health.js';
 import { reasonFor, problemList, healthWords, noRunWords, stripWords, REASON_STATES, STRIP_STATES } from '../../shared/home-status-words.js';
 
 const NOW = Date.parse('2026-12-14T12:00:00Z');
@@ -128,4 +129,15 @@ test('PRO186: sourceLine names a named source with its own state; an unnamed one
   assert.equal(sourceLine({ type: 'json-file', detail: 'a.json "at"', ok: true }), 'json-file: a.json "at"');
   assert.equal(sourceLine({ type: 'json-file', name: 'Toast guard', detail: 'a.json "at"', ok: true }), 'Toast guard: ok · a.json "at"');
   assert.equal(sourceLine({ type: 'file-exists', name: 'Jam guard', detail: 'b.sh is missing', ok: false }), 'Jam guard: failed · b.sh is missing');
+});
+
+test('PRO214 guard: every health dot on the Map comes with words that open with its meaning, for every state', () => {
+  const config = { groups: [{ id: 'kitchen', areas: [{ id: 'oven', parts: [{ id: 'dough' }] }] }] };
+  for (const state of ['failed', 'off', 'late']) {
+    const dots = boxHealth(config, [{ id: 'x', name: 'Oven job', usedBy: ['dough'], result: SAMPLES[state] }]);
+    assert.ok(dots.size >= 3, 'the part, its area and its group each get a dot');
+    for (const rec of dots.values()) assert.match(boxHealthWords(rec), /^(Red|Amber) dot: .*Oven job/, state);
+  }
+  const fine = boxHealth(config, [{ id: 'x', name: 'Oven job', usedBy: ['dough'], result: { ok: true, lastRun: ago(1) } }]);
+  for (const rec of fine.values()) assert.match(boxHealthWords(rec), /^Green dot: all 1 fine\..*Oven job/);
 });

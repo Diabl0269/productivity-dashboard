@@ -50,6 +50,15 @@ function legend() {
     item.append(dot, text);
     row.appendChild(item);
   }
+  // PRO214: the health dot beside a box name; these stay visible with Show work off
+  for (const [state, text] of [['ok', 'all fine'], ['late', 'late'], ['failed', 'failed or off']]) {
+    const item = el('span', 'hmm-legend-item hmm-legend-health');
+    const dot = el('i', 'hmm-health');
+    dot.dataset.state = state;
+    item.append(dot, text);
+    row.appendChild(item);
+  }
+  row.appendChild(el('span', 'hmm-legend-item hmm-legend-health', 'no dot: nothing watched here'));
   row.appendChild(el('span', 'hmm-legend-item hmm-legend-keys', 'Click or Enter zooms in · Esc zooms out · arrows move'));
   return row;
 }

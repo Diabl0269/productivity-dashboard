@@ -231,7 +231,7 @@ function paintLines(refs, ctx, ready) {
 /** AGE196: the health dot of a box: its state and words, or hidden when nothing in it is monitored. */
 function paintHealthDot(node, rec) {
   node.hidden = !rec;
-  if (!rec) { delete node.dataset.state; node.removeAttribute('title'); return; }
+  if (!rec) { delete node.dataset.state; return; } // no native title: the map's own tip says what the dot means
   if (node.dataset.state !== rec.state) node.dataset.state = rec.state;
 }
 
@@ -250,9 +250,10 @@ export function paintLayer(refs, ctx, selectedId, showWork = true) {
     r.run.classList.toggle('hmm-on', run > 0);
     setText(r.runN, run ? String(run) : '');
     const label = shortLabel(r.b.box.name, showWork ? s : null, refs.layout.kind === 'area' ? 0 : r.b.kids, kidWord);
-    if (r.hit.getAttribute('aria-label') !== label) r.hit.setAttribute('aria-label', label);
-    r.words = showWork ? statsWords(s) : [];
     const bh = hb.get(id);
+    const full = bh ? `${label}. ${boxHealthWords(bh)}` : label;
+    if (r.hit.getAttribute('aria-label') !== full) r.hit.setAttribute('aria-label', full);
+    r.words = showWork ? statsWords(s) : [];
     paintHealthDot(r.health, bh);
     if (bh) r.words.push(boxHealthWords(bh));
     const page = pageState(id);
@@ -268,9 +269,10 @@ export function paintLayer(refs, ctx, selectedId, showWork = true) {
       paintDot(m.dot, ms);
       setText(m.n, ms.openEpics ? String(ms.openEpics) : '');
       m.el.classList.toggle('hmm-sel', mid === selectedId);
-      m.el.setAttribute('aria-label', shortLabel(m.m.box.name, showWork ? ms : null, 0, ''));
-      m.words = showWork ? statsWords(ms) : [];
       const mh = hb.get(mid);
+      const mLabel = shortLabel(m.m.box.name, showWork ? ms : null, 0, '');
+      m.el.setAttribute('aria-label', mh ? `${mLabel}. ${boxHealthWords(mh)}` : mLabel);
+      m.words = showWork ? statsWords(ms) : [];
       paintHealthDot(m.health, mh);
       if (mh) m.words.push(boxHealthWords(mh));
     }

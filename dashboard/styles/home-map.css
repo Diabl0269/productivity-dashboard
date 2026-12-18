@@ -229,7 +229,7 @@
 
 /* AGE410: work status (counts, epic lines, running dots) stays hidden until "Show work" is on */
 .hmm-nowork .hmm-stats, .hmm-nowork .hmm-epics, .hmm-nowork .hmm-run, .hmm-nowork .hmm-mini-n,
-.hmm-nowork .hmm-mini .hmm-dot, .hmm-nowork .hmm-legend-item:not(.hmm-legend-keys) { display: none; }
+.hmm-nowork .hmm-mini .hmm-dot, .hmm-nowork .hmm-legend-item:not(.hmm-legend-keys):not(.hmm-legend-health) { display: none; }
 .hmm-work-switch {
   flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 3px 8px; border: 1px solid transparent;
   border-radius: var(--radius-pill); background: transparent; color: var(--text-secondary); font: inherit; font-size: 12px; cursor: pointer;
