@@ -3,54 +3,7 @@
 
 import { epicReadiness, readinessLabel, isAuto, autoPriorityOf, withAutoLabel, autoToggleView, foldReadiness } from '../../shared/epic-ready.js';
 import { buildEpicLaneInput } from './task-create.js';
-
-/** Adapt the dashboard in-memory shape (taskId, per-section arrays) to the tasks.json doc shape. */
-export function stateToDoc(state) {
-  if (!state.meta) state.meta = {};
-  return {
-    meta: state.meta,
-    sections: (state.sections || []).map(sec => ({
-      id: sec.id,
-      tasks: (state.tasks?.[sec.id] || []).filter(t => t.taskId).map(t => ({
-        id: t.taskId,
-        title: t.title,
-        checked: !!t.checked,
-        type: t.type,
-        parentId: t.parentId,
-        blockedBy: t.blockedBy || [],
-        labels: t.labels || [],
-        lane: t.lane || undefined,
-        autoPriority: t.autoPriority || undefined,
-        autoRank: t.autoRank == null ? undefined : t.autoRank,
-        project: t.project || undefined,
-        // Readiness inputs (shared/epic-ready.js).
-        description: t.description || '',
-        blocked: !!t.blocked,
-        // Home > Tickets filters and query words (PRO148)
-        assignee: t.assignee || undefined,
-        model: t.model || undefined,
-        priority: t.priority || undefined,
-        energy: t.energy || undefined,
-        dueDate: t.dueDate || undefined,
-        snoozeUntil: t.snoozeUntil || undefined,
-        custom: t.custom || undefined,
-        // Review queue inputs (shared/review.js reads these).
-        links: t.links || [],
-        waitingOn: t.waitingOn || undefined,
-        decisions: t.decisions || [],
-        reviewOf: t.reviewOf || undefined,
-        result: t.result || undefined,
-        checks: t.checks || [],
-        reviewNotes: t.reviewNotes || [],
-        asks: t.asks || [],
-        resolvedAsks: t.resolvedAsks || [],
-        history: t.history || [],
-        created: t.created || undefined,
-        updated: t.updated || undefined,
-      })),
-    })),
-  };
-}
+import { doc as storeDoc } from './ticket-store.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -70,7 +23,7 @@ export function buildEpicPlanPanel(task, { state, commit, refresh }) {
   const wrap = el('div', 'td-field td-field-block td-epic-plan');
   wrap.appendChild(el('span', 'td-field-label', 'Plan'));
 
-  const doc = stateToDoc(state);
+  const doc = storeDoc();
   const docEpic = doc.sections.flatMap(s => s.tasks).find(t => t.id === task.taskId);
   if (docEpic) {
     const r = epicReadiness(doc, docEpic);

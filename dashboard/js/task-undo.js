@@ -2,6 +2,7 @@
 
 import { markChanged } from './tasks-io.js';
 import { showStatusAction } from './state.js';
+import { add as addTicket, remove as removeTicket, sectionOf, list as storeList } from './ticket-store.js';
 
 let getState = null;
 let getRenderTasks = null;
@@ -22,23 +23,17 @@ const UNDO_MS = 7000;
  */
 export function softDeleteTasks(tasks) {
   if (!tasks || tasks.length === 0 || !getState) return;
-  const state = getState();
-  const { sections, tasks: bySection } = state;
 
   // Cancel prior pending delete (commit it)
   commitPending();
 
   const snapshots = [];
   for (const task of tasks) {
-    for (const section of sections) {
-      const list = bySection[section.id] || [];
-      const idx = list.findIndex(t => t.id === task.id);
-      if (idx !== -1) {
-        const [removed] = list.splice(idx, 1);
-        snapshots.push({ task: removed, sectionId: section.id, index: idx });
-        break;
-      }
-    }
+    const sectionId = task.taskId ? sectionOf(task.taskId) : null;
+    if (!sectionId) continue;
+    const index = storeList({ section: sectionId }).indexOf(task);
+    if (index === -1) continue;
+    snapshots.push({ task: removeTicket(task.taskId), sectionId, index });
   }
 
   if (snapshots.length === 0) return;
@@ -69,14 +64,9 @@ export function softDeleteTask(task) {
 function undoDelete() {
   if (!pending || !getState) return;
   clearTimeout(pending.timer);
-  const state = getState();
   // Restore in reverse order so indices stay valid
   for (const snap of [...pending.tasks].reverse()) {
-    if (!state.tasks[snap.sectionId]) state.tasks[snap.sectionId] = [];
-    const list = state.tasks[snap.sectionId];
-    const idx = Math.min(snap.index, list.length);
-    snap.task.section = snap.sectionId;
-    list.splice(idx, 0, snap.task);
+    addTicket(snap.task, { section: snap.sectionId, index: snap.index });
   }
   pending = null;
   markChanged();

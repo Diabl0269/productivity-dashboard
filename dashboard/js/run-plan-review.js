@@ -24,13 +24,13 @@ import { asksFromState, renderAskCard } from './asks-strip.js';
 import { tagChip, reviewTag, renderTagFilter, effectiveTag, filterByTag } from './ask-tag-ui.js';
 import { renderInterpretationCard } from './interpretation-card.js';
 import { markChanged } from './tasks-io.js';
-import { ensureFull } from './tasks-full.js';
+import { ensureFull, list as storeList } from './ticket-store.js';
 import { showStatus } from './state.js';
 import { renderFileBar } from './run-plan-notes-bar.js';
 import { hideFinished, setHideFinished, buildSwitch, switchGroup, finishedCount } from './hide-finished-switch.js';
 import { el, truncate, shortDate, threadAnchor, reviewOfNote, SHIPPED_MAX } from './run-plan-util.js';
 
-const allTasks = ctx => Object.values(ctx.getState?.()?.tasks || {}).flat();
+const allTasks = () => storeList();
 
 /** Area chip data for a note: its area (own or computed) and the lanes it can move to. */
 export function areaFor(ctx, task, note) {

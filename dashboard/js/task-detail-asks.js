@@ -4,13 +4,14 @@
 
 import { asksFromState, renderAskCard } from './asks-strip.js';
 import { interpretationsFromState, renderInterpretationCard } from './interpretation-card.js';
+import { list as storeList } from './ticket-store.js';
 
 const LEAVE_MS = 180;
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** The ids of a ticket and everything under it (an epic's tasks and their subtasks). */
 export function ticketFamily(state, id) {
-  const all = Object.values(state?.tasks || {}).flat().filter(t => t?.taskId);
+  const all = storeList({ filter: t => !!t?.taskId });
   const ids = new Set([id]);
   for (let grew = true; grew;) {
     grew = false;

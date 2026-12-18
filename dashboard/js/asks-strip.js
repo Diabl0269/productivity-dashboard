@@ -11,7 +11,7 @@
 import { openAsks, groupAsks, resolveAsk, reopenAsk, reopenHint, resolvedTaskAsks, closeMergedAsks, tickLinkedChecks, tickPickChecks, liveOwnerOf, nextStep, closesAfterAnswer, ANSWER_CLOSE_LINE, evalRunLink } from '../../shared/asks.js';
 import { epicsToUnpin, reviewReadyToClose } from '../../shared/review.js';
 import { idButton, textWithIds } from './ticket-id-button.js';
-import { stateToDoc } from './epic-ready-ui.js';
+import { doc as storeDoc, list as storeList, get as storeGet, sectionOf, rowsBySection } from './ticket-store.js';
 import { openTaskDetail, commitReviewChange } from './task-detail.js';
 import { moveTask } from './tasks-board.js';
 import { todayStr } from './tasks-parser.js';
@@ -74,17 +74,14 @@ function shortDate(value) {
 
 /** The dashboard ticket with this id and its section id, or null. */
 function findTicket(state, id) {
-  for (const [section, list] of Object.entries(state?.tasks || {})) {
-    const task = (list || []).find(t => t.taskId === id);
-    if (task) return { task, section };
-  }
-  return null;
+  const task = storeGet(id);
+  return task ? { task, section: sectionOf(id) } : null;
 }
 
 /** Every decision card in the dashboard state (shared/asks.js openAsks + groupAsks). */
 export function asksFromState(state) {
   if (!state?.tasks) return [];
-  return groupAsks(openAsks(stateToDoc(state)));
+  return groupAsks(openAsks(storeDoc()));
 }
 
 const handleOf = (card) => card.members.map(m => `${m.id}#${m.key}`).join('+');
@@ -123,7 +120,7 @@ function commitAnswer(state, handle, action, reply) {
   const park = [];
   const file = [];
   let filedTo = ''; // the one note this answer became (twin tickets share it)
-  const doc = stateToDoc(state);
+  const doc = storeDoc();
   const isLive = liveEpics ? liveOwnerOf(doc, liveEpics) : undefined;
   refreshLive();
   for (const m of card.members) {
@@ -135,7 +132,7 @@ function commitAnswer(state, handle, action, reply) {
       // PRO90: an answer / done ticks the checks the question links (dismiss and park do not).
       if (action === 'answer' || action === 'done') {
         const now = new Date().toISOString();
-        const all = Object.values(state.tasks).flatMap(list => (list || []).map(task => ({ id: task.taskId, task })));
+        const all = storeList().map(task => ({ id: task.taskId, task }));
         for (const t of [...tickLinkedChecks(id => findTicket(state, id)?.task, r, { now }), ...tickPickChecks(all, r, { now })]) {
           const owner = findTicket(state, t.id)?.task;
           if (owner && !touched.includes(owner)) touched.push(owner);
@@ -164,7 +161,7 @@ function commitAnswer(state, handle, action, reply) {
       if (!Array.isArray(found.task.decisions)) found.task.decisions = [];
       found.task.decisions.push({ at: new Date().toISOString(), text: ANSWER_CLOSE_LINE });
       moveTask(found.task.id, 'done', 0, { skipRender: true });
-      const docNow = stateToDoc(state);
+      const docNow = storeDoc();
       const docTask = docNow.sections.flatMap(x => x.tasks).find(t => t.id === m.id);
       const gone = new Set(docTask ? epicsToUnpin(docNow, docTask) : []);
       const daily = state.meta?.dailyPlan;
@@ -194,7 +191,7 @@ function commitAnswer(state, handle, action, reply) {
  * Any other option answers as before.
  */
 export function answerOption(state, card, key, redraw, { open = (url) => window.location.assign(url), folder } = {}) {
-  const prompt = startNowPrompt(state?.tasks, card, key);
+  const prompt = startNowPrompt(rowsBySection(), card, key);
   // Start it now stays instant (not held): it opens Claude right away, and an Undo could not take that back.
   if (!prompt) { applyAnswer(state, card, 'answer', key, redraw); return; }
   const dir = folder ?? (window.dashboardConfig?.claudeSessionFolder || readDefaultFolder());
@@ -401,7 +398,7 @@ export function renderAskCard(state, card, redraw, surface = 'home') {
   const nextLine = el('div', 'rp-ask-next', nextStep(card, {
     task: first?.task,
     section: first?.section || '',
-    isLive: liveEpics ? liveOwnerOf(stateToDoc(state), liveEpics) : undefined,
+    isLive: liveEpics ? liveOwnerOf(storeDoc(), liveEpics) : undefined,
   }));
   nextLine.dataset.nextStep = 'ask';
   li.appendChild(nextLine);

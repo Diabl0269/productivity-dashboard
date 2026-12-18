@@ -6,7 +6,8 @@
 // can be added later without restructuring. Edits apply live and trigger autosave.
 
 import { markChanged } from './tasks-io.js';
-import { isStub, ensureFull } from './tasks-full.js';
+import { get as storeGet, children as storeChildren, list as storeList, rowsBySection, ensureFull } from './ticket-store.js';
+import { isStub } from './tasks-full.js';
 import { showPending, clearPending, patchBoxes, keepFilled, revealBoxes } from './task-detail-fill.js';
 import { keepFocusAndScroll } from './home-keep.js';
 import { createClaudeLaunchButton } from './claude-launch.js';
@@ -19,8 +20,6 @@ import {
   DEFAULT_TICKET_TYPE_ID,
   getTicketType,
   parentCandidates,
-  findTaskByTaskId,
-  childTasks,
   resolveTaskColor,
   inheritedTaskColor,
   inheritColorLabel,
@@ -285,14 +284,14 @@ export function isTaskDetailOpen() {
  * After tasks are replaced from disk/HTTP, re-bind the open detail panel to the
  * new object for the same taskId (or close if it disappeared).
  */
-export function syncTaskDetailAfterReload(tasksBySection) {
+export function syncTaskDetailAfterReload() {
   if (!isTaskDetailOpen() || !activeTask) return;
   const taskId = activeTask.taskId;
   if (!taskId) {
     closeTaskDetail();
     return;
   }
-  const next = findTaskByTaskId(tasksBySection, taskId);
+  const next = storeGet(taskId);
   if (!next) {
     closeTaskDetail();
     return;
@@ -308,8 +307,7 @@ export function syncTaskDetailAfterReload(tasksBySection) {
  */
 export function refreshTaskDetailIfAffected(changedTask) {
   if (!isTaskDetailOpen() || !activeTask || !changedTask?.taskId) return;
-  const state = getState();
-  if (!state?.tasks) return;
+  if (!getState()) return;
 
   const openId = activeTask.taskId;
   const changedId = changedTask.taskId;
@@ -319,8 +317,8 @@ export function refreshTaskDetailIfAffected(changedTask) {
     return;
   }
 
-  if (childTasks(state.tasks, openId).some(c => c.taskId === changedId)) {
-    const fresh = findTaskByTaskId(state.tasks, openId);
+  if (storeChildren(openId).some(c => c.taskId === changedId)) {
+    const fresh = storeGet(openId);
     if (fresh) openTaskDetail(fresh, { focusTitle: false });
     return;
   }
@@ -1210,7 +1208,7 @@ function getEssentialsFieldFactories(task) {
         mdl.id = 'tdModelList';
         document.body.appendChild(mdl);
       }
-      mdl.innerHTML = collectModels(state.tasks)
+      mdl.innerHTML = collectModels(rowsBySection())
         .map(m => `<option value="${escapeHtml(m)}"></option>`)
         .join('');
       modelInput.addEventListener('blur', () => {
@@ -1291,7 +1289,7 @@ function getEssentialsFieldFactories(task) {
       });
       typeSelect.addEventListener('change', () => {
         task.type = typeSelect.value;
-        const stillValid = parentCandidates(types, state.tasks, task.type, task.taskId)
+        const stillValid = parentCandidates(types, rowsBySection(), task.type, task.taskId)
           .some(p => p.taskId === task.parentId);
         if (task.parentId && !stillValid) task.parentId = null;
         commit('Type set to ' + getTicketType(types, task.type).name);
@@ -1302,10 +1300,10 @@ function getEssentialsFieldFactories(task) {
 
     color: () => {
       const { swatch, override } = makeColorControls({
-        color: resolveTaskColor(task, types, state.tasks),
+        color: resolveTaskColor(task, types, rowsBySection()),
         customColor: isHexColor(task.color) ? task.color : null,
-        inheritedColor: inheritedTaskColor(task, types, state.tasks),
-        inheritFrom: inheritColorLabel(task, types, state.tasks),
+        inheritedColor: inheritedTaskColor(task, types, rowsBySection()),
+        inheritFrom: inheritColorLabel(task, types, rowsBySection()),
         hasParent: !!task.parentId,
         onChange: (hex) => {
           task.color = hex;
@@ -1323,7 +1321,7 @@ function getEssentialsFieldFactories(task) {
       const wrap = document.createElement('div');
       wrap.className = 'td-field td-field-block';
       const parentForLabel = task.parentId
-        ? findTaskByTaskId(state.tasks, task.parentId)
+        ? storeGet(task.parentId)
         : null;
       const lab = document.createElement(
         parentForLabel ? 'button' : 'span'
@@ -1334,16 +1332,16 @@ function getEssentialsFieldFactories(task) {
         lab.type = 'button';
         lab.title = `Open parent ${parentForLabel.taskId}`;
         lab.addEventListener('click', () => {
-          const parent = findTaskByTaskId(getState()?.tasks, task.parentId);
+          const parent = storeGet(task.parentId);
           if (parent) openTaskDetail(parent, { focusTitle: false });
         });
       }
       const pickerHost = document.createElement('div');
       pickerHost.className = 'td-ticket-picker-host';
       const candidates = buildParentPickerCandidates(
-        parentCandidates(types, state.tasks, task.type || DEFAULT_TICKET_TYPE_ID, task.taskId),
+        parentCandidates(types, rowsBySection(), task.type || DEFAULT_TICKET_TYPE_ID, task.taskId),
         task,
-        (parentId) => findTaskByTaskId(state.tasks, parentId),
+        (parentId) => storeGet(parentId),
       );
       mountTicketPicker(pickerHost, {
         tasks: candidates,
@@ -2265,7 +2263,7 @@ function buildBlockedByPanel(task, body, { showPin = false } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'td-blocked-by';
 
-  const unresolved = unresolvedBlockedBy(task, state.tasks);
+  const unresolved = unresolvedBlockedBy(task, rowsBySection());
   if (unresolved.length) {
     const hint = document.createElement('div');
     hint.className = 'td-panel-hint';
@@ -2274,7 +2272,7 @@ function buildBlockedByPanel(task, body, { showPin = false } = {}) {
   }
 
   task.blockedBy.forEach((depId, idx) => {
-    const dep = findTaskByTaskId(state.tasks, depId);
+    const dep = storeGet(depId);
     const row = document.createElement('div');
     row.className = 'td-link-row';
     const resolved = dep && isTaskDone(dep);
@@ -2314,7 +2312,7 @@ function buildBlockedByPanel(task, body, { showPin = false } = {}) {
   none.value = '';
   none.textContent = '— Add dependency —';
   select.appendChild(none);
-  blockedByCandidates(state.tasks, task.taskId)
+  blockedByCandidates(rowsBySection(), task.taskId)
     .filter(c => !task.blockedBy.includes(c.taskId))
     .forEach(c => {
       const opt = document.createElement('option');
@@ -2398,10 +2396,10 @@ function childColumnData(child, colId, state, types) {
       return { value: modelLabel, title: modelLabel ? `Model: ${modelLabel}` : '', className: 'td-child-model' };
     }
     case 'blocked': {
-      const blockedHint = childBlockedHint(child, state.tasks);
+      const blockedHint = childBlockedHint(child, rowsBySection());
       return {
         value: blockedHint,
-        title: childBlockedTitle(child, state.tasks),
+        title: childBlockedTitle(child, rowsBySection()),
         className: blockedHint ? 'td-child-blocked' : 'td-child-blocked td-child-cell-empty',
       };
     }
@@ -2457,7 +2455,7 @@ function buildChildrenColumnPicker(task, columns) {
 function buildChildrenPanel(task, body, { showPin = false } = {}) {
   const state = getState() || {};
   const types = normalizeTicketTypes(state.ticketTypes);
-  const children = childTasks(state.tasks, task.taskId);
+  const children = storeChildren(task.taskId);
   const columns = readChildrenColumns();
 
   const panel = document.createElement('div');
@@ -2518,13 +2516,13 @@ function buildChildrenPanel(task, body, { showPin = false } = {}) {
 
     children.forEach(child => {
       const done = isTaskDone(child);
-      const blocked = isEffectivelyBlocked(child, state.tasks);
+      const blocked = isEffectivelyBlocked(child, rowsBySection());
       const row = document.createElement('button');
       row.type = 'button';
       row.className = 'td-children-row'
         + (done ? ' td-child-done' : '')
         + (blocked ? ' td-child-link-blocked' : '');
-      const cColor = resolveTaskColor(child, types, state.tasks);
+      const cColor = resolveTaskColor(child, types, rowsBySection());
       const cType = getTicketType(types, child.type);
       const pri = child.priority || 'medium';
       const colCells = columns.map(colId => {
@@ -2843,10 +2841,7 @@ export function commitReviewChange(task) {
 function reviewFollowUps(taskId) {
   const out = [];
   if (!taskId) return out;
-  for (const list of Object.values(getState()?.tasks || {})) {
-    for (const t of list || []) if (t.reviewOf === taskId && t.taskId) out.push(t);
-  }
-  return out;
+  return storeList({ filter: t => t.reviewOf === taskId && !!t.taskId });
 }
 
 /** A clickable ticket id that opens that ticket's detail. */
@@ -2857,7 +2852,7 @@ function ticketLinkButton(taskId) {
   btn.textContent = taskId;
   btn.title = 'Open ' + taskId;
   btn.addEventListener('click', () => {
-    const t = findTaskByTaskId(getState()?.tasks, taskId);
+    const t = storeGet(taskId);
     if (t) openTaskDetail(t, { focusTitle: false });
   });
   return btn;
@@ -2941,7 +2936,7 @@ function buildReviewPanel(task, body) {
     tickAll.addEventListener('click', () => holdAnswer({
       handle: holdKey, label: 'Marked reviewed', ticketIds: [task.taskId],
       commit: () => {
-        const now = Object.values(getState()?.tasks || {}).flat().find(t => t.taskId === task.taskId) || task;
+        const now = storeGet(task.taskId) || task;
         (now.checks || []).forEach(c => { c.checked = true; });
         commitReviewChange(now); // not commit(): the window may be closed by now
         finishReviewIfComplete(now, true);
@@ -2955,10 +2950,9 @@ function buildReviewPanel(task, body) {
 
   // PRO33: a ui/audio ticket reviewed with neither a Proven by nor an Unverified line.
   if (task.result) {
-    const tasks = getState()?.tasks;
     let epic = null;
     for (let id = task.parentId, n = 0; id && n < 10 && !epic; n++) {
-      const up = findTaskByTaskId(tasks, id);
+      const up = storeGet(id);
       if (up?.type === 'epic') epic = up; else id = up?.parentId;
     }
     if (proofLineMissing(task, epic, task.result)) {
@@ -3013,7 +3007,7 @@ function buildReviewOfPanel(task, body) {
   const host = document.createElement('div');
   host.className = 'td-ticket-picker-host';
   mountTicketPicker(host, {
-    tasks: blockedByCandidates(getState()?.tasks, task.taskId),
+    tasks: blockedByCandidates(rowsBySection(), task.taskId),
     value: task.reviewOf || null,
     allowNone: true,
     noneLabel: 'None',

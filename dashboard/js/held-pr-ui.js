@@ -8,6 +8,7 @@
 
 import { prNumber, sweepMergedHeldPrs } from '../../shared/held-pr.js';
 import { markBranchBuildMissing } from './check-evidence.js';
+import { list as storeList } from './ticket-store.js';
 
 const lookups = new Map(); // PR url -> Promise<{ state, branch }>
 const builds = new Map(); // "branch\0buildApp" -> Promise<boolean missing>
@@ -45,7 +46,7 @@ function prInfoOnce(url) {
  * `commit(task)` saves; `redraw()` runs once when anything changed.
  */
 export async function clearMergedHeldChecks(state, commit, redraw) {
-  const tasks = Object.values(state?.tasks || {}).flat();
+  const tasks = storeList();
   const withHeld = tasks.filter(t => t?.heldPr?.pr || (t?.checks || []).some(c => c?.heldPr?.pr));
   if (!withHeld.length) return 0;
   const n = await sweepMergedHeldPrs(withHeld, async (url) => (await prInfoOnce(url)).state, (task) => commit(task));

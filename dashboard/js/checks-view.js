@@ -3,7 +3,7 @@
 
 import { openCheckTickets, checksPageCounts } from '../../shared/open-checks.js';
 import { openTicket } from './ticket-id-button.js';
-import { stateToDoc } from './epic-ready-ui.js';
+import { doc as storeDoc } from './ticket-store.js';
 import { createPlanCtx, preparePlan } from './run-plan-page.js';
 import { renderReviewList } from './run-plan-review.js';
 import { el, makeToast } from './run-plan-util.js';
@@ -166,7 +166,7 @@ function redrawChecks(opts = {}) {
   const root = document.getElementById('checksMain');
   const state = getState?.();
   if (!root || !state?.tasks || currentLayout() === 'side') { renderChecksView(opts); return; }
-  const next = new Set(openCheckTickets(stateToDoc(state), { hideAllTicked: hideFinished() }).map(r => r.id));
+  const next = new Set(openCheckTickets(storeDoc(), { hideAllTicked: hideFinished() }).map(r => r.id));
   const leavers = [...root.querySelectorAll('li[data-ck-id]')].filter(li => !next.has(li.dataset.ckId));
   if (!leavers.length || reducedMotion()) { renderChecksView(opts); return; }
   pending = true;
