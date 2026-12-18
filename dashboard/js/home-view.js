@@ -183,11 +183,6 @@ function buildShell(root) {
   stage.setAttribute('role', 'tabpanel');
   centre.append(notice, stage);
   body.appendChild(centre);
-  body.appendChild(buildInspector(body, () => {
-    const c = makeCtx(() => null);
-    c.redraw = () => redrawInspector();
-    return c;
-  }));
   const strip = el('div', 'hm-strip');
   strip.setAttribute('role', 'region');
   strip.setAttribute('aria-label', 'Running now and For you');
@@ -216,7 +211,6 @@ function onChange(event) {
       break;
     case 'selection':
       paintWhere();
-      redrawInspector();
       break;
     case 'project':
       paintProjects(taskState.meta?.projects);
@@ -227,13 +221,11 @@ function onChange(event) {
       paintProjects(taskState.meta?.projects);
       paintNotice(shell.notice, getHomeData(), isHomeLoading());
       paintWhere();
-      redrawInspector();
       for (const item of mountedItems) repaint(item.def, item.root, item.ctx);
       if (current) applyConfigToView();
       break;
     case 'registry':
       paintViewTabs();
-      paintInspectorTabs();
       break;
     default:
       break;
@@ -243,12 +235,12 @@ function onChange(event) {
 // ===== the bar and strip every page shows (PRO171) =====
 
 /**
- * Mount the right-hand top bar slots (search, note, usage) into `toolsHost` (the app header) and the running
- * strip into `stripHost`, once at startup. Each item is built once and never again on Home, so there is one search
+ * Mount the right-hand top bar slots (search, note, usage) into `toolsHost` (the app header), the running
+ * strip into `stripHost` and the right panel (AGE483) as the second column of `mainHost` (#appMain), once at startup. Each item is built once and never again on Home, so there is one search
  * button, one note button and one usage chip on the page. Home's config is loaded here too, so the note box and the
  * palette have their places on a page that is not Home.
  */
-export function mountSharedChrome(toolsHost, stripHost) {
+export function mountSharedChrome(toolsHost, stripHost, mainHost) {
   if (sharedMounted || !toolsHost || !stripHost) return;
   sharedMounted = true;
   for (const slot of TOP_BAR_SLOTS) {
@@ -269,8 +261,16 @@ export function mountSharedChrome(toolsHost, stripHost) {
     stripHost.appendChild(item);
     mountItem(def, item, sharedItems);
   }
+  if (mainHost) {
+    buildInspector(mainHost, () => {
+      const c = makeCtx(() => null);
+      c.redraw = () => redrawInspector();
+      return c;
+    });
+  }
   subscribe((event) => {
     if (['config', 'selection', 'project', 'tasks', 'registry'].includes(event.type)) refreshSharedChrome();
+    if (event.type === 'registry') paintInspectorTabs(); // the panel is on every page (AGE483); refreshSharedChrome redraws its tab
   });
   if (!getHomeData() && !isHomeLoading()) loadHome();
 }
@@ -279,6 +279,7 @@ export function mountSharedChrome(toolsHost, stripHost) {
 export function refreshSharedChrome({ fresh = false } = {}) {
   if (fresh) docCache = null; // off Home nothing else drops the cached doc
   for (const item of sharedItems) repaint(item.def, item.root, item.ctx);
+  redrawInspector();
 }
 
 /** Show the Home tab (first visit builds the shell and loads the project's config). */

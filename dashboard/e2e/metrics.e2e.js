@@ -76,9 +76,11 @@ async (page) => {
   ok(await page.getAttribute('#mcRefresh', 'aria-busy') === 'true', 'refresh busy');
   await page.waitForSelector('.mc-note.ok');
 
-  // Hotkey: Control+6 (Metrics is the 6th of state.js MAIN_TAB_ORDER) from another tab.
+  // Hotkey (AGE488): Ctrl+<the number on Metrics' button> from another tab: 9 in the sidebar, 7 in the top bar.
   await page.click('#tasksTabBtn');
-  await page.keyboard.press('Control+6');
+  const metricsKey = await page.evaluate(() => document.querySelector('[data-nav="metrics"] > .tab-shortcut')?.textContent.replace(/\D/g, ''));
+  if (!/^[79]$/.test(metricsKey || '')) throw new Error(`metrics e2e: Metrics has no Cmd number badge (${metricsKey})`);
+  await page.keyboard.press(`Control+${metricsKey}`);
   await page.waitForSelector('#metricsPanel.active');
 
   // Narrow viewport: no horizontal page scroll.

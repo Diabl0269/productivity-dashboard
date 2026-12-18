@@ -76,7 +76,7 @@ export function initExternalTabs() {
     embeds.add(iframe);
     panel.appendChild(iframe);
 
-    document.body.appendChild(panel);
+    (document.getElementById('appMain') || document.body).appendChild(panel);
 
     registerExternalTab(id, { btn, panel });
     registerRoutableTab(id);

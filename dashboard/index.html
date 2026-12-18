@@ -90,6 +90,7 @@
   <link rel="stylesheet" href="./styles/home-autorun.css">
   <link rel="stylesheet" href="./styles/home-api-credits.css">
   <link rel="stylesheet" href="./styles/home-map.css">
+  <link rel="stylesheet" href="./styles/inspector.css">
   <link rel="stylesheet" href="./styles/layout.css">
 </head>
 <body>
@@ -155,6 +156,8 @@
   <!-- Sidebar nav (layout 'side'); js/nav-layout.js fills it, the top bar above is #mainTabToggle -->
   <aside class="side-nav" id="sideNav" role="navigation" aria-label="Pages"></aside>
 
+  <!-- Every page and the right panel beside it (js/home-inspector.js builds the panel here; AGE483) -->
+  <div class="app-main" id="appMain">
   <!-- TASKS TAB PANEL -->
   <div class="tab-panel" id="tasksPanel" role="tabpanel" aria-labelledby="tasksTabBtn">
     <div class="capture-bar" id="captureBar">
@@ -378,6 +381,7 @@
       <div class="settings-backup-list" id="settingsBackupList"></div>
     </div>
   </div>
+  </div><!-- /#appMain -->
 
   <!-- MODAL (shared for memory) -->
   <div class="modal-overlay" id="modalOverlay">

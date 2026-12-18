@@ -2,7 +2,7 @@
 // shared/home-keymap.js (built-in keys, one per view, and the `keys` of registered commands).
 // Same overlay style as the palette; Esc, a click outside or `?` again closes it with the reverse fade.
 
-import { homeViews, homeCommands } from './home-state.js';
+import { homeCommands } from './home-state.js';
 import { keyTable, groupKeyRows, formatChord } from '../../shared/home-keymap.js';
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
@@ -27,7 +27,7 @@ function fill() {
   head.append(el('h2', 'hm-help-title', 'Keys on this page'), el('span', 'hm-muted', 'Esc closes'));
   panel.appendChild(head);
   const body = el('div', 'hm-help-body');
-  for (const { group, rows } of groupKeyRows(keyTable({ views: homeViews(), commands: homeCommands() }))) {
+  for (const { group, rows } of groupKeyRows(keyTable({ commands: homeCommands() }))) {
     const sec = el('section', 'hm-help-group');
     sec.appendChild(el('h3', 'hm-insp-sub', group));
     const dl = el('dl', 'hm-help-list');
