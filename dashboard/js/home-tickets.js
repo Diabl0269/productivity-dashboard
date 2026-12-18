@@ -107,8 +107,8 @@ function render(root, ctx) {
     // PRO201, PRO200: summary rows (archived or not hot) have no description; the server finds the ones whose full text
     // matches (debounced, nothing downloaded in full) and the table keeps those. The dot on the filter box is the quiet "searching".
     const vsNow = inst.vs;
-    const wantServer = !!(vsNow.text.trim() || vsNow.hasNote || vsNow.hasCheck);
-    inst.archive.set(wantServer ? `${vsNow.text} ${vsNow.hasNote ? 'has:note' : ''} ${vsNow.hasCheck ? 'has:check' : ''}` : '');
+    // Note and check filters run on the page: a summary carries those counts.
+    inst.archive.set(vsNow.text.trim());
     const model = computeModel(ctx, inst.vs, { folds: inst.folds, archiveHits: inst.archive.hits });
     inst.model = model;
     const placeName = selectedPlaceName(ctx);

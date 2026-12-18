@@ -30,7 +30,7 @@ import { setChecksStateGetter, refreshChecksView } from './checks-view.js';
 import { refreshAsks } from './asks-strip.js';
 import { setBackupCallbacks, initTasksBackup } from './tasks-backup.js';
 import { computeNextTaskId, appendHistory } from './task-fields.js';
-import { initTicketStore, replaceAll, applyFeed, add as addTicket, fullIds } from './ticket-store.js';
+import { initTicketStore, replaceAll, applyFeed, add as addTicket, fullIds, stubsUnderReview, ensureFull } from './ticket-store.js';
 import { syncUrl, isRoutingReady } from './routing.js';
 
 // ===== Shared mutable state =====
@@ -268,6 +268,9 @@ export function startTasksHttpWatching() {
       applyFeed(feed);
       renderSettingsTicketTypes();
       renderTasks();
+      // A ticket that moved into review: its unchanged descendants are still summaries; the review rules need them full.
+      const under = stubsUnderReview();
+      if (under.length) ensureFull(under).then(() => renderTasks());
     },
   });
 }

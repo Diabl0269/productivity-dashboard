@@ -16,6 +16,7 @@ import { normalizeTicketTypes } from './ticket-types.js';
 import { ensureFull as ensureFullTickets, isStub, assignRowInPlace } from './tasks-full.js';
 import { applyFeedToBase } from './tasks-ticket-io.js';
 import { REVIEW_SECTION, REVIEW_SECTION_NAME } from '../../shared/review.js';
+import { underReviewIds } from '../../shared/ticket-summary.js';
 
 /** The sections every tracker shows, in this order; other sections follow in the order the file has them. */
 export const CANONICAL_SECTIONS = ['inbox', 'backlog', 'todo', 'in-progress', 'review', 'done', 'archive'];
@@ -372,6 +373,16 @@ export function applyFeed(feed) {
 /** PRO200: ids of the tickets held in full (the change feed asks for those in full, so an opened ticket stays current). */
 export function fullIds() {
   return list({ filter: row => !isStub(row) && !!row.taskId }).map(row => row.taskId);
+}
+
+/**
+ * PRO200: summaries with an ancestor in review. The review rules read a review ticket's descendants in full; the feed
+ * re-sends only tickets that changed, so after a ticket moves into review its unchanged children are loaded here.
+ */
+export function stubsUnderReview() {
+  const stubs = list({ filter: row => isStub(row) && !!row.taskId }).map(row => row.taskId);
+  if (!stubs.length) return [];
+  return [...underReviewIds(stubs, { sectionOf, parentOf: id => get(id)?.parentId || null })];
 }
 
 /** Tests: forget the index and subscribers. */

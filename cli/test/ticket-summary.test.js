@@ -228,3 +228,22 @@ test('save: removing a summary ticket deletes it unless it changed on disk meanw
   const kept = applyTicketSave(index(), () => JSON.parse(JSON.stringify(changed)), { removes: [{ id: 'S2', base }] });
   assert.deepEqual(kept.kept, ['S2']);
 });
+
+test('Home rows: a summary row still matches on its own fields (place, state) and its exact note/check counts', () => {
+  const row = { id: 'B1', title: 'Rye loaf', type: 'task', section: 'todo', epicId: null, epicTitle: '', placeName: 'Bakery', lane: '', project: '', assignee: '', model: '', state: 'ready', labels: [], description: '', stub: true, checksOpen: 0, notes: 2, created: '', updated: '' };
+  assert.deepEqual(filterRows([row], { text: 'bakery', archiveHits: new Set() }).map(r => r.id), ['B1'], 'place name');
+  assert.deepEqual(filterRows([row], { text: 'ready', archiveHits: new Set() }).map(r => r.id), ['B1'], 'state word');
+  assert.deepEqual(filterRows([row], { hasNote: true, archiveHits: new Set() }).map(r => r.id), ['B1'], 'notes counted from the summary');
+  assert.deepEqual(filterRows([row], { hasCheck: true, archiveHits: new Set(['B1']) }).map(r => r.id), [], 'no open check');
+});
+
+test('store: after a ticket moves into review, its summary descendants are listed for loading in full', () => {
+  loadStore({ version: 1, sections: [
+    { id: 'todo', name: 'To do', tasks: [tk('E1', { type: 'epic' }), summaryOf(tk('C1', { parentId: 'E1' })), summaryOf(tk('G1', { parentId: 'C1' })), summaryOf(tk('X1'))] },
+    { id: 'review', name: 'Review', tasks: [] },
+  ] });
+  assert.deepEqual(store.stubsUnderReview(), []);
+  store.applyFeed({ changed: [tk('E1', { type: 'epic' })], index: { sections: [{ id: 'todo', tasks: ['C1', 'G1', 'X1'] }, { id: 'review', tasks: ['E1'] }] } });
+  assert.equal(store.sectionOf('E1'), 'review');
+  assert.deepEqual(store.stubsUnderReview().sort(), ['C1', 'G1']);
+});
