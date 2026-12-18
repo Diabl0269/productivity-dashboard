@@ -123,7 +123,6 @@
 .mc-guide { pointer-events: none; }
 .mc-svg:hover { cursor: crosshair; }
 .mc-tip { position: absolute; z-index: 5; pointer-events: none; background: var(--surface-0); color: var(--text-primary); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); padding: 6px 10px; font-size: var(--text-xs); min-width: 120px; white-space: nowrap; }
-.mc-tip[hidden] { display: none; }
 .mc-tip-title { font-weight: var(--weight-semibold); margin-bottom: 3px; color: var(--text-secondary); }
 .mc-tip-row { display: flex; align-items: center; gap: 6px; line-height: 1.6; }
 .mc-tip-name { color: var(--text-secondary); margin-right: auto; padding-right: 10px; }

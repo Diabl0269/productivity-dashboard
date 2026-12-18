@@ -70,14 +70,12 @@
   background: var(--surface-4); color: var(--text-primary); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow-md);
   padding: 6px 9px; font-size: 12px; line-height: 1.4;
 }
-.hr-wire-tip[hidden] { display: none; }
 .hr-wait-label {
   position: absolute; font: inherit; font-size: 12px; font-style: italic; color: var(--hr-you); background: none; border: 0; padding: 2px 4px;
   border-radius: 4px; cursor: pointer; white-space: nowrap;
 }
 .hr-wait-label:hover:not(:disabled), .hr-wait-label:focus-visible { background: color-mix(in srgb, var(--hr-you) 14%, transparent); }
 .hr-wait-label:disabled { color: var(--text-tertiary); cursor: default; }
-.hr-wait-label[hidden] { display: none; }
 
 .hr-stage {
   position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; text-align: left;
@@ -103,7 +101,6 @@
 }
 .hr-stage-more:hover, .hr-stage-more:focus-visible { color: var(--text-primary); background: color-mix(in srgb, var(--text-primary) 12%, transparent); }
 .hr-stage-more[aria-expanded="true"] svg { transform: rotate(180deg); }
-.hr-stage-more[hidden] { display: none; }
 .hr-detail { margin-top: auto; font-size: 12px; font-weight: 600; color: var(--who); }
 @keyframes hr-bump { 40% { transform: scale(1.18); } }
 .hr-count.hr-bump { animation: hr-bump 400ms var(--stagger-ease); display: inline-block; }
@@ -139,7 +136,7 @@
 .hr-summary { font-size: 12.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .hr-filter { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; color: var(--text-secondary); }
 .hr-filter input { margin: 0; accent-color: var(--accent); width: 15px; height: 15px; }
-.hr-empty:empty, .hr-empty[hidden], .hr-empty-problems[hidden] { display: none; }
+.hr-empty:empty { display: none; }
 .hr-empty-problems { margin: 0; font-size: 13px; color: var(--text-secondary); }
 .hr-groups { display: flex; flex-direction: column; gap: 4px; }
 .hr-group { display: grid; grid-template-rows: auto 1fr; transition: opacity 160ms ease; }
@@ -193,14 +190,11 @@
 .hr-fold-meta { margin: 0; font-size: 12px; color: var(--text-secondary); }
 .hr-fold-docs { font-size: 12.5px; color: var(--accent); }
 .hr-fold-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
-.hr-fold-actions[hidden] { display: none; }
 .hr-fold-select { font: inherit; font-size: 12px; color: var(--text-primary); background: var(--surface-3); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; max-width: min(440px, 100%); }
 .hr-btn:disabled { opacity: 0.65; cursor: default; }
 .hr-fold-live { font-size: 12px; font-weight: 600; color: var(--hr-checking); animation: hr-pulse 1.2s ease-in-out infinite; }
-.hr-fold-live[hidden] { display: none; }
 
 /* ── Lower strip: health ── */
-.hr-health[hidden] { display: none; }
 @keyframes hr-health-in { from { opacity: 0; transform: translateY(4px); } }
 .hr-health.hr-health-in { animation: hr-health-in 180ms var(--stagger-ease) both; }
 .hr-health-btn {
@@ -235,7 +229,6 @@
 .hr-edit-switch { flex-direction: row !important; align-items: center; gap: 8px !important; }
 .hr-edit-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .hr-edit-error { color: var(--danger, #c0392b); font-size: 13px; margin: 0; }
-.hr-edit-error[hidden] { display: none; }
 .hr-edit-btn { margin-left: 4px; }
 .hae-intro { margin: 0; color: var(--text-secondary); font-size: 13px; }
 .hae-path { display: block; margin-top: -4px; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-secondary); font-size: 11.5px; overflow-wrap: anywhere; }
@@ -252,7 +245,6 @@
 .hae-save { color: #fff; background: var(--accent); border-color: var(--accent); }
 .hae-save:hover { color: #fff; background: color-mix(in srgb, var(--accent) 85%, black); }
 .hae-error { margin: 0; color: var(--status-blocked); background: color-mix(in srgb, var(--status-blocked) 10%, transparent); border-radius: 6px; padding: 7px 9px; }
-.hae-error[hidden] { display: none; }
 
 /* ── Links from an open step to its job, page and skill (AGE199) ── */
 .hr-panel-links { margin: 4px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-secondary); }
@@ -264,7 +256,6 @@
 
 /* ── Where an AI answer comes from: boxes joined by lines (AGE199) ── */
 .hr-ai-wrap { display: flex; flex-direction: column; gap: 10px; }
-.hr-ai-wrap[hidden] { display: none; }
 .hr-ai { position: relative; display: grid; grid-template-columns: repeat(var(--hr-ai-cols, 3), minmax(0, 1fr)); gap: 14px 64px; padding: 4px 0 4px 22px; align-items: stretch; }
 .hr-ai-node {
   position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; text-align: left; font: inherit; color: var(--text-primary);
@@ -290,7 +281,6 @@ h4.hr-group-title.hr-fold-row { margin: 8px 0 4px; }
 .hr-sec-fold[data-open="true"] > .hr-sec-fold-in { padding: 0; overflow: visible; transition: overflow 0s 180ms; }
 .hr-group > .hr-sec-fold > .hr-sec-fold-in { gap: 0; }
 .hr-row-reason { font-size: 12px; color: var(--text-tertiary); overflow-wrap: anywhere; }
-.hr-row-reason[hidden] { display: none; }
 .hr-removable { margin: 0; padding: 10px 14px; font-size: 13px; color: var(--text-secondary); background: var(--surface-2); border: 1px dashed var(--border); border-radius: 10px; }
 .hr-removable summary { cursor: pointer; font-weight: 600; color: var(--text-primary); }
 .hr-removable ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
@@ -301,7 +291,6 @@ h4.hr-group-title.hr-fold-row { margin: 8px 0 4px; }
 .hr-fold-facts dt { color: var(--text-tertiary); }
 .hr-fold-facts dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
 .hr-fold-sub { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
-.hr-fold-sub[hidden], .hr-fold-files[hidden] { display: none; }
 .hr-fold-files { margin: 0; padding-left: 16px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .hr-file-label { color: var(--text-tertiary); }
 .hae-type { margin: 0; font-size: 12px; color: var(--text-secondary); }

@@ -956,10 +956,6 @@
   border-left-color: transparent;
 }
 
-.pv-docs-panel[hidden] {
-  display: none;
-}
-
 .pv-docs-resizer {
   position: absolute;
   left: 0;
@@ -1036,10 +1032,6 @@ body.pv-docs-resizing .pv-docs-resizer {
 .pv-docs-expand-tab:hover {
   color: var(--accent);
   border-color: var(--accent);
-}
-
-.pv-docs-expand-tab[hidden] {
-  display: none;
 }
 
 .pv-docs-title {

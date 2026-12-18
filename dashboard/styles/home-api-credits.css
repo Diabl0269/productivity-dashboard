@@ -24,6 +24,5 @@
   min-width: 0; font-size: 11.5px; color: var(--text-secondary); background: var(--surface-1); border: 1px solid var(--border);
   border-radius: 4px; padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; -webkit-user-select: all;
 }
-.hm-ac-card [hidden] { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) { .hm-ac-btn { transition: none !important; } }

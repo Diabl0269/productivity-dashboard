@@ -4,9 +4,7 @@
 
 .hm-ar-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 32px; align-items: start; }
 .hm-ar-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.hm-ar-col[hidden] { display: none; }
 .hm-ar-fields, .hm-ar-more, .hm-ar-accounts { display: flex; flex-direction: column; gap: 6px; }
-.hm-ar-more[hidden] { display: none; }
 .hm-ar-sub { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text-primary); }
 .hm-ar-hint { margin: 0; font-size: 12px; line-height: 1.4; color: var(--text-tertiary); }
 .hm-ar-switch { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-primary); }
@@ -43,7 +41,6 @@
 
 /* PRO178: per-account key line and command, Remove, and the add form */
 .hm-ar-account { padding-bottom: 6px; }
-.hm-ar-account[hidden], .hm-ar-keycmd[hidden] { display: none; }
 .hm-ar-account .hm-ar-btn { margin-top: 2px; }
 .hm-ar-keycmd { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .hm-ar-cmd {

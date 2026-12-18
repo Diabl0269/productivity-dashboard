@@ -16,7 +16,8 @@
 
 import { openCheckEntries } from './check-entries.js';
 
-export const NOTHING_TO_SEE_RE = /\bnothing (?:to (?:see|show|look at|watch|film)|visible|visual|on screen)\b|\bno (?:visible|visual|ui|screen|on-screen) (?:change|difference)s?\b|\bnot (?:a )?visual\b|^\s*(?:n\/?a|none|-)\s*\.?\s*$/i;
+// FRO2829: "nothing in the app to see", "nothing here to look at" too (a few words between "nothing" and "to").
+export const NOTHING_TO_SEE_RE = /\bnothing (?:(?:[\w-]+ ){0,4}to (?:see|show|look at|watch|film)|visible|visual|on (?:the )?screen)\b|\bno (?:visible|visual|ui|screen|on-screen) (?:change|difference)s?\b|\bnot (?:a )?visual\b|^\s*(?:n\/?a|none|-)\s*\.?\s*$/i;
 const TAL_ONLY_RE = /needs-tal|taste|\bhear|\blisten|\bby ear|hardware|consent|\bsounds?\b/i;
 const QUESTION_RE = /\?\s*$/;
 

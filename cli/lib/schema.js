@@ -806,6 +806,7 @@ export function validateTasksDoc(doc) {
               const e = heldPrError(c.heldPr, `${ref}.checks[${ci}].heldPr`);
               if (e) errors.push(e);
             }
+            if (c.ruleOverride !== undefined && typeof c.ruleOverride !== 'string') errors.push(`${ref}.checks[${ci}].ruleOverride must be a string (why it was filed past a rule)`);
             if (c.checkedNote !== undefined && typeof c.checkedNote !== 'string') errors.push(`${ref}.checks[${ci}].checkedNote must be a string`);
             if (c.checkedAt !== undefined && typeof c.checkedAt !== 'string') errors.push(`${ref}.checks[${ci}].checkedAt must be an ISO string`);
             errors.push(...checkEvidenceErrors(c, `${ref}.checks[${ci}]`));

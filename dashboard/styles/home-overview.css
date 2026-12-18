@@ -3,7 +3,6 @@
    lines; chips, ids and dots are the Plan page's (rp-chip, rp-chip-id, rp-dot). base.css tokens only. */
 
 .hm-ov { container-type: inline-size; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.hm-ov [hidden] { display: none !important; }
 
 /* ── The sentence on top ── */
 .hm-ov-top { display: flex; align-items: baseline; gap: 12px; min-height: 26px; }
