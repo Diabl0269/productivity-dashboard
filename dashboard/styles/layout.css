@@ -38,7 +38,7 @@ html:not([data-layout="top"]) #layoutToggle .lt-top { display: none; }
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
   html[data-layout="side"] body > header { grid-column: 1 / -1; grid-row: 1; }
-  html[data-layout="side"] body > .tab-panel { grid-column: 2; grid-row: 2; min-width: 0; }
+  html[data-layout="side"] body > .app-main { grid-column: 2; grid-row: 2; min-width: 0; }
   html[data-layout="side"] body > .app-strip { grid-column: 2; grid-row: 3; min-width: 0; }
   html[data-layout="side"] #mainTabToggle { display: none; }
   html[data-layout="side"] .header-nav { padding-top: 0; }

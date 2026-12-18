@@ -1,0 +1,89 @@
+/* AGE483: the right panel (Notes, How it works and the other tabs) sits in the app shell beside every page.
+   #appMain holds the page panels and, as its second column, the panel (js/home-inspector.js builds it; its open or
+   closed state is data-inspector on #appMain). It slides open and shut by animating the grid column, nothing pops.
+   Moved out of home.css (PRO146 narrow sheet included); base.css tokens only, so dark and light both work. */
+
+.app-main {
+  --hm-insp-w: 320px;
+  --hm-motion: 180ms;
+  flex: 1; min-height: 0; min-width: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 1500px) { .app-main { --hm-insp-w: 360px; } }
+.app-main > .tab-panel { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
+.app-main > .hm-inspector { grid-column: 2; grid-row: 1; }
+/* No column until the script has built the panel; no slide on the very first paint (data-ready comes a frame later). */
+.app-main[data-inspector] { grid-template-columns: minmax(0, 1fr) var(--hm-insp-w); }
+.app-main[data-inspector="closed"] { grid-template-columns: minmax(0, 1fr) 42px; }
+.app-main[data-ready] { transition: grid-template-columns var(--hm-motion) var(--stagger-ease); }
+
+/* The panel's content was drawn inside Home's .hm-root; give it the same footing here (.app-chrome does the rest). */
+.hm-inspector code { font-family: var(--font-mono); font-size: 12px; background: var(--surface-3); border-radius: var(--radius-sm); padding: 1px 5px; }
+.hm-inspector [tabindex="-1"]:focus-visible { outline-offset: -2px; }
+/* PRO121: Notes, How it works, Work, Talks to and Tickets on a page other than Home say which place they follow (AGE483). */
+.hm-insp-follow { margin: 0; padding: 6px 8px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--border-subtle); line-height: var(--leading-normal); }
+
+.hm-inspector { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-left: 1px solid var(--border); background: var(--surface-1); }
+.hm-insp-head { display: flex; align-items: center; gap: 4px; padding: 8px; border-bottom: 1px solid var(--border-subtle); min-height: 44px; }
+.hm-insp-tabs { flex: 1; min-width: 0; display: flex; gap: 2px; overflow: hidden; transition: opacity var(--hm-motion) ease; }
+.hm-insp-tab {
+  font: inherit; font-size: 12.5px; font-weight: var(--weight-medium); color: var(--text-secondary); background: transparent; border: 0;
+  border-radius: 6px; padding: 4px 8px; cursor: pointer; white-space: nowrap; transition: color var(--transition-fast), background var(--transition-fast);
+}
+.hm-insp-tab:hover { color: var(--text-primary); background: var(--surface-3); }
+.hm-insp-tab.active { color: var(--text-primary); background: var(--surface-3); }
+.hm-insp-toggle {
+  flex: none; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  background: transparent; border: 1px solid var(--border); border-radius: 6px; color: var(--text-secondary);
+}
+.hm-insp-toggle:hover { color: var(--text-primary); border-color: var(--text-secondary); }
+.hm-insp-toggle svg { transition: transform var(--hm-motion) ease; }
+.app-main[data-inspector="closed"] .hm-insp-toggle svg { transform: rotate(180deg); }
+.hm-insp-pane { flex: 1; min-height: 0; overflow: auto; transition: opacity var(--hm-motion) ease; }
+.hm-insp-body { min-width: 260px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.hm-insp-body:focus { outline: none; }
+.app-main[data-inspector="closed"] .hm-insp-tabs,
+.app-main[data-inspector="closed"] .hm-insp-pane { opacity: 0; }
+@keyframes hm-fade { from { opacity: 0; } }
+.hm-insp-body.hm-swap { animation: hm-fade 140ms ease both; }
+
+
+/* ── Narrow screens (PRO146): the inspector is a bottom sheet, shut until the floating button opens it ── */
+.hm-insp-open, .hm-insp-backdrop { display: none; }
+@media (max-width: 900px) {
+  .app-main, .app-main[data-inspector="closed"] { grid-template-columns: minmax(0, 1fr); }
+  .hm-inspector {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; max-height: 70vh; height: auto;
+    border-left: 0; border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; box-shadow: var(--shadow-lg, 0 -8px 24px rgba(0, 0, 0, .25));
+    transition: transform var(--hm-motion) var(--stagger-ease), opacity var(--hm-motion) ease, visibility 0s linear 0s;
+  }
+  .app-main[data-inspector="closed"] .hm-inspector {
+    transform: translateY(100%); opacity: 0; visibility: hidden; pointer-events: none;
+    transition: transform var(--hm-motion) var(--stagger-ease), opacity var(--hm-motion) ease, visibility 0s linear var(--hm-motion);
+  }
+  /* the sheet is shown whole: undo the desktop column's fade-out of a collapsed inspector */
+  .app-main[data-inspector="open"] .hm-insp-tabs, .app-main[data-inspector="open"] .hm-insp-pane { opacity: 1; }
+  .hm-insp-body { min-width: 0; }
+  .hm-insp-tabs { overflow-x: auto; scrollbar-width: none; }
+  .app-main[data-inspector="open"] .hm-insp-toggle svg { transform: rotate(90deg); }
+  .app-main[data-inspector="closed"] .hm-insp-toggle svg { transform: none; }
+  .hm-insp-backdrop {
+    display: block; position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, .45);
+    transition: opacity var(--hm-motion) ease, visibility 0s linear 0s;
+  }
+  .app-main[data-inspector="closed"] .hm-insp-backdrop { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--hm-motion) ease, visibility 0s linear var(--hm-motion); }
+  .hm-insp-open {
+    position: fixed; right: 12px; bottom: 96px; z-index: 50; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; color: var(--text-primary); background: var(--surface-3); border: 1px solid var(--border); border-radius: 50%; box-shadow: var(--shadow-md, 0 2px 8px rgba(0, 0, 0, .25));
+    transition: opacity var(--hm-motion) ease, transform var(--hm-motion) ease, visibility 0s linear 0s;
+  }
+  .hm-insp-open:hover { border-color: var(--text-secondary); }
+  .app-main[data-inspector="open"] .hm-insp-open { opacity: 0; visibility: hidden; pointer-events: none; transform: scale(.8); }
+  .hm-insp-toggle { width: 44px; height: 44px; }
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+  .hm-insp-toggle, .hm-insp-open { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-main, .app-main[data-ready], .hm-inspector, .hm-inspector * { animation: none !important; transition: none !important; }
+}

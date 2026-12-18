@@ -63,9 +63,9 @@ export function ticketItems(ctx) {
   return items;
 }
 
-/** Click an inspector tab button (opening the inspector first when it is collapsed): its module stays untouched. */
+/** Click an inspector tab button (opening the panel first when it is collapsed): its module stays untouched. The panel is on every page (AGE483). */
 function showInspectorTab(id) {
-  const body = document.querySelector('.hm-body');
+  const body = document.getElementById('appMain');
   if (body?.dataset.inspector === 'closed') openInspector();
   document.querySelector(`[data-hm-key="insp-${CSS.escape(id)}"]`)?.click();
 }
@@ -90,7 +90,7 @@ export function viewItems() {
   for (const t of inspectorTabList()) {
     out.push({
       key: `insp:${t.id}`, group: 'Views', title: t.label, hint: 'inspector tab', keywords: 'inspector tab',
-      run: () => { onHome(); showInspectorTab(t.id); },
+      run: () => showInspectorTab(t.id),
     });
   }
   return out;
@@ -112,7 +112,7 @@ export function builtinCommands(ctx, { openHelp }) {
     { id: 'note', title: 'Add a note', hint: 'N', keywords: 'new write', run: (c) => document.dispatchEvent(new CustomEvent('hm:note', { detail: { where: c.selection() } })) },
     { id: 'clear-selection', title: 'Clear the selected place', hint: 'Esc', keywords: 'deselect everything', when: () => hasSelection(), run: (c) => c.clearSelection() },
     { id: 'copy-link', title: 'Copy link to this view', hint: 'the address of this view and place', keywords: 'url share', run: (c) => copyLink(c) },
-    { id: 'how-it-works', title: 'Show how it works for this place', hint: 'inspector', keywords: 'explain docs page', when: () => hasSelection() && !!document.querySelector('[data-hm-key="insp-how"]'), run: () => { onHome(); showInspectorTab('how'); } },
+    { id: 'how-it-works', title: 'Show how it works for this place', hint: 'inspector', keywords: 'explain docs page', when: () => hasSelection() && !!document.querySelector('[data-hm-key="insp-how"]'), run: () => showInspectorTab('how') },
     { id: 'usage', title: 'Open usage', hint: 'top bar', keywords: 'limit week cost meter', when: () => !!document.querySelector('[data-hm-key="usage"]'), run: () => document.querySelector('[data-hm-key="usage"]')?.click() },
     { id: 'help', title: 'Open keyboard help', hint: '?', keywords: 'keys shortcuts', run: () => openHelp() },
   ];

@@ -28,7 +28,7 @@ export const BUILTIN_KEYS = [
   { id: 'map-arrows', keys: ['.', ','], label: 'On the Map, with a box focused: step through its arrows (each is read out)', group: 'Map', scope: 'page' },
   { id: 'map-follow', keys: ['f'], label: 'On the Map: follow the arrow you stopped on to the box at its other end', group: 'Map', scope: 'page' },
   { id: 'escape', keys: ['Esc'], label: 'Close the topmost thing; with nothing open, clear the selected place', group: 'Close', scope: 'page' },
-  { id: 'inspector', keys: ['\\'], label: 'Open or close the right panel (Notes and the other tabs); it keeps the tab it was on', group: 'Views', scope: 'page' },
+  { id: 'inspector', keys: ['\\'], label: 'Open or close the right panel (Notes and the other tabs) on any page; it keeps the tab it was on', group: 'Views', scope: 'page' },
   { id: 'help', keys: ['?'], label: 'Show this sheet of keys', group: 'Help', scope: 'page' },
   { id: 'zones', keys: ['Tab'], label: 'Move to the next zone (a list keeps one Tab stop; arrows move inside it)', group: 'Help', scope: 'page' },
   { id: 'undo-answer', keys: ['Mod+Z'], label: 'Undo an answer on a question card while it shows "Saved" (it is written ~7 s later)', group: 'Dashboard', scope: 'page' },
@@ -62,12 +62,11 @@ export function noteKeyOpens({ tab, key, metaKey, ctrlKey, altKey, typing, dialo
 }
 
 /**
- * Does the `\` key open or close the Home inspector (the right panel)? Never with a modifier,
+ * Does the `\` key open or close the right panel? On every page (AGE483), never with a modifier,
  * while typing (a note box keeps the character) or with a dialog open. Pure: reads plain fields.
  */
-export function inspectorKeyToggles({ tab, key, metaKey, ctrlKey, altKey, typing, dialogOpen }) {
+export function inspectorKeyToggles({ key, metaKey, ctrlKey, altKey, typing, dialogOpen }) {
   if (key !== '\\') return false;
-  if (tab !== 'home') return false;
   if (metaKey || ctrlKey || altKey) return false;
   return !typing && !dialogOpen;
 }

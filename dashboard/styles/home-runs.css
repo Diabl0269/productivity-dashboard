@@ -1,12 +1,12 @@
 /* Home > How it runs (PRO122, PRO123): the life-of-a-note flow, the automations and the services, and the
    strip's health item. base.css tokens, the Plan page's rp-chip / rp-link; one colour per actor. */
 
-.hm-root {
+.hm-root, .hm-inspector {
   --hr-you: #E46AAE; --hr-session: #3FBFB5; --hr-script: #D9A441; --hr-tracker: #9D92E0;
   --hr-ok: var(--rp-c-ready); --hr-late: var(--rp-c-partial); --hr-failed: var(--status-blocked); --hr-checking: var(--rp-c-running);
   --hr-tint: 12%;
 }
-[data-theme="light"] .hm-root {
+[data-theme="light"] .hm-root, .hm-inspector {
   --hr-you: #B8327A; --hr-session: #137A73; --hr-script: #9A6410; --hr-tracker: #5B50A6;
   --hr-tint: 9%;
 }
