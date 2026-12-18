@@ -37,7 +37,7 @@ import { needsTalLinesByEpic } from './needs-tal-lines.js';
 import { needsYou as sharedNeedsYou } from './home-needs-you.js';
 import { parseQuery, queryMatches, queryShowsDone, inRange } from './home-ticket-query.js';
 import { haystackText, labelsOf, modelOf } from './ticket-search.js';
-import { checkCounts, reviewNoteCount } from './ticket-summary.js';
+import { checkCounts, reviewNoteCount, prUrlsOf } from './ticket-summary.js';
 
 export const STATES = ['running', 'needs you', 'in review', 'ready', 'waiting', 'later', 'done'];
 export const GROUPS = ['none', 'place', 'epic', 'state', 'lane'];
@@ -56,9 +56,7 @@ const joinWords = items => (items.length <= 1 ? items.join('') : `${items.slice(
 function prOf(t, run) {
   if (run?.pr) return run.pr;
   if (t.heldPr?.pr) return t.heldPr.pr;
-  const links = Array.isArray(t.links) ? t.links : [];
-  const hit = links.find(l => typeof (l?.url ?? l) === 'string' && PR_RE.test(l?.url ?? l));
-  return hit ? (hit.url ?? hit) : undefined;
+  return prUrlsOf(t).find(u => PR_RE.test(u)); // PRO200: a closed summary carries its PR urls
 }
 
 /** The words for one reason of a ticket that is not free to run. */

@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   SUMMARY_KEYS, summaryOf, underOpenEpicIds, summaryFields, holdsFull, underReviewIds, checkCounts, cardPreview, noticeOf, closedAtMs,
-  reviewNoteCount, PREVIEW_MAX,
+  reviewNoteCount, PREVIEW_MAX, prUrlsOf,
 } from '../../shared/ticket-summary.js';
 import { liveSlice, fullIdsOf } from '../../shared/tasks-slice.js';
 import { openEpicReadiness, howToCheckText, isStubEpic, hasHowToCheck, needsComputerUseOf } from '../../shared/epic-ready.js';
@@ -83,7 +83,8 @@ test('parity: every computed field equals the rule run on the full ticket', () =
       const c = summaryOf(t, sec);
       assert.equal(c.links, undefined, `${t.id} closed: no links`);
       assert.equal(c.summary.notice, undefined, `${t.id} closed: no notice`);
-      assert.equal(c.summary.prUrls, undefined);
+      assert.deepEqual(c.summary.prUrls, prUrlsOf(t).length ? prUrlsOf(t) : undefined, `${t.id} closed: PR urls kept (Home PR chip, epic build note)`);
+      assert.deepEqual(prUrlsOf(c), prUrlsOf(t));
       if (sec === 'done') assert.equal(cardPreview(c), cardPreview(s), `${t.id} done: preview kept`);
       else assert.equal(c.summary.preview, undefined, `${t.id} archive: no preview (as before PRO200)`);
       assert.equal(c.summary.linksCount, f.linksCount, `${t.id} closed: linksCount kept`);
@@ -289,4 +290,29 @@ test('store: after a ticket moves into review, its summary descendants are liste
   store.applyFeed({ changed: [tk('E1', { type: 'epic' })], index: { sections: [{ id: 'todo', tasks: ['C1', 'G1', 'X1'] }, { id: 'review', tasks: ['E1'] }] } });
   assert.equal(store.sectionOf('E1'), 'review');
   assert.deepEqual(store.stubsUnderReview().sort(), ['C1', 'G1']);
+});
+
+// PRO200 parity: readers that look at closed or unrelated tickets give the same answer on the live slice.
+test('closed summaries keep what Home rows, the epic build note and the lifecycle read off every ticket (PRO200 parity)', async () => {
+  const { cardPrLinks } = await import('../../shared/build-freshness-rollup.js');
+  const { lifecycleSnapshot } = await import('../../shared/lifecycle.js');
+  const doc = {
+    sections: [
+      { id: 'todo', tasks: [tk('E1', { type: 'epic' }), tk('N1', { reviewNotes: [{ n: 1, at: iso(1), text: 'x', state: 'filed', filed: 'F1' }] })] },
+      { id: 'done', tasks: [tk('D1', { parentId: 'E1', links: [{ url: 'https://github.com/o/r/pull/9' }, { url: 'https://x.test/doc' }], history: [{ at: iso(30), event: 'moved', to: 'done' }] })] },
+      { id: 'archive', tasks: [tk('A1', { parentId: 'E1', links: [{ url: 'https://github.com/o/r/pull/8' }], history: [{ at: iso(60), event: 'moved', to: 'archive' }] })] },
+      { id: 'backlog', tasks: [tk('F1', { created: iso(1) })] },
+    ],
+  };
+  const live = liveSlice(doc, { now: NOW });
+  assert.ok(live.sections[1].tasks[0].stub && live.sections[2].tasks[0].stub, 'closed tickets are summaries');
+  assert.equal(live.sections[1].tasks[0].links, undefined, 'a closed summary has no links, only its PR urls');
+  const flat = (d) => d.sections.flatMap(s => s.tasks.map(t => ({ ...t, taskId: t.id })));
+  assert.deepEqual(cardPrLinks(flat(live).find(t => t.id === 'E1'), flat(live)), cardPrLinks(flat(doc).find(t => t.id === 'E1'), flat(doc)));
+  assert.equal(cardPrLinks(flat(live).find(t => t.id === 'E1'), flat(live)).length, 2);
+  const rows = (d) => ticketRows(d, {}, new Map(), {}).map(r => [r.id, r.prUrl]);
+  assert.deepEqual(rows(live), rows(doc));
+  const snap = (d) => lifecycleSnapshot(d, null, { now: NOW }).filed;
+  assert.deepEqual(snap(live), snap(doc));
+  assert.equal(snap(live).count, 1, 'the filed ticket shows although the note sits on a ticket that is a summary');
 });

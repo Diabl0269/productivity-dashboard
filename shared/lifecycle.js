@@ -25,7 +25,7 @@ import { pendingReviewNotes } from './review-notes.js';
 import { openEpicReadiness } from './epic-ready.js';
 import { computeRunPlan } from './run-plan.js';
 import { openAsks, groupAsks } from './asks.js';
-import { finishedMoveMs } from './ticket-summary.js';
+import { finishedMoveMs, filedNotesOf } from './ticket-summary.js';
 
 const DAY_MS = 86400e3;
 export const RECENT_DAYS = 7;
@@ -130,8 +130,8 @@ function filed(doc, scope) {
   const since = nowOf(scope) - RECENT_DAYS * DAY_MS;
   const seen = new Map();
   for (const t of ix.byId.values()) {
-    for (const n of t.reviewNotes || []) {
-      if (!n || n.state !== 'filed' || !n.filed || seen.has(n.filed)) continue;
+    for (const n of filedNotesOf(t)) {
+      if (seen.has(n.filed)) continue;
       const target = ix.byId.get(n.filed);
       if (!target) continue;
       const created = toMs(target.created) ?? toMs(n.at);

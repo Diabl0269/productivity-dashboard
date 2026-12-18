@@ -136,6 +136,19 @@ function openInterpretationCount(t) {
   return taskInterpretations(t).filter(r => !done.has(r)).length;
 }
 
+/** The pull request URLs among a ticket's links (any host, the /pull/<n> form), in order. A closed summary carries them as `summary.prUrls` (its links are left out). */
+export function prUrlsOf(t) {
+  const out = (Array.isArray(t?.links) ? t.links : []).map(l => (typeof l === 'string' ? l : l?.url)).filter(u => typeof u === 'string' && /\/pull\/\d+/.test(u));
+  if (isStub(t) && Array.isArray(t.summary?.prUrls)) for (const u of t.summary.prUrls) if (!out.includes(u)) out.push(u);
+  return out;
+}
+
+/** The review notes a ticket filed as tickets, as { n, filed, at } (the lifecycle's Filed stage reads them off every ticket). A summary carries them as `summary.filedNotes`. */
+export function filedNotesOf(t) {
+  if (isStub(t)) return Array.isArray(t.summary?.filedNotes) ? t.summary.filedNotes : [];
+  return (Array.isArray(t?.reviewNotes) ? t.reviewNotes : []).filter(x => x && x.state === 'filed' && x.filed).map(x => ({ n: x.n, filed: x.filed, at: x.at }));
+}
+
 function hasHeldPr(t) {
   return !!t?.heldPr?.pr || (Array.isArray(t?.checks) && t.checks.some(c => c?.heldPr?.pr));
 }
@@ -146,7 +159,7 @@ const isEmptyValue = v => v === 0 || v === false || v === '' || v == null || (Ar
 /**
  * The computed part of a summary. `t` is a full stored ticket. Sparse: a field that is 0, false, '', null or an
  * empty array is left out (every reader goes through a helper that defaults a missing field). In done or archive
- * (`sectionId`) the notice and the links are left out too (only `linksCount` stays): nothing reads them on a closed
+ * (`sectionId`) the notice and the links are left out too (only `linksCount` and the PR urls stay): nothing reads them on a closed
  * ticket, which is no longer on the Plan page; a done card keeps its preview, an archive card has none (it never showed a description).
  */
 export function summaryFields(t, sectionId, { now = Date.now(), keepDays = KEEP_CLOSED_DAYS } = {}) {
@@ -171,6 +184,8 @@ export function summaryFields(t, sectionId, { now = Date.now(), keepDays = KEEP_
     unrefinedEpic: isStubEpic(t),
     closedAt: closedAtMs(t),
     linksCount: links.length,
+    filedNotes: filedNotesOf(t),
+    prUrls: closed ? prUrlsOf({ links }) : [], // the PR links a closed ticket's links are read for (Home Tickets' PR chip, an epic card's build note)
     hasHeldPr: hasHeldPr(t),
     hasDecisions: Array.isArray(t.decisions) && t.decisions.length > 0,
     ...(closed ? closedFields(t, now, keepDays) : {}),
@@ -208,7 +223,7 @@ export function summaryOf(t, sectionId, opts) {
   const closed = CLOSED.has(sectionId);
   const out = { id: t.id, title: t.title, stub: true };
   for (const k of SUMMARY_KEYS) {
-    if (closed && k === 'links') continue; // only linksCount stays
+    if (closed && k === 'links') continue; // only linksCount and summary.prUrls stay
     if (t[k] !== undefined && t[k] !== null) out[k] = t[k];
   }
   // Kept as stubOf always did: needs-tal lines feed the Plan page's Unverified rows (shared/needs-tal-lines.js).
