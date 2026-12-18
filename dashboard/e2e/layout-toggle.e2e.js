@@ -38,7 +38,7 @@ async (page) => {
   const ENTRIES = [
     ['home', 'homePanel', 'overview'], ['checks', 'checksPanel', null], ['lanes', 'homePanel', 'lanes'],
     ['tickets', 'homePanel', 'tickets'], ['tasks', 'tasksPanel', null], ['projects', 'projectsPanel', null], ['map', 'homePanel', 'map'],
-    ['how-it-runs', 'homePanel', 'how-it-runs'], ['automations', 'automationsPanel', null], ['metrics', 'metricsPanel', null],
+    ['how-it-runs', 'homePanel', 'how-it-runs'], ['metrics', 'metricsPanel', null],
     ['memory', 'memoryPanel', null], ['settings', 'settingsPanel', null],
   ];
   const expectAt = async ([id, panelId, view], how) => {
@@ -126,9 +126,9 @@ async (page) => {
   ok(!(await vis('#sideNav')), 'and the sidebar stays hidden');
 
   // ===== top bar: entries, More menu =====
-  ok((await page.$$eval('#mainTabToggle > [data-nav]', ns => ns.map(n => n.dataset.nav))).join() === 'home,checks,lanes,tickets,map,automations,metrics', 'top bar entries');
+  ok((await page.$$eval('#mainTabToggle > [data-nav]', ns => ns.map(n => n.dataset.nav))).join() === 'home,checks,lanes,tickets,map,how-it-runs,metrics', 'top bar entries');
   ok(!(await vis('.hm-views')), "Home's second row is hidden in the top bar layout too");
-  for (const e of ENTRIES.filter(x => ['home', 'checks', 'lanes', 'tickets', 'map', 'automations', 'metrics'].includes(x[0]))) {
+  for (const e of ENTRIES.filter(x => ['home', 'checks', 'lanes', 'tickets', 'map', 'how-it-runs', 'metrics'].includes(x[0]))) {
     await page.locator(`#mainTabToggle > [data-nav="${e[0]}"]`).click();
     await expectAt(e, 'top bar click');
   }
@@ -143,12 +143,12 @@ async (page) => {
   await page.keyboard.press('ArrowDown');
   await menu.waitFor({ state: 'visible' });
   ok((await more.getAttribute('aria-expanded')) === 'true', 'ArrowDown opens the menu');
-  ok((await menu.locator('button').allTextContents()).map(t => t.replace(/[^A-Za-z ]/g, '').trim()).join() === 'Projects,Memory,Settings,Tasks,How it runs', 'the menu lists Projects, Memory, Settings, Tasks, How it runs');
+  ok((await menu.locator('button').allTextContents()).map(t => t.replace(/[^A-Za-z ]/g, '').trim()).join() === 'Projects,Memory,Settings,Tasks', 'the menu lists Projects, Memory, Settings, Tasks (PRO187: Automations is in the bar)');
   ok(await page.evaluate(() => document.activeElement?.dataset.nav === 'projects'), 'focus is on the first item');
   await page.keyboard.press('ArrowDown');
   ok(await page.evaluate(() => document.activeElement?.dataset.nav === 'memory'), 'ArrowDown moves down the menu');
   await page.keyboard.press('End');
-  ok(await page.evaluate(() => document.activeElement?.dataset.nav === 'how-it-runs'), 'End goes to the last item');
+  ok(await page.evaluate(() => document.activeElement?.dataset.nav === 'tasks'), 'End goes to the last item');
   await page.keyboard.press('Home');
   ok(await page.evaluate(() => document.activeElement?.dataset.nav === 'projects'), 'Home goes to the first item');
   await page.screenshot({ path: `${shots}/toggle-more-menu.png` });
@@ -168,7 +168,7 @@ async (page) => {
   await expectAt(['settings', 'settingsPanel', null], 'More menu by keyboard');
   ok((await more.getAttribute('aria-expanded')) === 'false', 'choosing an item closes the menu');
   ok(await more.evaluate(n => n.classList.contains('active')), 'More shows active when a page inside it is open');
-  for (const e of ENTRIES.filter(x => ['projects', 'memory', 'tasks', 'how-it-runs'].includes(x[0]))) {
+  for (const e of ENTRIES.filter(x => ['projects', 'memory', 'tasks'].includes(x[0]))) {
     await more.click();
     await menu.waitFor({ state: 'visible' });
     await page.locator(`#navMoreMenu [data-nav="${e[0]}"]`).click();

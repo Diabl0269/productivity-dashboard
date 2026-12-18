@@ -110,7 +110,7 @@ function build(root, ctx) {
   inst.agenda = card('agenda', 'On the agenda', { view: 'lanes', focus: 'ready' }, 'Open Ready and the Auto queue in Lanes');
   inst.finished = card('finished', 'Finished lately', { view: 'tickets', focus: 'finished' }, 'Open the closed tickets in Tickets');
   inst.notes = card('notes', 'Open notes', { inspector: 'notes' }, 'Open the Notes tab');
-  inst.health = card('health', 'Health', { view: 'how-it-runs' }, 'Open How it runs');
+  inst.health = card('health', 'Health', { view: 'how-it-runs' }, 'Open Automations');
   inst.health.card.hidden = true;
   inst.where = card('where', 'Where the work is', { view: 'map' }, 'Open the Map');
   inst.where.card.classList.add('hm-ov-wide');

@@ -52,13 +52,13 @@ test('every entry appears once in the sidebar, and once in the top bar or its Mo
   assert.deepEqual(SIDE_GROUPS.flatMap(g => g.ids).sort(), all);
   assert.deepEqual([...TOP_BAR_IDS, ...MORE_IDS].sort(), all);
   assert.deepEqual(SIDE_GROUPS.map(g => g.label), ['Now', 'Work', 'System']);
-  assert.deepEqual(TOP_BAR_IDS, ['home', 'checks', 'lanes', 'tickets', 'map', 'automations', 'metrics']);
+  assert.deepEqual(TOP_BAR_IDS, ['home', 'checks', 'lanes', 'tickets', 'map', 'how-it-runs', 'metrics']);
   assert.deepEqual(MORE_IDS.slice(0, 4), ['projects', 'memory', 'settings', 'tasks']);
   assert.equal(new Set(NAV_ENTRIES.map(e => e.btnId)).size, NAV_ENTRIES.length);
 });
 
 test('an entry is a main tab or a Home view, and the view ids are ones Home registers', () => {
-  const MAIN = ['home', 'tasks', 'projects', 'memory', 'settings', 'metrics', 'checks', 'automations'];
+  const MAIN = ['home', 'tasks', 'projects', 'memory', 'settings', 'metrics', 'checks'];
   const VIEWS = ['overview', 'map', 'lanes', 'tickets', 'how-it-runs'];
   for (const e of NAV_ENTRIES) {
     assert.ok(MAIN.includes(e.tab), `${e.id} tab`);
@@ -69,7 +69,7 @@ test('an entry is a main tab or a Home view, and the view ids are ones Home regi
 
 test('exactly one entry is active for any page', () => {
   const pages = [
-    ...['tasks', 'projects', 'memory', 'settings', 'metrics', 'checks', 'automations'].map(tab => ({ tab, view: 'overview' })),
+    ...['tasks', 'projects', 'memory', 'settings', 'metrics', 'checks'].map(tab => ({ tab, view: 'overview' })),
     ...['overview', 'map', 'lanes', 'tickets', 'how-it-runs'].map(view => ({ tab: 'home', view })),
   ];
   for (const here of pages) {
@@ -100,4 +100,18 @@ test('Checks selection: keep it, else the next ticket, else the previous, else t
   assert.equal(nextSelection([], ['x', 'y'], null), 'x');
   assert.equal(nextSelection(before, ['a'], 'zzz'), 'a');
   assert.equal(nextSelection(before, [], 'b'), null);
+});
+
+test('PRO187: one Automations entry in every look, no second one in More, and no Automations tab', () => {
+  const named = NAV_ENTRIES.filter(e => e.label === 'Automations');
+  assert.equal(named.length, 1);
+  assert.deepEqual({ tab: named[0].tab, view: named[0].view }, { tab: 'home', view: 'how-it-runs' });
+  const id = named[0].id;
+  assert.equal(SIDE_GROUPS.flatMap(g => g.ids).filter(x => x === id).length, 1);
+  assert.deepEqual(SIDE_GROUPS.find(g => g.label === 'System').ids, [id, 'metrics', 'memory', 'settings']);
+  assert.equal(TOP_BAR_IDS.filter(x => x === id).length, 1);
+  assert.equal(TOP_BAR_IDS.indexOf(id), 5, 'keeps its place in the top bar');
+  assert.ok(!MORE_IDS.includes(id));
+  assert.ok(!NAV_ENTRIES.some(e => e.tab === 'automations' || e.btnId === 'automationsTabBtn'));
+  assert.ok(!NAV_ENTRIES.some(e => e.label === 'How it runs'));
 });

@@ -1,7 +1,7 @@
 /* Service worker — caches the dashboard shell for offline / installable PWA use.
    API routes and tasks.json are network-only (they need the live server). */
 
-const CACHE = 'productivity-shell-v16';
+const CACHE = 'productivity-shell-v17';
 const SHELL = [
   './',
   './index.html',
@@ -23,6 +23,7 @@ const SHELL = [
   './styles/checks.css',
   './styles/metrics.css',
   './styles/automations.css',
+  './styles/home-runs-jobs.css',
   './styles/home.css',
   './styles/home-lanes.css',
   './styles/home-running.css',

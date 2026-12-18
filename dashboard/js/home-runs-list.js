@@ -11,6 +11,7 @@ import { getRuns, onHealth, getHealth, loadRuns } from './home-health-data.js';
 import { editAutomation, editAutomationDefaults } from './home-state.js';
 import { makeFoldable } from './home-folds.js';
 import { runDetails, runFiles, runType } from '../../shared/home-run-details.js';
+import { jobLabelCandidates } from '../../shared/automation-jobs.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -35,7 +36,7 @@ const STATE_HELP = {
 };
 
 /** Build one row; returns { li, paint(entry, now, hide) }. */
-function makeRow(kind, entry, ctx) {
+function makeRow(kind, entry, ctx, src = {}) {
   const li = el('li', 'hr-row');
   li.dataset.id = entry.id;
   const inner = el('div', 'hr-row-in');
@@ -124,13 +125,14 @@ function makeRow(kind, entry, ctx) {
     liveNote.hidden = true;
     actionsRow.append(runSelect, openBtn, termBtn, runNowBtn, refreshBtn, liveNote);
     bodyIn.appendChild(actionsRow);
+    const jobs = src.jobActions?.(entry, ctx); // PRO187: job settings, log and delete (home-runs-other-jobs.js)
+    if (jobs) bodyIn.appendChild(jobs);
 
     let resolvedLabel = null;
     let loadingRuns = false;
     const resolveLabel = async () => {
       if (resolvedLabel) return resolvedLabel;
-      const fromStatus = (entry.status || []).find(s => s.type === 'launchctl' && s.label)?.label;
-      const candidates = [...new Set([fromStatus, `local.agent-automation.${entry.id}`, `local.opencode.${entry.id}`].filter(Boolean))];
+      const candidates = jobLabelCandidates(entry);
       try {
         const res = await fetch('/api/automations');
         if (res.ok) {
@@ -423,7 +425,7 @@ export function buildRuns(host, ctx, src) {
   filter.addEventListener('change', () => { problemsOnly = filter.checked; update(); });
 
   for (const [kind, title, intro] of [
-    ['automations', 'Automations', 'Jobs that run by themselves: schedules, hooks, CI and the runs inside them. A chip says whether each one is alive.'],
+    ['automations', 'Jobs', 'Jobs that run by themselves: schedules, hooks, CI and the runs inside them. A chip says whether each one is alive.'],
     ['services', 'Services', 'The outside services the project depends on, with their state and a way to their console.'],
   ]) {
     const sec = el('section', 'hr-section');
@@ -497,7 +499,7 @@ export function buildRuns(host, ctx, src) {
         const group = kind === 'automations' ? (e.group || 'Other') : 'Services';
         if (!row || row.group !== group) {
           row?.li.remove();
-          row = { ...makeRow(kind, e, ctx), group };
+          row = { ...makeRow(kind, e, ctx, src), group };
           s.rows.set(e.id, row);
         }
         const { ul } = groupEl(s, group);
@@ -556,6 +558,7 @@ export function buildRuns(host, ctx, src) {
   return {
     update,
     reveal,
+    groupsHost: sections.automations.groups, // PRO187: the "Other jobs on this Mac" group goes right after it
     setProblemsOnly(on) { problemsOnly = !!on; update(); },
     dispose() {
       off();

@@ -12,7 +12,7 @@ export const GO_KEYS = [
   { letter: 'm', view: 'map', label: 'Map' },
   { letter: 'l', view: 'lanes', label: 'Lanes' },
   { letter: 't', view: 'tickets', label: 'Tickets' },
-  { letter: 'r', view: 'how-it-runs', label: 'How it runs' },
+  { letter: 'r', view: 'how-it-runs', label: 'Automations' },
 ];
 
 export const KEY_GROUPS = ['Find', 'Views', 'Places', 'Map', 'Close', 'Help', 'In the palette', 'Dashboard'];

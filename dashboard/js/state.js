@@ -3,10 +3,10 @@
 import { onTabSwitch } from './search.js';
 import { syncUrl, isRoutingReady } from './routing.js';
 
-export let activeMainTab = 'home'; // tasks | projects | checks | memory | settings | metrics | home | automations
+export let activeMainTab = 'home'; // tasks | projects | checks | memory | settings | metrics | home
 
 const MAIN_TAB_ORDER = [
-  'home', 'tasks', 'projects', 'memory', 'settings', 'metrics', 'checks', 'automations',
+  'home', 'tasks', 'projects', 'memory', 'settings', 'metrics', 'checks',
 ];
 
 // Externally-configured tabs (config.json externalTabs) register themselves here so
@@ -20,7 +20,7 @@ export function registerExternalTab(id, refs) {
 
 const MAIN_TAB_BTN_IDS = [
   'homeTabBtn', 'tasksTabBtn', 'projectsTabBtn',
-  'memoryTabBtn', 'settingsTabBtn', 'metricsTabBtn', 'checksTabBtn', 'automationsTabBtn',
+  'memoryTabBtn', 'settingsTabBtn', 'metricsTabBtn', 'checksTabBtn',
 ];
 
 const MOD_KEY_LABEL = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl+';
@@ -155,7 +155,6 @@ export function switchMainTab(tab, opts = {}) {
     { btn: memoryTabBtn, id: 'memory' },
     { btn: settingsTabBtn, id: 'settings' },
     { btn: document.getElementById('homeTabBtn'), id: 'home' },
-    { btn: document.getElementById('automationsTabBtn'), id: 'automations' },
   ];
   for (const { btn, id } of tabButtons) {
     if (!btn) continue;
@@ -171,7 +170,6 @@ export function switchMainTab(tab, opts = {}) {
   memoryPanel.classList.toggle('active', tab === 'memory');
   if (settingsPanel) settingsPanel.classList.toggle('active', tab === 'settings');
   document.getElementById('homePanel')?.classList.toggle('active', tab === 'home');
-  document.getElementById('automationsPanel')?.classList.toggle('active', tab === 'automations');
 
   // Externally-configured (config.json externalTabs) tabs, if any.
   for (const [extId, { btn, panel }] of externalTabs) {
@@ -235,10 +233,6 @@ export function switchMainTab(tab, opts = {}) {
     import('./home-view.js').then(m => m.renderHomeView()).catch(e => console.error('Home failed to load:', e));
   }
 
-  if (tab === 'automations') {
-    import('./automations-view.js').then(m => m.onAutomationsTabShow()).catch(e => console.error('Automations failed to load:', e));
-  }
-
   onTabSwitch(tab);
   for (const fn of [...tabSwitchListeners]) { try { fn(tab); } catch (e) { console.error('Tab listener failed:', e); } }
 
@@ -263,7 +257,6 @@ export function initStateListeners() {
   memoryTabBtn.addEventListener('click', () => switchMainTab('memory'));
   if (settingsTabBtn) settingsTabBtn.addEventListener('click', () => switchMainTab('settings'));
   document.getElementById('homeTabBtn')?.addEventListener('click', () => switchMainTab('home'));
-  document.getElementById('automationsTabBtn')?.addEventListener('click', () => switchMainTab('automations'));
 
   document.addEventListener('keydown', (e) => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey) return;

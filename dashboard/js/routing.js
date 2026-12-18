@@ -2,7 +2,7 @@
 import { stripTicketParams, stripLaneParams } from '../../shared/home-ticket-params.js';
 
 const MAIN_TABS = new Set([
-  'tasks', 'projects', 'checks', 'metrics', 'memory', 'settings', 'home', 'automations',
+  'tasks', 'projects', 'checks', 'metrics', 'memory', 'settings', 'home',
 ]);
 
 // Home tab query keys (home-state.js owns them): the selected box and the project whose map it is.

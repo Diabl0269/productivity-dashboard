@@ -3,6 +3,7 @@ import { effectiveRun, describeSchedule, checkSchedule, EFFORTS, HARNESSES, HARN
 import { editAutomation, editAutomationDefaults, getAutomationId, isEditingAutomationDefaults } from './home-state.js';
 import { loadRuns, getRuns } from './home-health-data.js';
 import { editControls } from '../../shared/home-run-details.js';
+import { appendJobSection } from './home-runs-jobs.js';
 
 let capsPromise = null;
 function fetchCapabilities() {
@@ -284,6 +285,7 @@ export function openAutomationEditor(entry, ctx, { trigger } = {}) {
     if (openId === entry.id) { openId = null; current = null; editAutomation(null); }
   }, { once: true });
   s.body.appendChild(entry.__service ? serviceForm(entry, ctx, close) : automationForm(entry, ctx, close));
+  if (!entry.__service && entry.kind === 'launchd') appendJobSection(s.body, entry, ctx); // PRO187: script, arguments, environment, log, delete
   return current;
 }
 

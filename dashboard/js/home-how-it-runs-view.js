@@ -1,4 +1,4 @@
-// home-how-it-runs-view.js (PRO122, PRO123) — the Home "How it runs" view (key 5): the life of a note as a flow
+// home-how-it-runs-view.js (PRO122, PRO123) — the Home "Automations" view, id how-it-runs (key 5): the life of a note as a flow
 // with live counts (home-lifecycle.js), then every automation and outside service with its state
 // (home-runs-list.js, data from home-health-data.js), plus the lower strip's "health" item.
 //
@@ -12,6 +12,8 @@ import { buildFlow } from './home-lifecycle.js';
 import { buildAiPath } from './home-ai-path.js';
 import { buildRuns } from './home-runs-list.js';
 import { createAutomationEditor } from './home-automation-editor.js';
+import { buildOtherJobs, jobActions } from './home-runs-other-jobs.js';
+import { openCreateJobDialog } from './home-runs-jobs.js';
 import { createFoldSet, makeFoldable } from './home-folds.js';
 import { loadRuns, getRuns, onHealth, getHealth, healthLine, askProblems, takeProblemsAsk } from './home-health-data.js';
 
@@ -76,7 +78,11 @@ function render(root, ctx) {
   const syncAll = () => { allBtn.textContent = folds.allLabel(); };
   allBtn.addEventListener('click', () => { folds.toggleAll(); syncAll(); });
   const titleRow = el('div', 'hr-title-row');
-  titleRow.append(el('h2', 'hr-title', 'How it runs'), allBtn);
+  const addBtn = el('button', 'hr-btn hr-add-job', 'Add job');
+  addBtn.type = 'button';
+  addBtn.dataset.hmKey = 'add-job';
+  addBtn.title = 'Make a new LaunchAgent on this Mac';
+  titleRow.append(el('h2', 'hr-title', 'Automations'), addBtn, allBtn);
   head.append(titleRow);
   root.appendChild(head);
   const flowHost = el('div', 'hr-block');
@@ -90,7 +96,9 @@ function render(root, ctx) {
     placeNote: () => placeNote(ctx),
   });
   const ai = buildAiPath(aiHost, ctx);
-  const runs = buildRuns(runsHost, ctx, { serviceScope: () => placeBoxIds(ctx), folds, onFold: syncAll });
+  const runs = buildRuns(runsHost, ctx, { serviceScope: () => placeBoxIds(ctx), folds, onFold: syncAll, jobActions });
+  const jobs = buildOtherJobs({ after: runs.groupsHost, ctx, folds, onFold: syncAll });
+  addBtn.addEventListener('click', () => openCreateJobDialog(ctx, { trigger: addBtn }));
   // AGE196: the two blocks above fold too (title -> arrow row, the rest -> the fold).
   for (const [host, label, key] of [[flowHost, 'the life of a note', 'flow'], [aiHost, 'where an AI answer comes from', 'ai']]) {
     const wrap = host.firstElementChild;
@@ -106,7 +114,7 @@ function render(root, ctx) {
   }
   syncAll();
   const editor = createAutomationEditor(ctx);
-  const rec = { flow, ai, runs, offs: [], editor };
+  const rec = { flow, ai, runs, jobs, offs: [], editor };
   mounted.set(root, rec);
 
   const showProblems = () => {
@@ -156,7 +164,7 @@ function render(root, ctx) {
 
 registerHomeView({
   id: 'how-it-runs',
-  label: 'How it runs',
+  label: 'Automations',
   key: 5,
   render,
   update(root, ctx) {
@@ -166,6 +174,7 @@ registerHomeView({
     rec.flow.update();
     rec.ai.update();
     rec.runs.update();
+    rec.jobs.update();
   },
   dispose(root) {
     const rec = mounted.get(root);
@@ -174,6 +183,7 @@ registerHomeView({
     rec.flow.dispose();
     rec.ai.dispose();
     rec.runs.dispose();
+    rec.jobs.dispose();
     rec.offs.splice(0).forEach(off => off());
     mounted.delete(root);
   },
@@ -204,7 +214,7 @@ registerStripItem({
       text.textContent = line;
       btn.dataset.level = h.automations.failed || h.services.failed ? 'failed' : 'late';
       btn.title = h.problems.map(p => `${p.name}: ${p.reason}`).join('\n');
-      btn.setAttribute('aria-label', `${line}. Open How it runs, showing only problems.`);
+      btn.setAttribute('aria-label', `${line}. Open Automations, showing only problems.`);
     };
     root.hidden = true;
     stripPaint.set(root, paint);

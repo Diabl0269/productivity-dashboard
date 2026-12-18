@@ -45,8 +45,7 @@ export const NAV_ENTRIES = Object.freeze([
   { id: 'tasks', label: 'Tasks', tab: 'tasks', btnId: 'tasksTabBtn' },
   { id: 'projects', label: 'Projects', tab: 'projects', btnId: 'projectsTabBtn' },
   { id: 'map', label: 'Map', tab: 'home', view: 'map', btnId: 'navMapBtn' },
-  { id: 'how-it-runs', label: 'How it runs', tab: 'home', view: 'how-it-runs', btnId: 'navHowBtn' },
-  { id: 'automations', label: 'Automations', tab: 'automations', btnId: 'automationsTabBtn' },
+  { id: 'how-it-runs', label: 'Automations', tab: 'home', view: 'how-it-runs', btnId: 'navHowBtn' }, // PRO187: one Automations page (Home > how-it-runs view; the old tab is gone)
   { id: 'metrics', label: 'Metrics', tab: 'metrics', btnId: 'metricsTabBtn' },
   { id: 'memory', label: 'Memory', tab: 'memory', btnId: 'memoryTabBtn' },
   { id: 'settings', label: 'Settings', tab: 'settings', btnId: 'settingsTabBtn' },
@@ -56,12 +55,12 @@ export const NAV_ENTRIES = Object.freeze([
 export const SIDE_GROUPS = Object.freeze([
   { label: 'Now', ids: ['home', 'checks', 'lanes'] },
   { label: 'Work', ids: ['tickets', 'tasks', 'projects', 'map'] },
-  { label: 'System', ids: ['how-it-runs', 'automations', 'metrics', 'memory', 'settings'] },
+  { label: 'System', ids: ['how-it-runs', 'metrics', 'memory', 'settings'] },
 ]);
 
 /** The top bar: these in the bar, the rest in the More menu. */
-export const TOP_BAR_IDS = Object.freeze(['home', 'checks', 'lanes', 'tickets', 'map', 'automations', 'metrics']);
-export const MORE_IDS = Object.freeze(['projects', 'memory', 'settings', 'tasks', 'how-it-runs']);
+export const TOP_BAR_IDS = Object.freeze(['home', 'checks', 'lanes', 'tickets', 'map', 'how-it-runs', 'metrics']);
+export const MORE_IDS = Object.freeze(['projects', 'memory', 'settings', 'tasks']);
 
 export function navEntry(id) { return NAV_ENTRIES.find(e => e.id === id) || null; }
 

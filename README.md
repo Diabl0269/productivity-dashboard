@@ -168,7 +168,7 @@ See `memory.example/` for the expected format.
 ### Home Tab
 
 One project on one page: an Overview, a Map of the project's places you can zoom into, Lanes, a Tickets
-table and How it runs (automations and services), with an inspector. Search, Add note, the usage chip and the running-work strip are in the dashboard header and footer on every page.
+table and Automations (automations and services), with an inspector. Search, Add note, the usage chip and the running-work strip are in the dashboard header and footer on every page.
 Automation rows have an **Edit** panel for schedule, model, skill, prompt, enabled state and description. Its URL
 keeps the project and automation (`/dashboard/home/how-it-runs/edit/<id>?hproject=<slug>`), and
 `/dashboard/automations` opens the table directly. Each project describes its map in its own
@@ -214,7 +214,7 @@ REPO_ROOT="/path/to/checkout" AUTOMATION_HARNESS="gemini" AUTOMATION_CLI="agy" n
 Jobs, defaults, and schedules live in `home.config.json` (falling back to `scripts/launchagents/jobs.json` schedules), writes the plists
 (`plutil`-linted) and loads them with `launchctl bootout` + `bootstrap gui/$UID`.
 
-The dashboard **Automations** tab and **Home → How it runs** (`/dashboard/automations`) manage LaunchAgents: schedule, harness/model/effort, program arguments, environment, the
+The one **Automations** page (Home → Automations, `/dashboard/automations`; there is no separate tab) manages LaunchAgents, with Add job, Delete (asked in the page) and an "Other jobs on this Mac" group for ones no config lists: schedule, harness/model/effort, program arguments, environment, the
 script it runs, Run now, Enable/Disable, log tail, and Open session (`gemini`: `agy --conversation=<id>` in Terminal; `claude`/`codex`: Terminal resume in the job's working directory; `opencode`/`copilot`: opens the app or attaches in Terminal via Open in Terminal;
 other: the log file). API: `server/automations-routes.js` (`/api/automations*`, local-origin only).
 

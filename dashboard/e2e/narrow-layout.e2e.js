@@ -100,10 +100,10 @@ async (page) => {
     ok(h.height >= 44, `tab button ${t.label} is at least 44 px tall: ${h.height}`);
   }
   // AGE454: Home's own row of view tabs is gone (the views are top bar entries now: Lanes, Tickets, Map above), so the
-  // rest of the sweep is the More menu: Projects, Memory, Settings, Tasks and the How it runs view.
+  // rest of the sweep is the More menu: Projects, Memory, Settings and Tasks (PRO187: Automations is in the bar).
   ok((await page.evaluate(() => getComputedStyle(document.querySelector('.hm-views') || document.body).display)) === 'none', "Home's view row is hidden");
   ok(!(await vis('#sideNav')), 'at phone width the sidebar gives way to the top bar');
-  for (const id of ['projects', 'memory', 'settings', 'tasks', 'how-it-runs']) {
+  for (const id of ['projects', 'memory', 'settings', 'tasks']) {
     await page.locator('#navMoreBtn').scrollIntoViewIfNeeded();
     await page.locator('#navMoreBtn').click();
     const item = page.locator(`#navMoreMenu [data-nav="${id}"]`);
