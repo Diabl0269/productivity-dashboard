@@ -149,6 +149,11 @@ function beginTaskIdEdit() {
   input.select();
 }
 
+// PRO200: a summary's full text is fetched before the window is drawn, so the first paint already holds it. Only a
+// fetch slower than this draws the window at once with a loader (fillDetailBoxes swaps the text in when it lands).
+const LOADER_AFTER_MS = 150;
+let openSeq = 0;
+
 export function openTaskDetail(task, opts = {}) {
   const {
     focusTitle = true,
@@ -160,6 +165,17 @@ export function openTaskDetail(task, opts = {}) {
   if (!task) return;
   const overlay = document.getElementById('taskDetailOverlay');
   if (!overlay) return;
+
+  const seq = ++openSeq;
+  if (isStub(task) && task.taskId && !opts.stubWaited) {
+    let timer;
+    const slow = new Promise((resolve) => { timer = setTimeout(resolve, LOADER_AFTER_MS); });
+    Promise.race([ensureFull([task.taskId]), slow]).then(() => {
+      clearTimeout(timer);
+      if (seq === openSeq) openTaskDetail(task, { ...opts, stubWaited: true });
+    });
+    return;
+  }
 
   if (!task.type) task.type = DEFAULT_TICKET_TYPE_ID;
   ensureTaskFieldDefaults(task);

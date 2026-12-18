@@ -5,7 +5,7 @@
 //   playwright-cli open http://127.0.0.1:3155/dashboard/
 //   playwright-cli run-code --filename=dashboard/e2e/summaries-first.e2e.js    (throws on failure)
 // Checks: the board and Home draw cold tickets from their summaries with no fill request; epic readiness is the same
-// as from full tickets; the ticket window holds a loader until the full ticket lands, then only the full description; a
+// as from full tickets; the ticket window is drawn once the full ticket is here (full description on first paint, no loader for a fast fetch); a
 // change made elsewhere to an opened ticket arrives in full; a word only in a cold ticket's description is found.
 async (page) => {
   const ok = (cond, msg) => { if (!cond) throw new Error(`summaries-first e2e: ${msg}`); };
@@ -90,6 +90,29 @@ async (page) => {
   });
   ok(seen.stub === false, 'opening loaded the ticket in full');
   ok(seen.frames.length > 0 && seen.frames.every(v => v === 'full'), `the description was only ever shown in full: ${JSON.stringify(seen.frames)}`);
+
+  // 4b. First paint: a MutationObserver set up before the open sees the full description in the first body drawn
+  // (the full text is fetched before the window is drawn), and never a loader.
+  const first = await page.evaluate(async () => {
+    const store = await import('/dashboard/js/ticket-store.js');
+    const d = await import('/dashboard/js/task-detail.js');
+    const t = store.get('SF2');
+    const out = { firstValue: null, sawLoader: false, wasSummary: !!t.stub };
+    const mo = new MutationObserver(() => {
+      if (document.querySelector('#tdBody .load-wait')) out.sawLoader = true;
+      const ta = document.querySelector('textarea[aria-label="Description"]');
+      if (ta && out.firstValue === null) out.firstValue = ta.value;
+    });
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true });
+    d.openTaskDetail(t, { focusTitle: false });
+    for (let i = 0; i < 60 && out.firstValue === null; i++) await new Promise(r => setTimeout(r, 50));
+    await new Promise(r => setTimeout(r, 300));
+    mo.disconnect();
+    return out;
+  });
+  ok(first.wasSummary, 'SF2 was a summary before it opened');
+  ok(/cardamom-deepmarker/.test(first.firstValue || ''), `the first window drawn holds the full description: ${(first.firstValue || '').slice(0, 40)}`);
+  ok(!first.sawLoader, 'a fast fetch draws no loader');
 
   // 5. Another writer edits the opened (now full) ticket: the change arrives in full and the row updates.
   const tab2 = await page.context().newPage();
