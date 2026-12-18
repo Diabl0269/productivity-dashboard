@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { liveSlice } from './tasks-slice.js';
+import { summaryOf, holdsFull, underReviewIds } from './ticket-summary.js';
 
 export const SINGLE_FILE = 'tasks.json';
 export const SPLIT_DIR = 'tasks.d';
@@ -336,13 +337,14 @@ export function bumpTasksRev(root, { ids = [], removed = [], index = false } = {
 }
 
 /**
- * What changed after revision `since`, as fresh full tickets.
+ * What changed after revision `since`, as fresh tickets: in full when the ticket is hot (shared/ticket-summary.js
+ * holdsFull) or its id is in `fullIds` (the tickets the page holds in full, PRO200; '*' for all), else as a summary.
  *   { rev, changed: [ticket], removed: [id], index? }   index (the document without ticket bodies) is
  *                                                       included only when a section list or top-level field changed
  *   { reset: true, rev }                                the client must reload: unknown/too-old `since`,
  *                                                       an unlistable bump, or a single-file layout
  */
-export function tasksChangesSince(root, since) {
+export function tasksChangesSince(root, since, { fullIds = [], now = Date.now() } = {}) {
   if (tasksLayout(root) !== 'split') return { reset: true, rev: 0 };
   const cur = readRevFile(root);
   if (!Number.isInteger(since) || since < 0 || since > cur.rev) return { reset: true, rev: cur.rev };
@@ -364,12 +366,26 @@ export function tasksChangesSince(root, since) {
     const t = readTicketFile(root, id);
     if (t) changed.push(t); else removed.push(id);
   }
-  const out = { rev: cur.rev, changed, removed };
-  if (indexChanged) out.index = readJsonFile(indexPath(root));
+  // PRO200: the index every time (holdsFull needs each ticket's section), parents read for the under-review rule.
+  const index = readJsonFile(indexPath(root));
+  const sectionOf = new Map();
+  for (const s of index.sections || []) for (const id of s.tasks || []) if (!sectionOf.has(id)) sectionOf.set(id, s.id);
+  const parents = new Map(changed.map(t => [t.id, t.parentId || null]));
+  const parentOf = (id) => {
+    if (!parents.has(id)) parents.set(id, TICKET_ID.test(id) ? (readJsonCached(ticketPath(root, id))?.parentId || null) : null);
+    return parents.get(id);
+  };
+  const allFull = fullIds === '*';
+  const keepFull = new Set(allFull ? [] : fullIds);
+  const under = underReviewIds(changed.map(t => t.id), { sectionOf: id => sectionOf.get(id), parentOf });
+  const sent = changed.map(t => (allFull || keepFull.has(t.id) || holdsFull(t, sectionOf.get(t.id), { now, underReview: under.has(t.id) }) ? t : summaryOf(t)));
+  const out = { rev: cur.rev, changed: sent, removed };
+  if (indexChanged) out.index = index;
   return out;
 }
 
-function readTicketFile(root, id) {
+/** One stored ticket, read fresh from its own file (split layout); null when it has none. */
+export function readTicketFile(root, id) {
   try { return readJsonFile(ticketPath(root, id)); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
 }
 

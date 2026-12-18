@@ -30,7 +30,7 @@ import { setChecksStateGetter, refreshChecksView } from './checks-view.js';
 import { refreshAsks } from './asks-strip.js';
 import { setBackupCallbacks, initTasksBackup } from './tasks-backup.js';
 import { computeNextTaskId, appendHistory } from './task-fields.js';
-import { initTicketStore, replaceAll, applyFeed, add as addTicket } from './ticket-store.js';
+import { initTicketStore, replaceAll, applyFeed, add as addTicket, fullIds } from './ticket-store.js';
 import { syncUrl, isRoutingReady } from './routing.js';
 
 // ===== Shared mutable state =====
@@ -262,6 +262,8 @@ export function startTasksHttpWatching() {
   }, {
     shouldSkip: () => taskState.hasChanges || isSaving || isNoteInputBusy(),
     // PRO197: the change feed lands ticket by ticket in the store; the rows stay the same objects.
+    // PRO200: every ticket the page holds in full comes back in full (an opened summary, or one that was hot at load).
+    fullIds,
     onChanges: (feed) => {
       applyFeed(feed);
       renderSettingsTicketTypes();

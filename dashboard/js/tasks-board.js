@@ -19,6 +19,7 @@ import { makeFacetPredicate, hasActiveFacets } from './task-filters.js';
 import { isSelected, toggleSelect } from './task-selection.js';
 import { softDeleteTask } from './task-undo.js';
 import { openSubtasks, openSubtasksMessage } from '../../shared/subtasks.js';
+import { cardPreview } from '../../shared/ticket-summary.js';
 
 import { createArchiveSearch, applyHits } from './archive-search.js';
 
@@ -70,6 +71,7 @@ function createCard(task, isArchive = false) {
   card.draggable = !isArchive;
   card.dataset.id = task.id;
   card.dataset.taskId = task.taskId || '';
+  if (task.stub) card.dataset.stub = '1'; // PRO200: a summary; search asks the server about its full text
   card.tabIndex = 0;
 
   const state = getState() || {};
@@ -100,8 +102,8 @@ function createCard(task, isArchive = false) {
         </div>
       </div>
     `;
-    if (task.description) {
-      html += `<div class="card-note clamp" style="cursor: pointer;">${renderLinks(task.description)}</div>`;
+    if (cardPreview(task)) {
+      html += `<div class="card-note clamp" style="cursor: pointer;">${renderLinks(cardPreview(task))}</div>`;
     }
     if (dateBadge) {
       html += `<div class="card-date-row">${dateBadge}</div>`;
@@ -150,8 +152,8 @@ function createCard(task, isArchive = false) {
     </div>
   `;
 
-  if (task.description) {
-    html += `<div class="card-note clamp" data-action="open-detail" style="cursor: pointer;">${renderLinks(task.description)}</div>`;
+  if (cardPreview(task)) { // PRO200: a summary shows its capped preview
+    html += `<div class="card-note clamp" data-action="open-detail" style="cursor: pointer;">${renderLinks(cardPreview(task))}</div>`;
   } else {
     html += `<div class="card-note add-on-hover" data-action="open-detail">+ Add description</div>`;
   }
@@ -302,40 +304,6 @@ function startEditingTitle(titleEl, task) {
 
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); saveEdit(); }
-    else if (e.key === 'Escape') { saved = true; getRenderTasks()(); }
-  });
-  input.addEventListener('blur', saveEdit);
-}
-
-function startEditingNote(noteEl, task) {
-  const input = document.createElement('textarea');
-  input.value = task.description || '';
-  input.placeholder = 'Add a description... (Shift+Enter for new line)';
-  input.className = 'inline-edit-textarea';
-  input.rows = 1;
-
-  const autoResize = () => {
-    input.style.height = 'auto';
-    input.style.height = input.scrollHeight + 'px';
-  };
-
-  noteEl.replaceWith(input);
-  autoResize();
-  input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
-
-  input.addEventListener('input', autoResize);
-
-  let saved = false;
-  const saveEdit = () => {
-    if (saved) return;
-    saved = true;
-    store.update(task.taskId, { description: input.value.trim() });
-    getRenderTasks()();
-  };
-
-  input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveEdit(); }
     else if (e.key === 'Escape') { saved = true; getRenderTasks()(); }
   });
   input.addEventListener('blur', saveEdit);

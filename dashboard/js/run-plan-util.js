@@ -3,6 +3,7 @@
 
 import * as store from './ticket-store.js';
 import { threadLink } from '../../shared/run-plan.js';
+import { noticeOf } from '../../shared/ticket-summary.js';
 import { idButton } from './ticket-id-button.js';
 
 export function el(tag, className, text) {
@@ -35,13 +36,9 @@ export function truncate(text, max) {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }
 
-/** First "What you'll notice" sentence of a ticket's description, else its first line. */
+/** First "What you'll notice" sentence of a ticket's description, else its first line (a summary carries it, PRO200). */
 export function noticeLine(task) {
-  const text = String(task?.description || '');
-  const m = /What you'll notice:\*{0,2}\s*([^\n]+)/i.exec(text);
-  const line = m ? m[1] : text.split('\n').find(l => l.trim() && !l.startsWith('#')) || '';
-  const clean = line.replace(/\*\*/g, '').trim();
-  return truncate(clean.charAt(0).toUpperCase() + clean.slice(1), 170);
+  return noticeOf(task);
 }
 
 /** "3 Oct" style short date from an ISO timestamp (empty when unparseable). */

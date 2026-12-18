@@ -103,9 +103,47 @@ test('patchTasksDoc rebuilds the stored document from the old one plus the chang
   const doc = readCopy(root);
   doc.sections[0].tasks.push(doc.sections[1].tasks.pop());   // T3 in-progress -> todo
   writeTasksDoc(root, doc);
-  const out = tasksChangesSince(root, r0);
+  const out = tasksChangesSince(root, r0, { fullIds: '*' }); // a page holding everything in full
   assert.deepEqual(patchTasksDoc(before, out), readTasksDoc(root));
   assert.equal(before.sections[3 - 1].tasks[0].title, 'title T4', 'the input document is not modified');
+});
+
+test('PRO200 feed: cold tickets come as summaries, hot ones and `fullIds` in full, `*` for all', () => {
+  const doc = baseDoc();
+  doc.sections[0].tasks[0].description = 'cold text';                 // T1 todo: cold
+  doc.sections[0].tasks[1].checks = [{ text: 'look', checked: false }]; // T2 todo: an open check, hot
+  doc.sections.push({ id: 'review', name: 'Review', tasks: [tk('R1', { type: 'epic' })] });
+  doc.sections[0].tasks.push(tk('K1', { parentId: 'R1', description: 'child of a review ticket' }));
+  const root = withDoc(doc);
+  const r0 = tasksRev(root).rev;
+  for (const id of ['T1', 'T2', 'T3', 'K1']) edit(root, id, { title: `new ${id}` });
+  const byId = (out) => new Map(out.changed.map((t) => [t.id, t]));
+  const cold = byId(tasksChangesSince(root, r0));
+  assert.equal(cold.get('T1').stub, true, 'cold: a summary');
+  assert.equal(cold.get('T1').title, 'new T1', 'the summary carries the change');
+  assert.equal(cold.get('T1').description, undefined);
+  assert.equal(cold.get('T2').stub, undefined, 'an open check: full');
+  assert.equal(cold.get('T3').stub, undefined, 'in progress: full');
+  assert.equal(cold.get('K1').description, 'child of a review ticket', 'under a review ticket: full');
+  const held = byId(tasksChangesSince(root, r0, { fullIds: ['T1'] }));
+  assert.equal(held.get('T1').description, 'cold text', 'the page holds T1 in full: it comes in full');
+  const all = byId(tasksChangesSince(root, r0, { fullIds: '*' }));
+  assert.ok([...all.values()].every((t) => !t.stub));
+});
+
+test('PRO200 feed: a ticket hot at load that turns cold keeps coming in full while the page names it', () => {
+  const doc = baseDoc(); // T3 is in progress: hot, so the page loaded it in full
+  const root = withDoc(doc);
+  const r0 = tasksRev(root).rev;
+  const moved = readCopy(root);
+  const t3 = moved.sections[1].tasks.pop();
+  t3.description = 'written after it left in progress';
+  moved.sections[0].tasks.push(t3); // the CLI moves it to todo (cold) and edits it
+  writeTasksDoc(root, moved);
+  const out = tasksChangesSince(root, r0, { fullIds: ['T1', 'T2', 'T3', 'T4'] });
+  const got = out.changed.find((t) => t.id === 'T3');
+  assert.equal(got.stub, undefined);
+  assert.equal(got.description, 'written after it left in progress');
 });
 
 test('reset: unknown or future since, a log that no longer reaches back, an unlistable bump, single layout', () => {

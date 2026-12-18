@@ -56,18 +56,25 @@ const fileJson = (root, id) => JSON.parse(fs.readFileSync(ticketPath(root, id), 
 
 // ---- the pure slice ----------------------------------------------------------------------
 
-test('liveSlice: archive tickets become stubs with only the listed keys; recently closed stay full', () => {
+test('liveSlice: cold tickets in every section become summaries with only the listed keys; recently closed stay full', () => {
   const doc = docOf();
   const before = JSON.stringify(doc);
   const out = liveSlice(doc, { now: NOW });
   assert.equal(JSON.stringify(doc), before, 'the input is not mutated');
-  assert.deepEqual(out.sections[0], doc.sections[0], 'other sections untouched');
-  assert.deepEqual(out.sections[1], doc.sections[1]);
+  // PRO200: a cold ticket outside the archive is a summary too; its card text is the preview.
+  const a1 = out.sections[0].tasks[0];
+  assert.equal(a1.stub, true);
+  assert.equal(a1.description, undefined);
+  assert.equal(a1.summary.preview, 'plain');
+  assert.equal(out.sections[1].tasks[0].stub, true, 'done with no closing time: a summary');
   const [z1, z2, z3, z4] = out.sections[2].tasks;
-  assert.deepEqual(z1, {
+  const { summary: z1sum, ...z1rest } = z1;
+  assert.deepEqual(z1rest, {
     id: 'Z1', title: 'title Z1', stub: true, type: 'task', project: 'bakery', labels: ['lbl'],
-    updated: '2026-01-02', created: '2026-01-01', priority: 'medium', checked: true,
+    updated: '2026-01-02', created: '2026-01-01', priority: 'medium', checked: true, subtasks: [],
   });
+  assert.equal(z1sum.hasDecisions, true);
+  assert.equal(z1sum.closedAt, NOW - 90 * DAY);
   assert.equal(z2.stub, true);
   assert.equal(z3.stub, undefined, 'closed 2 days ago: stays full');
   assert.equal(z3.description, 'long description of Z3');
@@ -75,9 +82,10 @@ test('liveSlice: archive tickets become stubs with only the listed keys; recentl
   assert.equal(z1.result, undefined, 'no result key when nothing unverified');
   assert.equal(isStub(z1), true);
   assert.equal(isStub(z3), false);
-  assert.deepEqual(stubOf(tk('Q1', { lane: 'a', model: 'opus', reviewOf: 'Q0', parentId: 'E1', result: { unverified: [] } })), {
+  const { summary: _q, ...q1 } = stubOf(tk('Q1', { lane: 'a', model: 'opus', reviewOf: 'Q0', parentId: 'E1', result: { unverified: [] } }));
+  assert.deepEqual(q1, {
     id: 'Q1', title: 'title Q1', stub: true, type: 'task', parentId: 'E1', updated: '2026-01-02', created: '2026-01-01',
-    priority: 'medium', checked: false, lane: 'a', model: 'opus', reviewOf: 'Q0',
+    priority: 'medium', checked: false, lane: 'a', model: 'opus', reviewOf: 'Q0', subtasks: [],
   });
   // Closed time falls back to result.at.
   const viaResult = liveSlice({ sections: [{ id: 'archive', tasks: [tk('R1', { result: { at: iso(1) } })] }] }, { now: NOW });
@@ -142,7 +150,7 @@ test('serve.js: /tasks.json?scope=live serves stubs under its own tags; full is 
     assert.equal(live.headers.vary, 'Accept-Encoding');
     assert.equal(zOf(live.text, 'Z1').stub, true);
     assert.equal(zOf(live.text, 'Z1').description, undefined);
-    assert.deepEqual(JSON.parse(live.text).sections[0], JSON.parse(full.text).sections[0]);
+    assert.equal(JSON.parse(live.text).sections[0].tasks[0].summary.preview, 'plain', 'PRO200: cold todo tickets are summaries');
 
     // 304 per representation, never across.
     assert.equal((await request(port, 'GET', '/tasks.json?scope=live', { headers: { ...ID, 'If-None-Match': live.headers.etag } })).status, 304);
@@ -310,7 +318,8 @@ test('ensureArchiveFull fills the whole archive once; an edited stub is left to 
     find(state, 'Z2').title = 'edited stub, never filled';
     assert.equal(await full.ensureArchiveFull(), true);
     await full.ensureArchiveFull();
-    assert.equal(log.filter((l) => l.url.startsWith('/api/tickets?section=archive')).length, 1, 'memoised');
+    assert.equal(log.filter((l) => l.url.startsWith('/api/tickets?all=1')).length, 1, 'memoised');
+    assert.equal(find(state, 'A1').description, 'plain', 'PRO200: every section is filled, not only the archive');
     assert.equal(find(state, 'Z1').description, 'long description of Z1');
     assert.equal(find(state, 'Z2').stub, true, 'the edited stub was not replaced');
     assert.equal(find(state, 'Z2').title, 'edited stub, never filled');

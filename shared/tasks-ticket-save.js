@@ -25,6 +25,7 @@
  */
 
 import { mergeTicket, mergeTopLevel } from './tasks-merge.js';
+import { summaryOf } from './ticket-summary.js';
 
 const TICKET_ID = /^[A-Z][A-Z0-9]{0,5}\d+$/;
 const TOP_KEYS = ['version', 'ticketTypes', 'meta'];
@@ -215,6 +216,7 @@ export function applyTicketSave(index, getTicket, payload) {
     // Changed on disk since the dashboard loaded it (or a stub, which always merges with the full ticket).
     const m = mergeTicket(c.base, c.next, current);
     delete m.stub;
+    delete m.summary; // PRO200: a summary's computed fields are never stored
     writes.set(id, m);
     merged.push({ id, ticket: m });
     if (!stub) clean = false;
@@ -224,7 +226,9 @@ export function applyTicketSave(index, getTicket, payload) {
     const id = typeof r === 'string' ? r : r && r.id;
     if (typeof id !== 'string' || !sectionOf.has(id)) continue; // already gone
     const current = getTicket(id);
-    if (r.base != null && current && !same(current, r.base)) { kept.push(id); clean = false; continue; }
+    // PRO200: a summary's base is compared as a summary of what is stored (else every removal of one was "changed elsewhere").
+    const unchanged = r.base == null || !current || (r.base.stub === true ? same(summaryOf(current), r.base) : same(current, r.base));
+    if (!unchanged) { kept.push(id); clean = false; continue; }
     deletes.push(id);
   }
 

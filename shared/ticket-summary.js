@@ -1,0 +1,205 @@
+/**
+ * shared/ticket-summary.js (PRO200): a ticket as a summary, and which tickets the page needs in full.
+ *
+ * The live slice (shared/tasks-slice.js) and the change feed (shared/tasks-files.js tasksChangesSince) send every
+ * ticket as a summary except the "hot" ones the always-on screens read long fields of or write to (`holdsFull`).
+ * A summary keeps `stub: true` (THE marker the save, the fill and the feed already know, PRO168), the short fields
+ * the board, filters and rules read (`SUMMARY_KEYS`, copied verbatim), and a computed `summary` object holding what
+ * the rules would otherwise read from the long fields. Every computed field comes from the same function the rule
+ * runs on a full ticket (cli/test/ticket-summary.test.js checks the parity), and the rules read a stub through
+ * small helpers that branch on `stub` (closedAtMs here; isStubEpic / hasHowToCheck / needsComputerUseOf in
+ * epic-ready.js; checkCounts / cardPreview / noticeOf below).
+ *
+ * Pure: no fs, no DOM, no clock (callers pass `now`).
+ */
+
+import { taskAsks } from './asks.js';
+import { taskInterpretations } from './interpretations.js';
+import { unsentNotes } from './review-notes.js';
+import { isStubEpic, hasHowToCheck, needsComputerUseOf } from './epic-ready.js';
+import { isDesignPick, isPickGate } from './pick-gate.js';
+
+const DAY = 86400000;
+/** = home-overview.js FINISHED_DAYS: Home's "Finished lately" reads history and result of tickets closed this recently. */
+export const KEEP_CLOSED_DAYS = 7;
+export const PREVIEW_MAX = 240;
+const NOTICE_MAX = 170;
+
+const SHIP_MOVES = new Set(['review', 'done']);
+const CLOSED = new Set(['done', 'archive']);
+const FINISHED = new Set(['done', 'archive', 'review']);
+const PR_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+/;
+const ms = v => { const n = Date.parse(v || ''); return Number.isFinite(n) ? n : null; };
+
+/** Copied onto a summary only when the ticket has them; `id`, `title` and `stub: true` always. All short. */
+export const SUMMARY_KEYS = [
+  'type', 'project', 'parentId', 'labels', 'updated', 'created', 'priority', 'checked', 'lane', 'model', 'reviewOf',
+  'blockedBy', 'assignee', 'energy', 'dueDate', 'startDate', 'snoozeUntil', 'custom', 'waitingOn', 'blocked',
+  'autoPriority', 'autoRank', 'estimateMinutes', 'loggedMinutes', 'color', 'subtasks', 'links', 'jiraKey', 'issueUrl',
+  'recurrence', 'originalId',
+];
+
+export function isStub(t) { return !!t && t.stub === true; }
+
+/** When a closed ticket last shipped or closed (ms): its last move into review or done, else its result's time; null when unknown. A summary carries it. */
+export function closedAtMs(task) {
+  const h = Array.isArray(task?.history) ? task.history : [];
+  for (let i = h.length - 1; i >= 0; i--) if (h[i] && SHIP_MOVES.has(h[i].to) && ms(h[i].at) !== null) return ms(h[i].at);
+  const at = ms(task?.result?.at);
+  if (at !== null) return at;
+  return isStub(task) && Number.isFinite(task.summary?.closedAt) ? task.summary.closedAt : null;
+}
+
+/** The card's note text: the description, or a summary's capped preview. */
+export function cardPreview(t) {
+  if (isStub(t)) return String(t.summary?.preview || '');
+  return String(t?.description || '');
+}
+
+/** The capped preview the board card shows for a description. */
+export function previewOf(description) {
+  const d = String(description || '').trim();
+  return d.length > PREVIEW_MAX ? `${d.slice(0, PREVIEW_MAX - 1).trimEnd()}…` : d;
+}
+
+/** First "What you'll notice" sentence of a description, else its first line (the Plan page's hover line). */
+export function noticeText(description) {
+  const text = String(description || '');
+  const m = /What you'll notice:\*{0,2}\s*([^\n]+)/i.exec(text);
+  const line = m ? m[1] : text.split('\n').find(l => l.trim() && !l.startsWith('#')) || '';
+  const clean = line.replace(/\*\*/g, '').trim();
+  const out = clean.charAt(0).toUpperCase() + clean.slice(1);
+  return out.length > NOTICE_MAX ? `${out.slice(0, NOTICE_MAX - 1).trimEnd()}…` : out;
+}
+
+/** The notice line of a ticket (a summary carries it). */
+export function noticeOf(t) {
+  return isStub(t) ? String(t.summary?.notice || '') : noticeText(t?.description);
+}
+
+/** Checks of a ticket: { total, done, open } (open: unticked and not handed to anyone). A summary carries the counts. */
+export function checkCounts(t) {
+  if (isStub(t)) {
+    const s = t.summary || {};
+    return { total: s.checksTotal || 0, done: (s.checksTotal || 0) - (s.checksUnticked || 0), open: s.checksOpen || 0 };
+  }
+  const checks = (Array.isArray(t?.checks) ? t.checks : []).filter(Boolean);
+  return {
+    total: checks.length,
+    done: checks.filter(c => c.checked).length,
+    open: checks.filter(c => !c.checked && !c.handedTo).length,
+  };
+}
+
+/** How many review notes a ticket has (a summary carries the count). */
+export function reviewNoteCount(t) {
+  return isStub(t) ? (t.summary?.reviewNotes || 0) : (Array.isArray(t?.reviewNotes) ? t.reviewNotes.length : 0);
+}
+
+/** How long a ticket's description is (a summary carries it): a cheap "did it change" signal. */
+export function descriptionLength(t) {
+  return isStub(t) ? (t.summary?.descriptionLength || 0) : String(t?.description || '').length;
+}
+
+function openInterpretationCount(t) {
+  const done = new Set((t?.resolvedAsks || []).filter(x => x && x.kind === 'interpretation').map(x => x.text));
+  return taskInterpretations(t).filter(r => !done.has(r)).length;
+}
+
+function hasHeldPr(t) {
+  return !!t?.heldPr?.pr || (Array.isArray(t?.checks) && t.checks.some(c => c?.heldPr?.pr));
+}
+
+/** The computed part of a summary. `t` is a full stored ticket. */
+export function summaryFields(t) {
+  const checks = (Array.isArray(t.checks) ? t.checks : []).filter(Boolean);
+  const links = Array.isArray(t.links) ? t.links : [];
+  const desc = String(t.description || '');
+  const closedAt = closedAtMs(t);
+  return {
+    checksTotal: checks.length,
+    checksUnticked: checks.filter(c => !c.checked).length,
+    checksOpen: checks.filter(c => !c.checked && !c.handedTo).length,
+    notesOpen: unsentNotes(t).length,
+    reviewNotes: Array.isArray(t.reviewNotes) ? t.reviewNotes.length : 0,
+    openAsks: taskAsks(t).length,
+    openInterps: openInterpretationCount(t),
+    hasDescription: desc.trim().length > 0,
+    descriptionLength: desc.length,
+    preview: previewOf(desc),
+    notice: noticeText(desc),
+    hasHowToCheck: hasHowToCheck(t),
+    needsComputerUse: needsComputerUseOf(t),
+    unrefinedEpic: isStubEpic(t),
+    closedAt,
+    linksCount: links.length,
+    prUrls: links.map(l => String(l?.url ?? l ?? '').trim()).filter(u => PR_URL.test(u)),
+    hasHeldPr: hasHeldPr(t),
+    hasDecisions: Array.isArray(t.decisions) && t.decisions.length > 0,
+  };
+}
+
+/** A ticket as a summary (a new object; `t` is not changed). A summary passed in comes back as it is. */
+export function summaryOf(t) {
+  if (isStub(t)) return t;
+  const out = { id: t.id, title: t.title, stub: true };
+  for (const k of SUMMARY_KEYS) if (t[k] !== undefined && t[k] !== null) out[k] = t[k];
+  // Kept as stubOf always did: needs-tal lines feed the Plan page's Unverified rows (shared/needs-tal-lines.js).
+  if (Array.isArray(t.result?.unverified) && t.result.unverified.length) out.result = { unverified: t.result.unverified };
+  out.summary = summaryFields(t);
+  return out;
+}
+
+/**
+ * True when a ticket must reach the page in full: the screens that are always on read its long fields or write to
+ * them. `sectionId` is the section it sits in; `underReview` is true when an ancestor is in review (reviewTag and the
+ * build-freshness rollup read the checks, result and links of a review ticket's descendants).
+ *   - in review or in progress (small and active), or under a review ticket
+ *   - done or archived within KEEP_CLOSED_DAYS (Home's "Finished lately")
+ *   - an open ask or interpretation, an unticked check (handed to someone or not), any check on open work,
+ *     an unsent review note
+ *   - a held PR on the ticket or on a check
+ *   - an open pick gate or design pick (the Plan page reads its links and decisions for the pick stage)
+ */
+export function holdsFull(t, sectionId, { now = Date.now(), keepDays = KEEP_CLOSED_DAYS, underReview = false } = {}) {
+  if (!t || isStub(t)) return false;
+  if (sectionId === 'review' || sectionId === 'in-progress' || underReview) return true;
+  if (CLOSED.has(sectionId)) {
+    const at = closedAtMs(t);
+    if (at !== null && at >= now - keepDays * DAY) return true;
+  }
+  // Any check on open work (the Checks page lists ticked ones too), any unticked check anywhere.
+  if ((t.checks || []).some(c => c && (!c.checked || !CLOSED.has(sectionId)))) return true;
+  if (unsentNotes(t).length) return true;
+  if (hasHeldPr(t)) return true;
+  if (taskAsks(t).length) return true;
+  if (openInterpretationCount(t)) return true;
+  if (!FINISHED.has(sectionId) && (isPickGate(t) || isDesignPick(t))) return true;
+  return false;
+}
+
+/**
+ * The ids of tickets with an ancestor in review. `sectionOf(id)` and `parentOf(id)` (the parent's id or null) read the
+ * document; `ids` are the tickets to ask about.
+ */
+export function underReviewIds(ids, { sectionOf, parentOf }) {
+  const memo = new Map(); // id -> has an ancestor in review
+  const has = (id) => {
+    const path = [];
+    const seen = new Set([id]);
+    let cur = parentOf(id);
+    let hit = false;
+    while (cur && !seen.has(cur)) {
+      if (sectionOf(cur) === 'review') { hit = true; break; }
+      if (memo.has(cur)) { hit = memo.get(cur); break; }
+      seen.add(cur);
+      path.push(cur);
+      cur = parentOf(cur);
+    }
+    for (const p of path) memo.set(p, hit); // the answer was found above every ticket on the path
+    return hit;
+  };
+  const out = new Set();
+  for (const id of ids) if (has(id)) out.add(id);
+  return out;
+}

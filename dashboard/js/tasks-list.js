@@ -3,6 +3,7 @@
 import { markChanged } from './tasks-io.js';
 import * as store from './ticket-store.js';
 import { openAskBlock } from '../../shared/asks.js';
+import { cardPreview } from '../../shared/ticket-summary.js';
 import { showStatus } from './state.js';
 import { moveTask } from './tasks-board.js';
 import { taskSectionId, todayStr, renderLinks, daysSince } from './tasks-parser.js';
@@ -382,6 +383,7 @@ function createListItem(task, section) {
   item.className = 'list-item' + (isSelected(task) ? ' selected' : '');
   item.draggable = true;
   item.dataset.taskId = task.id;
+  if (task.stub) item.dataset.stub = '1'; // PRO200: a summary; search asks the server about its full text
   item.tabIndex = 0;
 
   item.addEventListener('dragstart', (e) => {
@@ -517,10 +519,10 @@ function createListItem(task, section) {
     content.appendChild(parentBtn);
   }
 
-  if (task.description) {
+  if (cardPreview(task)) {
     const note = document.createElement('div');
     note.className = 'list-item-note';
-    note.innerHTML = renderLinks(task.description);
+    note.innerHTML = renderLinks(cardPreview(task)); // PRO200: a summary shows its preview
     note.addEventListener('click', (e) => {
       if (e.target.closest('a')) return;
       e.stopPropagation();
@@ -652,7 +654,12 @@ function createListItem(task, section) {
   return item;
 }
 
-function startEditingListNote(noteEl, task) {
+async function startEditingListNote(noteEl, task) {
+  // PRO200: a summary has no description to edit; load it first, or an edit would be merged away by the stored text.
+  if (task.stub) {
+    await store.ensureFull([task.taskId]);
+    if (task.stub || !noteEl.isConnected) { if (task.stub) showStatus(`Could not load ${task.taskId} in full; try again`); return; }
+  }
   const input = document.createElement('textarea');
   input.rows = 2;
   input.value = task.description || '';
@@ -793,10 +800,10 @@ function createArchiveListItem(task) {
   title.innerHTML = renderLinks(task.title);
   content.appendChild(title);
 
-  if (task.description) {
+  if (cardPreview(task)) {
     const note = document.createElement('div');
     note.className = 'list-item-note clamp';
-    note.innerHTML = renderLinks(task.description);
+    note.innerHTML = renderLinks(cardPreview(task));
     content.appendChild(note);
   }
 

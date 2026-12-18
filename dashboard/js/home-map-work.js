@@ -5,6 +5,7 @@
 // Chips and ids are the Plan page's (rp-chip, idButton); readiness is openEpicReadiness, as on the Plan page.
 
 import * as store from './ticket-store.js';
+import { closedAtMs } from '../../shared/ticket-summary.js';
 import { registerInspectorTab, getHomeConfig } from './home-state.js';
 import { onRunning, getRunning } from './home-running-data.js';
 import { boxEpics, mapStats, readinessById, epicRun } from './home-map-data.js';
@@ -66,7 +67,9 @@ function openTickets(doc, epicId) {
 
 function doneAt(epic) {
   const moves = (epic.history || []).filter(h => h.event === 'moved' && h.to === 'done' && h.at);
-  return String(moves.length ? moves[moves.length - 1].at : epic.updated || '').slice(0, 10);
+  if (moves.length) return String(moves[moves.length - 1].at).slice(0, 10);
+  const closed = epic.stub ? closedAtMs(epic) : null; // PRO200: a summary carries when it closed, not its history
+  return String(closed !== null ? new Date(closed).toISOString() : epic.updated || '').slice(0, 10);
 }
 
 function create(ctx) {

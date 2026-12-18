@@ -127,7 +127,7 @@ export function sections() {
   return (getState()?.sections || []).map(s => ({ id: s.id, name: s.name }));
 }
 
-/** True when the ticket is loaded in full (false for an archive stub or an unknown id). */
+/** True when the ticket is loaded in full (false for a summary or an unknown id). */
 export function isFull(id) {
   const row = get(id);
   return !!row && !isStub(row);
@@ -147,7 +147,7 @@ export function subscribe(fn) {
 /**
  * The tickets in the tasks.json doc shape ({ meta, sections: [{ id, tasks }] }) that the shared rules read
  * (readiness, review queue, asks, checks, Home counts). Built from the store's rows, so it is a query and
- * never a second copy kept elsewhere. Archive stubs carry no long fields; open-ticket views never need them.
+ * never a second copy kept elsewhere. Summaries (PRO200) carry no long fields, only `summary` (their computed counts).
  */
 export function doc() {
   const state = getState() || {};
@@ -192,6 +192,10 @@ export function doc() {
         history: t.history || [],
         created: t.created || undefined,
         updated: t.updated || undefined,
+        // PRO200: a summary row (no long fields) says so; the rules read its computed fields through the
+        // stub-aware helpers in shared/ticket-summary.js and shared/epic-ready.js.
+        stub: t.stub === true ? true : undefined,
+        summary: t.stub === true && t.summary ? t.summary : undefined,
       })),
     })),
   };
@@ -363,6 +367,11 @@ export function applyFeed(feed) {
   const ids = [...touched];
   if (ids.length || idx) notify(ids);
   return ids;
+}
+
+/** PRO200: ids of the tickets held in full (the change feed asks for those in full, so an opened ticket stays current). */
+export function fullIds() {
+  return list({ filter: row => !isStub(row) && !!row.taskId }).map(row => row.taskId);
 }
 
 /** Tests: forget the index and subscribers. */

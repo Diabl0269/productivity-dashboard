@@ -60,8 +60,9 @@ export async function handleTicketsSave(req, res, { dataRoot, corsHeaders, readB
 }
 
 /**
- * GET /api/tickets?ids=A,B,C or ?section=archive (PRO168): the full tickets the live slice shows as stubs.
- * Replies { tickets: [ticket], missing: [id] }; gzip when the client accepts it.
+ * GET /api/tickets?ids=A,B,C, ?section=archive or ?all=1 (PRO168, PRO200): the full tickets the live slice sends as
+ * summaries. `all=1` is every ticket (a whole-tracker save or backup fills every summary first). In the split layout
+ * `ids` reads only those tickets' files. Replies { tickets: [ticket], missing: [id] }; gzip when the client accepts it.
  */
 export async function handleTicketsGet(req, res, { dataRoot, corsHeaders, url }) {
   const send = (status, body) => {
@@ -83,21 +84,35 @@ export async function handleTicketsGet(req, res, { dataRoot, corsHeaders, url })
     if (tf.tasksLayout(dataRoot) === 'none') { send(404, { error: 'tasks.json not found' }); return; }
     const ids = url.searchParams.get('ids');
     const section = url.searchParams.get('section');
+    if (url.searchParams.get('all') === '1') {
+      send(200, { tickets: (tf.readTasksDoc(dataRoot).sections || []).flatMap((s) => s.tasks || []), missing: [] });
+      return;
+    }
     if (section !== null) {
       const sec = (tf.readTasksDoc(dataRoot).sections || []).find((s) => s.id === section);
       send(200, { tickets: sec ? sec.tasks : [], missing: [] });
       return;
     }
-    if (ids === null) { send(400, { error: 'give ?ids=A,B or ?section=archive' }); return; }
+    if (ids === null) { send(400, { error: 'give ?ids=A,B, ?section=archive or ?all=1' }); return; }
     const list = ids.split(',').filter(Boolean);
     if (!list.length || list.length > MAX_TICKET_IDS) { send(400, { error: `between 1 and ${MAX_TICKET_IDS} ids` }); return; }
     const bad = list.find((id) => !TICKET_ID.test(id));
     if (bad) { send(400, { error: `not a ticket id: ${bad}` }); return; }
-    const byId = new Map();
-    for (const sec of tf.readTasksDoc(dataRoot).sections || []) for (const t of sec.tasks || []) byId.set(t.id, t);
     const tickets = [];
     const missing = [];
-    for (const id of new Set(list)) (byId.has(id) ? tickets.push(byId.get(id)) : missing.push(id));
+    if (tf.tasksLayout(dataRoot) === 'split') {
+      // PRO200: one file per asked ticket, not the whole tracker (a ticket the index no longer lists is missing).
+      const listed = new Set();
+      for (const sec of tf.readTicketStore(dataRoot).index.sections || []) for (const id of sec.tasks || []) listed.add(id);
+      for (const id of new Set(list)) {
+        const t = listed.has(id) ? tf.readTicketFile(dataRoot, id) : null;
+        if (t) tickets.push(t); else missing.push(id);
+      }
+    } else {
+      const byId = new Map();
+      for (const sec of tf.readTasksDoc(dataRoot).sections || []) for (const t of sec.tasks || []) byId.set(t.id, t);
+      for (const id of new Set(list)) (byId.has(id) ? tickets.push(byId.get(id)) : missing.push(id));
+    }
     send(200, { tickets, missing });
   } catch (e) {
     send(e.status || 500, { error: e.message });

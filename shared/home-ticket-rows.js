@@ -37,6 +37,7 @@ import { needsTalLinesByEpic } from './needs-tal-lines.js';
 import { needsYou as sharedNeedsYou } from './home-needs-you.js';
 import { parseQuery, queryMatches, queryShowsDone, inRange } from './home-ticket-query.js';
 import { haystackText, labelsOf, modelOf } from './ticket-search.js';
+import { checkCounts, reviewNoteCount } from './ticket-summary.js';
 
 export const STATES = ['running', 'needs you', 'in review', 'ready', 'waiting', 'later', 'done'];
 export const GROUPS = ['none', 'place', 'epic', 'state', 'lane'];
@@ -191,7 +192,7 @@ export function ticketRows(doc, config, readinessById, running) {
       ...(pr ? { prUrl: pr } : {}),
       notesOpen: unsentNotes(t).length,
       idle: !run && running?.[t.id]?.state === 'idle', // a recent session or commit but nothing running now: a quiet mark, never "running"
-      checksOpen: (t.checks || []).filter(c => c && !c.checked && !c.handedTo).length,
+      checksOpen: checkCounts(t).open,
       blockedBy: openBlockers,
       asks,
       // PRO148: what the Tickets filters and query words read (the old Search tab's fields)
@@ -203,7 +204,9 @@ export function ticketRows(doc, config, readinessById, running) {
       snoozeUntil: t.snoozeUntil || '',
       custom: t.custom || null,
       blocked: !!t.blocked || openBlockers.length > 0,
-      notes: (t.reviewNotes || []).length,
+      notes: reviewNoteCount(t),
+      // PRO200: a summary row has no description; free text, has:note and has:check go to the server's search for it.
+      stub: t.stub === true,
     });
   }
   return rows;
@@ -239,12 +242,12 @@ export function filterRows(rows, f = {}) {
   const types = asSet(f.types);
   const place = f.place instanceof Set ? f.place : null;
   const showDone = !!f.showDone || states.has('done') || queryShowsDone(f.text);
-  // PRO201: archived rows are stubs (no description, notes or checks); `archiveHits` (ids the server's search found for
-  // the same words, plus has:note / has:check) decides their text, note and check filters. Null: match the stub as it is.
+  // PRO201, PRO200: summary rows (`stub`, any section) have no description; `archiveHits` (ids the server's search found
+  // for the same words, plus has:note / has:check) decides their text, note and check filters. Null: match the row as it is.
   const hits = f.archiveHits instanceof Set ? f.archiveHits : null;
   const wantsText = query.terms.length > 0 || query.words.length > 0 || !!f.hasCheck || !!f.hasNote;
   return rows.filter((r) => {
-    const viaServer = hits && wantsText && r.section === 'archive';
+    const viaServer = hits && wantsText && r.stub === true;
     if (r.state === 'done' && !showDone) return false;
     if (states.size && !stateMatches(r, states)) return false;
     if (types.size && !types.has(r.type)) return false;

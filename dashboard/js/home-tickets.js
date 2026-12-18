@@ -16,7 +16,6 @@ import { computeModel, loadViewState, saveViewState, writeUrl } from './home-tic
 import { createBar } from './home-tickets-bar.js';
 import { createTable } from './home-tickets-table.js';
 import { placeBoxId, el, setText } from './home-tickets-row.js';
-import { queryShowsDone } from '../../shared/home-ticket-query.js';
 import { createArchiveSearch } from './archive-search.js';
 import { isTaskDetailOpen } from './task-detail.js';
 import { isTaskCreateOpen } from './task-create.js';
@@ -39,7 +38,7 @@ function render(root, ctx) {
     wantTop: kept?.top || 0, // the table's scroll, applied once its rows are there
     ctx, root, vs: loadViewState(ctx.project()), folds: new Set(kept?.folds || []), model: null, timer: 0, unsubs: [], on: null,
   };
-  inst.archive = createArchiveSearch({ onChange: () => refresh(), onBusy: b => root.classList.toggle('ht-searching', b) });
+  inst.archive = createArchiveSearch({ section: '', onChange: () => refresh(), onBusy: b => root.classList.toggle('ht-searching', b) });
   root._ht = inst;
   root.classList.add('ht-view');
   root.setAttribute('data-hm-claims-slash', ''); // the command palette leaves "/" to this view's filter box
@@ -105,11 +104,11 @@ function render(root, ctx) {
 
   function refresh({ anim = 'none', reset = false } = {}) {
     if (!root.isConnected) return;
-    // PRO201: archived tickets are stubs (no description); the server finds the ones whose full text matches (debounced,
-    // no whole-archive download) and the table keeps those. The dot on the filter box is the quiet "searching".
+    // PRO201, PRO200: summary rows (archived or not hot) have no description; the server finds the ones whose full text
+    // matches (debounced, nothing downloaded in full) and the table keeps those. The dot on the filter box is the quiet "searching".
     const vsNow = inst.vs;
-    const wantArchive = (vsNow.text.trim() || vsNow.hasNote || vsNow.hasCheck) && (vsNow.showDone || vsNow.states.includes('done') || queryShowsDone(vsNow.text));
-    inst.archive.set(wantArchive ? `${vsNow.text} ${vsNow.hasNote ? 'has:note' : ''} ${vsNow.hasCheck ? 'has:check' : ''}` : '');
+    const wantServer = !!(vsNow.text.trim() || vsNow.hasNote || vsNow.hasCheck);
+    inst.archive.set(wantServer ? `${vsNow.text} ${vsNow.hasNote ? 'has:note' : ''} ${vsNow.hasCheck ? 'has:check' : ''}` : '');
     const model = computeModel(ctx, inst.vs, { folds: inst.folds, archiveHits: inst.archive.hits });
     inst.model = model;
     const placeName = selectedPlaceName(ctx);

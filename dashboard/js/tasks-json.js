@@ -317,6 +317,9 @@ export function loadTicketRow(t, sectionId) {
     ...cleanAsks(t),
     // PRO168: an archived ticket loaded as a one-line entry. Kept so a save never treats it as the full ticket.
     stub: t.stub === true,
+    // PRO200: a summary's computed fields (shared/ticket-summary.js). Always set, so a full ticket filled into a
+    // summary's row in place (assignRowInPlace) drops the old ones.
+    summary: t.stub === true && isPlainObject(t.summary) ? t.summary : null,
     section: sectionId,
   };
 }
@@ -419,7 +422,10 @@ export function serializeTicketRow(t) {
   if (typeof t.originalId === 'string' && t.originalId.trim()) {
     row.originalId = t.originalId.trim();
   }
-  if (t.stub === true) row.stub = true;
+  if (t.stub === true) {
+    row.stub = true;
+    if (isPlainObject(t.summary)) row.summary = t.summary; // never stored: the server save drops it
+  }
   return row;
 }
 

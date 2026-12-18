@@ -316,7 +316,12 @@ const server = http.createServer(async (req, res) => {
       // Tags first, then the tickets: the tags may be older than the tickets, never newer.
       const etag = tf.tasksEtag(DATA_ROOT);
       const etagGz = tf.tasksEtag(DATA_ROOT, { gzip: true });
-      const out = tf.tasksChangesSince(DATA_ROOT, since);
+      // PRO200: `full=A,B` names the tickets the page holds in full (opened ones): those come back in full, the rest
+      // as summaries unless they are hot. Ids are checked and the list capped like GET /api/tickets?ids=.
+      // `full=*`: the page holds everything in full (it filled every summary).
+      const fullParam = String(url.searchParams.get('full') || '');
+      const fullIds = fullParam === '*' ? '*' : fullParam.split(',').filter(id => /^[A-Z][A-Z0-9]{0,5}\d+$/.test(id)).slice(0, 500);
+      const out = tf.tasksChangesSince(DATA_ROOT, since, { fullIds });
       if (!out.reset && (out.changed.length || out.removed.length || out.index)) Object.assign(out, { etag, etagGz });
       res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(out));
