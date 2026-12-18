@@ -110,7 +110,8 @@ import { reportLinkProblem } from '../lib/report-link.js';
 import { wavFileRmsDb, clipLevelProblem } from '../lib/wav-level.js';
 import { toEvidenceRel, resolveEvidence, readReviewApps, pickReviewApp, registerReviewApp, resolveBuildApp, readScriptRoots, readAlwaysOnPorts } from '../lib/evidence.js';
 import { harnessNameProblem } from '../lib/harness-names.js';
-import { turnkeyCheckProblem, missingScriptPaths, turnkeyOpenChecksProblems } from '../../shared/turnkey-check.js';
+import { turnkeyCheckProblem, missingScriptPaths } from '../../shared/turnkey-check.js';
+import { openCheckFilingProblems, openCheckFilingLines, storedChecksProblem } from '../../shared/open-check-sweep.js';
 import { boardCheckProblem, boardAnsweredProblem, boardSweepProblems, mentionsBoard } from '../../shared/board-check.js';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -1512,6 +1513,22 @@ function cmdReview(argv) {
   // After --design-link / --add-link are on the ticket: FRO2771's board arrived in the review call itself.
   assertPickAnswered(task, fromSection.id, values['allow-unanswered-pick']);
 
+  // FRO2829: the card's checks filed before today's rules (FRO1921 no project, FRO2449 "run the ... test") reach Tal
+  // with it, so they pass the same filing rules now. --allow-check-owner keeps them, marked as accepted.
+  {
+    const cardIds = [task.id, epicOf(doc, task)?.task.id].filter(Boolean);
+    // The gates the new checks just passed, switched off the same way (CH_NO_CHECK_PROJECT_GATE / CH_NO_TURNKEY_GATE: this repo's fixture tests only).
+    const off = gatesOff ? ['project', 'turnkey'] : (process.env.CH_NO_TURNKEY_GATE === '1' ? ['turnkey'] : []);
+    const stale = openCheckFilingProblems(doc, { ids: cardIds, off, fixtures: gatesOff });
+    if (stale.length && !values['allow-check-owner']) die(storedChecksProblem(stale));
+    for (const r of stale) {
+      const c = findTask(doc, r.id)?.task.checks?.[r.n - 1];
+      if (c) c.ruleOverride = 'kept with --allow-check-owner';
+    }
+  }
+  // A check filed past a rule on purpose is not flagged again by the sweep.
+  const override = values['allow-check-owner'] ? 'filed with --allow-check-owner' : ((proofProblem || projectProblem) && forceReason ? `filed with --force: ${forceReason}` : null);
+  if (override) for (const item of checkItems) item.ruleOverride = override;
   if (result) task.result = result;
   if (evidenceRels.length) task.reviewEvidence = [...new Set([...(task.reviewEvidence || []), ...evidenceRels])];
   if ((proofProblem || projectProblem) && forceReason) task.forcedReview = { reason: forceReason, at: new Date().toISOString() };
@@ -2691,7 +2708,8 @@ function cmdChecks(argv) {
   const { values } = parse(argv, { json: { type: 'boolean', short: 'j' }, lint: { type: 'boolean' }, turnkey: { type: 'boolean' } });
   const doc = load();
   if (values.lint || values.turnkey) { // AGE214 / AGE215: sweeps over every open check; exit 1 when any offends
-    const lines = [...(values.lint ? boardSweepProblems(doc) : []), ...(values.turnkey ? turnkeyOpenChecksProblems(doc) : [])];
+    // FRO2829: --turnkey runs every filing rule `ch tasks review` applies (shared/open-check-sweep.js), not only the turnkey ones.
+    const lines = [...(values.lint ? boardSweepProblems(doc) : []), ...(values.turnkey ? openCheckFilingLines(doc) : [])];
     if (values.json) jsonOut({ problems: lines });
     else print(lines.length ? lines.join('\n') : 'Every open check passes.');
     if (lines.length) process.exitCode = 1;

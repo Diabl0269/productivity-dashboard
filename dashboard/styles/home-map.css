@@ -2,7 +2,6 @@
    Dots and chips are the Plan page's colours (--rp-c-*, rp-chip); everything else is base.css tokens. */
 
 .hmm { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.hmm [hidden] { display: none !important; } /* the chip and the book mark set display, which beats [hidden] */
 .hmm-bar { display: flex; align-items: center; gap: 10px; min-height: 30px; }
 
 /* Breadcrumb: System › Group › Area */
@@ -170,7 +169,6 @@
 .hmw-chips { display: inline-flex; gap: 4px; flex: none; }
 .hmw-chips .rp-chip { font-size: 11px; padding: 1px 7px; }
 .hmw-live { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-primary); }
-.hmw-live[hidden] { display: none; }
 .hmw-why { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-secondary); }
 .hmw-kids { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--hm-motion) var(--stagger-ease); }
 .hmw-open .hmw-kids { grid-template-rows: 1fr; }
@@ -190,7 +188,6 @@
 .hmm-health { flex: none; width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--rp-c-ready); }
 .hmm-health[data-state="late"] { background: var(--rp-c-partial); }
 .hmm-health[data-state="failed"], .hmm-health[data-state="off"] { background: var(--status-blocked); }
-.hmm-health[hidden] { display: none; }
 .hmm-head .hmm-health { margin-left: 2px; }
 
 /* AGE407: arrows between boxes, with their verb; AGE408: chips and the foot line; AGE409: lit and dimmed boxes */

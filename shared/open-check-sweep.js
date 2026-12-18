@@ -1,0 +1,81 @@
+/**
+ * shared/open-check-sweep.js — FRO2829 (kind check-tal-should-not-get): every filing rule, over stored checks.
+ *
+ * `ch tasks review` refuses a new check that breaks a filing rule, but a check filed before a rule existed stayed
+ * on its card and reached Tal (FRO1921 no project, FRO2449 "run the ... test", FRO2703 "sounds almost the same").
+ * This module runs the SAME rules over checks already stored, so the review gate and the sweep cannot drift:
+ * FILING_RULES is the one list, and filing-rules-sweep.test.js fails when `ch tasks review` calls a check rule
+ * that is not in it.
+ *
+ * Used by `ch tasks review` (the card a review touches: its own and its epic's open checks, before the card
+ * reaches Tal) and by `ch tasks checks --turnkey` (every open check). A check filed with `--allow-check-owner` or
+ * `--force` carries `ruleOverride` and is skipped, so an accepted exception is not flagged again.
+ * Pure (no fs, no DOM).
+ */
+
+import { checkOwnerProblem, checkWorthReviewerProblems, listenCheckProblem, soundCheckNamesClipsProblem, checkProjectGateProblem } from './review.js';
+import { turnkeyCheckProblems } from './turnkey-check.js';
+import { openCheckEntries } from './check-entries.js';
+
+const first = (s) => (s ? String(s).split('\n')[0].replace(/^\d+ (?:check|listening check)\(s\) /, '') : null);
+
+/**
+ * The rules `ch tasks review` applies to a new check, each as (check, ctx) => string[]. The names are the
+ * functions the review gate calls (the drift test matches them against cli/commands/tasks.js).
+ */
+export const FILING_RULES = [
+  { name: 'checkOwnerProblem', run: (c) => [checkOwnerProblem(c.text, c)].filter(Boolean) },
+  { name: 'checkWorthReviewerProblems', run: (c, ctx) => checkWorthReviewerProblems([c], { existing: ctx.existing || [], fixtures: !!ctx.fixtures }).map(l => l.replace(/^check 1 \(".*?"\): /s, '')) },
+  { name: 'listenCheckProblem', run: (c) => [listenCheckProblem(c)].filter(Boolean) },
+  { name: 'soundCheckNamesClipsProblem', run: (c) => [first(soundCheckNamesClipsProblem([c]))].filter(Boolean) },
+  { name: 'checkProjectGateProblem', gate: 'project', run: (c) => [first(checkProjectGateProblem([c]))].filter(Boolean) },
+  { name: 'turnkeyCheckProblem', gate: 'turnkey', run: (c, ctx) => turnkeyCheckProblems([c], ctx).map(l => l.replace(/^check 1 \(".*?"\): /s, '')) },
+];
+
+/**
+ * Every filing rule's problems with one stored check ([] when it passes, or when it was filed with an override).
+ * `ctx.off` names gates switched off the way `ch tasks review` switches them off for this repo's own fixture tests
+ * (`project`, `turnkey`); `ctx.fixtures` is checkWorthReviewerProblems' own switch. Sessions run with every gate on.
+ */
+export function checkFilingProblems(check, ctx = {}) {
+  if (!check || check.ruleOverride) return [];
+  const off = new Set(ctx.off || []);
+  return FILING_RULES.filter(r => !(r.gate && off.has(r.gate))).flatMap(r => r.run(check, ctx));
+}
+
+const contextOf = (e, siblings, opts) => ({
+  off: opts.off, fixtures: opts.fixtures,
+  labels: [...(e.task.labels || []), ...(e.epic?.labels || [])],
+  project: e.task.project || e.epic?.project || null,
+  existing: siblings.filter(s => s !== e.check),
+});
+
+/**
+ * Open checks (shared/check-entries.js) that break a filing rule: [{ id, n, text, problems }].
+ * `ids` limits the sweep to those tickets' own checks (a review's card and its epic); `off` and `fixtures` as above.
+ */
+export function openCheckFilingProblems(doc, { ids = null, off = [], fixtures = false } = {}) {
+  const entries = openCheckEntries(doc).filter(e => !ids || ids.includes(e.task.id));
+  const out = [];
+  for (const e of entries) {
+    const siblings = entries.filter(x => x.task === e.task || x.task === e.epic || x.epic === e.task).map(x => x.check);
+    const problems = checkFilingProblems(e.check, contextOf(e, siblings, { off, fixtures }));
+    if (problems.length) out.push({ id: e.task.id, n: e.n, text: String(e.check.text || ''), problems });
+  }
+  return out;
+}
+
+/** One line per problem, `<id>#<n> "<text>": <problem>`, as `ch tasks checks --turnkey` prints them. */
+export function openCheckFilingLines(doc, opts) {
+  return openCheckFilingProblems(doc, opts).flatMap(r => r.problems.map(p => `${r.id}#${r.n} ("${r.text.slice(0, 80)}"): ${p}`));
+}
+
+/** The refusal for `ch tasks review` when the card's stored checks break a rule, or null. */
+export function storedChecksProblem(rows) {
+  if (!rows.length) return null;
+  return `${rows.length} check(s) already on this card break a filing rule and would reach Tal as they are:\n`
+    + rows.map(r => `  - ${r.id}#${r.n} "${r.text.slice(0, 90)}"\n${r.problems.map(p => `      ${p}`).join('\n')}`).join('\n')
+    + '\nSettle each before the card goes to Tal: fix what the line says (attach it with `ch tasks update <id> --check-project N=... / --check-video N=... / --check-no-project N="<why>"`), '
+    + 'verify it yourself and drop it (`--remove-check N`, the result goes in the review\'s --tests), or rewrite it (`--remove-check N`, then file it again on this review). '
+    + '(--allow-check-owner keeps them and marks them as accepted.)';
+}

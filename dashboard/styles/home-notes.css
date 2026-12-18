@@ -21,7 +21,6 @@
   transition: opacity 160ms var(--stagger-ease, ease), transform 160ms var(--stagger-ease, ease);
 }
 .hn-box.hn-open { opacity: 1; transform: none; }
-.hn-box[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .hn-box { transition: none; } }
 
 .hn-input {

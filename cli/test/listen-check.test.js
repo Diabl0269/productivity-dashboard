@@ -12,9 +12,8 @@ test('a sound check without a listen-for sentence or with filter jargon is refus
   assert.match(listenCheckProblem({ audio, text: 'Listen for the harmonics. Same?' }), /harmonics/);
 });
 
-test('plain words, a same-sound claim and checks without a clip pass', () => {
+test('plain words and checks without a clip pass', () => {
   assert.equal(listenCheckProblem({ audio, text: 'Listen for the first half second: is the new take brighter?' }), null);
-  assert.equal(listenCheckProblem({ audio, text: 'The two takes should sound the same. Do they?' }), null);
   assert.equal(listenCheckProblem({ text: 'Is the knee of the curve readable?' }), null);
 });
 
@@ -24,4 +23,9 @@ test('a pick over several clips says what to reply with (FRO2678)', () => {
   assert.match(listenCheckProblem(check('Listen for a deeper croak. Which sounds most like a frog?')), /Reply with/);
   assert.equal(listenCheckProblem(check('Listen for a deeper croak. Which is it? Reply with low, lower or none.')), null);
   assert.equal(listenCheckProblem(check('Listen for a deeper croak. Is low deeper than lower?')), null);
+});
+
+test('a same-sound claim is a measurement, not a check (FRO2829: FRO2703, FRO2579)', () => {
+  assert.match(listenCheckProblem({ audio, text: 'The two takes should sound the same. Do they?' }), /"no difference" is a measurement/);
+  assert.match(listenCheckProblem({ audio, text: 'Listen for the release: does it sound almost the same?' }), /measurement/);
 });

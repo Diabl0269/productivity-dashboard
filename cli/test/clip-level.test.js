@@ -82,7 +82,7 @@ function homeWith(files) {
   return home;
 }
 
-const TEXT = 'Listen for ours and theirs: both should sound the same, at the same level';
+const TEXT = 'Listen for ours and theirs: is ours as bright as theirs, at the same level?';
 function review(home, clips, extra = []) {
   const args = ['tasks', 'review', 'T1', '--shipped', 'x', '--check', TEXT];
   for (const [label, f] of clips) args.push('--check-audio', `1=${label}=T1/${f}`);

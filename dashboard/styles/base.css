@@ -415,6 +415,10 @@ button.primary:disabled {
 
 /* Utility class replacing style.display toggle */
 .hidden { display: none !important; }
+/* FRO2829: any author `display` (the button system's inline-flex above, a chip's flex) beats the browser's own
+   [hidden] rule, so `el.hidden = true` left a control on screen that did nothing ("Run site and open" on every
+   held check). One global rule instead of a [hidden] patch per selector; dashboard-css-hidden.test.js guards it. */
+[hidden] { display: none !important; }
 
 /* ── Save / secondary action buttons ── */
 button#saveBtn, button.primary {

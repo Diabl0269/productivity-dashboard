@@ -50,7 +50,6 @@
 .hm-q-error { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--urgency-today); }
 .hm-q-toast { display: flex; align-items: baseline; gap: 10px; font-size: 12.5px; color: var(--text-secondary); }
 .hm-q-toast-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hm-q-card [hidden] { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .hm-q-row, .hm-q-drop, .hm-q-done, .hm-q-undo { transition: none !important; }
@@ -74,4 +73,3 @@
 }
 .hm-ov-tip p { margin: 0; }
 .hm-ov-tip p:first-child { font-weight: 700; }
-.hm-ov-tip[hidden] { display: none; }

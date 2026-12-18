@@ -201,7 +201,13 @@ const mediaCount = c => ['video', 'audio', 'image'].filter(k => c && c[k]).lengt
 /** FRO2246: a check that names a design board (not the app's own canvas or a sound design). */
 export const DESIGN_BOARD_RE = /\b(?:story|design|mood|review)\s*boards?\b|\bdesign (?:canvas|round|picks?|options?)\b|\bboard (?:round|option|pick)s?\b/i;
 const FILE_EXTS = String.raw`(?:wav|mp3|flac|ogg|m4a|mp4|mov|png|jpe?g|agsproj)`;
+const NO_DIFFERENCE_REASON = 'a check whose answer is "no difference" is a measurement: measure it (null test, level match) and put the numbers in --tests; a check asks Tal what changed';
 const CHECK_EVIDENCE_RULES = [
+  {
+    reason: NO_DIFFERENCE_REASON,
+    needs: false,
+    re: { test: (t) => NO_DIFFERENCE_RE.test(t) },
+  },
   {
     reason: 'this is a measured result, not a check: put it in --tests',
     needs: false,
@@ -386,7 +392,10 @@ export function checkWorthReviewerProblems(items, { existing = [], fixtures = fa
 }
 
 // AGE332 (Tal: "not sure what bump you're talking about"): a check with a clip is read by someone listening, not by a DSP engineer.
-const LISTEN_FOR_RE = /\blisten for\b|\bshould sound the same\b/i;
+const LISTEN_FOR_RE = /\blisten for\b/i;
+// FRO2829 (FRO2703 "sounds almost the same", FRO2579 "both sound the same"): a check whose expected answer is "no
+// difference" is a measurement (a null test, a level match): the session measures it and puts the numbers in --tests.
+export const NO_DIFFERENCE_RE = /\b(?:should|will|must|do(?:es)?|they|both|two|it)\s+(?:still\s+)?sound\s+(?:(?:almost|nearly|about|roughly|exactly|basically|just)\s+)?(?:the\s+same|identical|alike)\b|\bsounds?\s+(?:(?:almost|nearly|about|roughly|exactly|basically|just)\s+)?(?:the\s+same|identical)\b|\bno\s+(?:audible\s+)?difference\b|\b(?:can(?:'|no)?t|cannot)\s+hear\s+(?:a|any)\s+difference\b/i;
 const LISTEN_JARGON_RE = /\b(?:resonant bump|knee|harmonics?)\b/i;
 // FRO2678 (Tal: "not sure what exactly i should pick"): a pick among several clips says which words to answer with.
 const WHICH_RE = /\bwhich\b/i;
@@ -398,7 +407,8 @@ export function listenCheckProblem(check) {
   const text = String(check.text ?? '');
   const jargon = LISTEN_JARGON_RE.exec(text);
   if (jargon) return `says "${jargon[0]}": use everyday words for what the ear hears (where in the clip, brighter, thinner, louder)`;
-  if (!LISTEN_FOR_RE.test(text)) return 'a sound check says what to listen for: add "Listen for <where in the clip and what each side does>", or "the two should sound the same"';
+  if (NO_DIFFERENCE_RE.test(text)) return NO_DIFFERENCE_REASON;
+  if (!LISTEN_FOR_RE.test(text)) return 'a sound check says what to listen for: add "Listen for <where in the clip and what each side does>"';
   if ((check.clips?.length || 0) >= 3 && WHICH_RE.test(text) && !REPLY_WITH_RE.test(text)) {
     return 'asks "which" over several clips without saying what to answer: add "Reply with <the names to choose from, or none>" and what the choice changes';
   }
@@ -773,7 +783,7 @@ export function groupChecksByProject(checks) {
 }
 
 /**
- * Add checks (strings or { text, project?, video?, audio?, clips?, noRef?, noVideo?, agentVerified?, heldPr? }), skipping texts already on the ticket.
+ * Add checks (strings or { text, project?, video?, audio?, clips?, noRef?, noVideo?, agentVerified?, heldPr?, ruleOverride? }), skipping texts already on the ticket.
  * A text already present keeps its tick but gains a project/video it lacked. Returns how many were added.
  */
 export function addChecks(task, texts, { now = new Date().toISOString() } = {}) {
@@ -797,6 +807,7 @@ export function addChecks(task, texts, { now = new Date().toISOString() } = {}) 
       if (input.project && have.noProject) delete have.noProject;
       if (input.agentVerified && !have.agentVerified) have.agentVerified = input.agentVerified;
       if (input.heldPr && !have.heldPr) have.heldPr = { ...input.heldPr };
+      if (input.ruleOverride && !have.ruleOverride) have.ruleOverride = input.ruleOverride;
       continue;
     }
     const check = { text, checked: false, addedAt: now };
@@ -806,6 +817,7 @@ export function addChecks(task, texts, { now = new Date().toISOString() } = {}) 
     if (input.taste) check.taste = true;
     if (input.noVideo && !check.video) check.noVideo = input.noVideo;
     if (input.noProject && !check.project) check.noProject = input.noProject;
+    if (input.ruleOverride) check.ruleOverride = String(input.ruleOverride); // FRO2829: filed past a rule on purpose
     if (input.agentVerified) check.agentVerified = input.agentVerified;
     if (input.heldPr) check.heldPr = { ...input.heldPr };
     task.checks.push(check);
