@@ -235,6 +235,6 @@ test('CLI: --same-judgement with no match is refused; --link-check links a check
   assert.deepEqual(taskOf(dir, 'T1').asks[0].checkRefs, [{ id: 'T9', text: 'T1: In the Synth editor, the Width knob: one cable gives full width' }]);
   assert.equal(run(['tasks', 'answer', 'T1', 'yes'], dir).status, 0);
   assert.equal(taskOf(dir, 'T9').checks[0].checked, true);
-  r = run([...ASK2, '--link-check', 'T9:1'], dir);
+  r = run([...ASK2, '--link-check', 'T9:1', '--not-same', 'asked again on purpose'], dir);
   assert.match(r.stderr, /already ticked/);
 });

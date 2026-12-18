@@ -306,10 +306,10 @@ test('ch tasks move to in-progress records estimateAtStart in history (kept thro
     assert.equal(run(dir, 'tasks', 'move', 'T1', 'in-progress').status, 0);
     const ev = hist(dir, 'T1').find(h => h.event === 'moved' && h.to === 'in-progress');
     assert.deepEqual(ev.estimateAtStart, { median: 3.5, p75: 4.75, n: 6, group: 'model:sonnet · task · pa · lane l' });
-    assert.equal(run(dir, 'tasks', 'move', 'T1', 'review').status, 0);
+    assert.equal(run(dir, 'tasks', 'move', 'T1', 'done').status, 0);
     const after = hist(dir, 'T1');
     assert.ok(after.find(h => h.to === 'in-progress').estimateAtStart, 'survives later saves');
-    assert.equal(after.find(h => h.to === 'review').estimateAtStart, undefined);
+    assert.equal(after.find(h => h.to === 'done').estimateAtStart, undefined);
     assert.equal(run(bare, 'tasks', 'move', 'T1', 'in-progress').status, 0);
     assert.equal(hist(bare, 'T1').find(h => h.to === 'in-progress').estimateAtStart, undefined);
   } finally {

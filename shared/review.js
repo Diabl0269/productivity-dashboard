@@ -1025,11 +1025,27 @@ export function isMechanicalVerified(c) {
   return !!c && c.agentVerified?.result === 'pass' && !c.video && !c.audio && !c.project && !c.taste && !c.heldPr;
 }
 
-/** Does anything on `epic` still need Tal: a check that is not mechanical-verified, a left line or an unverified line? */
+/**
+ * Does anything on `epic` still need Tal: a check that is not mechanical-verified, an open ask or a `needs-tal:`
+ * Unverified line? PRO205 (Tal, 2026-12-16): plain left / tried lines are not his to act on, so they no longer
+ * hold a card in review (they stay on the ticket); a card with nothing to tick and no question just hangs.
+ */
 export function epicNeedsTal(epic) {
   return (epic.checks || []).some(c => !isMechanicalVerified(c))
-    || (epic.result?.left || []).length > 0
-    || (epic.result?.unverified || []).length > 0;
+    || (epic.asks || []).some(a => a && a.state === 'open')
+    || hasNeedsTalLine(epic);
+}
+
+/**
+ * PRO205: a ticket (or epic) that would sit in review with 0 checks, no open ask, no `needs-tal:` line, no unsent
+ * note and no open subtask has nothing for Tal: it goes to Done on every path into review.
+ */
+export function nothingForTal(task) {
+  return (task?.checks || []).length === 0
+    && !(task.asks || []).some(a => a && a.state === 'open')
+    && !hasNeedsTalLine(task)
+    && !hasUnsentNotes(task)
+    && !(task.subtasks || []).some(st => st && !st.checked);
 }
 
 /** Tick the mechanical-verified checks of an epic that closes without Tal. Returns how many. */

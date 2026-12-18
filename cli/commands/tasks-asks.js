@@ -13,6 +13,7 @@
  */
 
 import path from 'node:path';
+import { answeredBefore, answeredBeforeMessage } from '../../shared/answered-before.js';
 import { parse } from '../lib/args.js';
 import { print, jsonOut, ok, die, printErr } from '../lib/output.js';
 import { load, save, findTask, todayStr, nextId } from '../lib/tasks-store.js';
@@ -105,6 +106,11 @@ export async function cmdAsk(argv) {
   // PRO90: one judgement, one card: a question that repeats an unticked check on the ticket or its epic links to it or says it differs.
   if (values['same-judgement'] && values['not-same'] !== undefined) die('ask: pass --same-judgement or --not-same, not both');
   if (values['not-same'] !== undefined && !values['not-same'].trim()) die('ask: --not-same needs a reason: --not-same "<why these are different judgements>"');
+  // PRO209: what Tal already answered, decided or dismissed here comes first; a merge ask is about a PR, not a topic.
+  if (!values['merge-pr'] && values['not-same'] === undefined) {
+    const prior = answeredBefore(doc, task, text, values.details);
+    if (prior.length) die(`ask: ${answeredBeforeMessage(prior)}`);
+  }
   const entries = checkEntries(doc, task);
   const overlaps = overlapsForAsk({ text, details: values.details, mergePr: values['merge-pr'] }, entries);
   const linked = (values['link-check'] || []).map((spec) => {

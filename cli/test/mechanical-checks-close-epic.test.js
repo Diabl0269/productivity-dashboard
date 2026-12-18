@@ -32,12 +32,13 @@ test('isMechanicalVerified: only a passed run verification with no clip, audio, 
   }
 });
 
-test('epicNeedsTal: left and unverified lines and unverified checks still need him', () => {
+test('epicNeedsTal: unverified checks, open asks and needs-tal lines need him; plain left and unverified lines do not (PRO205)', () => {
   assert.equal(epicNeedsTal({ checks: [check({ agentVerified: av() })] }), false);
   assert.equal(epicNeedsTal({ checks: [] }), false);
   assert.equal(epicNeedsTal({ checks: [check()] }), true);
   assert.equal(epicNeedsTal({ checks: [check({ agentVerified: av(), taste: true })] }), true);
-  assert.equal(epicNeedsTal({ checks: [], result: { left: ['x'] } }), true);
+  assert.equal(epicNeedsTal({ checks: [], result: { left: ['x'] } }), false);
+  assert.equal(epicNeedsTal({ checks: [], result: { unverified: ['tried: hardware: y'] } }), false);
   assert.equal(epicNeedsTal({ checks: [], result: { unverified: ['needs-tal: hardware: y'] } }), true);
 });
 
