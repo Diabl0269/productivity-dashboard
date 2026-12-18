@@ -66,12 +66,16 @@ async (page) => {
     window.__t = t;
     window.__card = document.querySelector('#board .task-card');
     d.openTaskDetail(t, { focusTitle: false });
-    window.__kept = ['.td-header', '#tdTitle', '.td-focus-strip', '.td-tabs', '.td-tab-panes', '[data-field-id="priority"]', '[data-field-id="status"]', '.td-form-footer']
-      .map((s) => [s, document.querySelector(s)]);
-    document.querySelector('#tdTitle').focus();
     return { stub: t.stub === true };
   });
   ok(opened.stub, 'the archived ticket opened as a stub');
+  // PRO200: the window waits up to 150 ms for the full text; a slower fetch draws it with a loader.
+  await page.locator('#tdBody .load-wait').first().waitFor({ state: 'attached' });
+  await page.evaluate(() => {
+    window.__kept = ['.td-header', '#tdTitle', '.td-focus-strip', '.td-tabs', '.td-tab-panes', '[data-field-id="priority"]', '[data-field-id="status"]', '.td-form-footer']
+      .map((s) => [s, document.querySelector(s)]);
+    document.querySelector('#tdTitle').focus();
+  });
   await page.waitForTimeout(600);
   const essentials = '[data-pane="essentials"]';
   ok(await page.evaluate((s) => getComputedStyle(document.querySelector(`${s} > .load-wait`)).opacity === '1', essentials), 'the ticket shows a loader while waiting');
