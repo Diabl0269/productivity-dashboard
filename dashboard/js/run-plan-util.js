@@ -1,6 +1,7 @@
 // run-plan-util.js — small helpers the Plan page's modules share (run-plan-review, -notes-bar, -lanes,
 // -hover, -page). No module state: everything a page owns lives on its ctx (run-plan-page.js).
 
+import * as store from './ticket-store.js';
 import { threadLink } from '../../shared/run-plan.js';
 import { idButton } from './ticket-id-button.js';
 
@@ -13,19 +14,14 @@ export function el(tag, className, text) {
 
 /** The ticket (dashboard shape) with this id in `state`, or null. */
 export function findTicketIn(state, id) {
-  for (const list of Object.values(state?.tasks || {})) {
-    const task = (list || []).find(t => t.taskId === id);
-    if (task) return task;
-  }
-  return null;
+  return state ? store.get(id) : null;
 }
 
 /** Section name a ticket sits in, or ''. */
 export function sectionNameOf(state, id) {
-  for (const [secId, list] of Object.entries(state?.tasks || {})) {
-    if ((list || []).some(t => t.taskId === id)) return (state.sections || []).find(s => s.id === secId)?.title || secId;
-  }
-  return '';
+  const secId = state ? store.sectionOf(id) : null;
+  if (!secId) return '';
+  return (state.sections || []).find(s => s.id === secId)?.title || secId;
 }
 
 /** "Co-task: pick the layout" -> "Pick the layout". */

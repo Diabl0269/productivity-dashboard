@@ -1,6 +1,7 @@
 // tasks-list.js - List view rendering
 
 import { markChanged } from './tasks-io.js';
+import * as store from './ticket-store.js';
 import { openAskBlock } from '../../shared/asks.js';
 import { showStatus } from './state.js';
 import { moveTask } from './tasks-board.js';
@@ -9,7 +10,6 @@ import { openTaskDetail } from './task-detail.js';
 import {
   DEFAULT_TICKET_TYPE_ID,
   getTicketType,
-  findTaskByTaskId,
   escapeHtml,
   resolveTaskColor,
 } from './ticket-types.js';
@@ -43,7 +43,7 @@ export function setListCallbacks({ stateFn, renderFn }) {
 
 export function renderList() {
   const state = getState();
-  const { sections, tasks, quickAddSection } = state;
+  const { sections, quickAddSection } = state;
   const listView = document.getElementById('listView');
 
   // Save scroll positions of existing sections before clearing
@@ -82,12 +82,11 @@ export function renderList() {
     if (e.key === 'Enter' && quickInput.value.trim()) {
       const title = quickInput.value.trim();
       const currentSection = getState().quickAddSection;
-      if (!tasks[currentSection]) tasks[currentSection] = [];
 
       // Auto-assign next task ID
       const nextTaskId = computeNextTaskId(getState());
 
-      tasks[currentSection].unshift({
+      const row = {
         id: Date.now() + Math.random(),
         title,
         description: '',
@@ -110,10 +109,11 @@ export function renderList() {
         estimateMinutes: null,
         history: [],
         taskId: nextTaskId
-      });
-      appendHistory(tasks[currentSection][0], { event: 'created', to: currentSection });
+      };
+      appendHistory(row, { event: 'created', to: currentSection });
+      store.add(row, { section: currentSection, index: 0 });
       quickInput.value = '';
-      markChanged(tasks[currentSection][0]);
+      store.update(nextTaskId, { updated: todayStr() });
       getRenderTasks()();
       setTimeout(() => document.getElementById('quickAddInput')?.focus(), 10);
     }
@@ -126,7 +126,7 @@ export function renderList() {
   // Render each section
   const passesFacets = makeFacetPredicate();
   sections.forEach(section => {
-    let rawTasks = tasks[section.id] || [];
+    let rawTasks = store.list({ section: section.id });
     if (hasActiveFacets()) {
       rawTasks = rawTasks.filter(passesFacets);
     }
@@ -365,16 +365,14 @@ export function toggleTaskComplete(task) {
     const why = openAskBlock(task); // AGE98: an open ask is answered or dismissed first
     if (why) { showStatus(why.replace(/`/g, '')); return; }
   }
-  task.checked = task.section === 'review' ? true : !task.checked;
+  store.update(task.taskId, { checked: task.section === 'review' ? true : !task.checked });
   if (task.checked) {
-    task.updated = todayStr();
+    store.update(task.taskId, { updated: todayStr() });
     moveTask(task.id, 'done', 0);
   } else if (task.section === 'done') {
-    const { sections } = getState();
-    const target = sections.find(s => s.id !== 'done' && s.id !== 'archive' && s.id !== 'backlog');
+    const target = store.sections().find(s => s.id !== 'done' && s.id !== 'archive' && s.id !== 'backlog');
     moveTask(task.id, target ? target.id : task.section, 0);
   } else {
-    markChanged(task);
     getRenderTasks()();
   }
 }
@@ -436,9 +434,8 @@ function createListItem(task, section) {
     e.stopPropagation();
     const cycle = { low: 'medium', medium: 'high', high: 'low' };
     const prev = task.priority || 'medium';
-    task.priority = cycle[prev];
-    appendHistory(task, { event: 'priority', from: prev, to: task.priority });
-    markChanged(task);
+    appendHistory(task, { event: 'priority', from: prev, to: cycle[prev] });
+    store.update(task.taskId, { priority: cycle[prev] });
     getRenderTasks()();
   };
   priorityDot.addEventListener('click', cyclePriority);
@@ -459,7 +456,7 @@ function createListItem(task, section) {
 
   const state = getState() || {};
   const tt = getTicketType(state.ticketTypes, task.type);
-  const color = resolveTaskColor(task, state.ticketTypes, state.tasks);
+  const color = resolveTaskColor(task, state.ticketTypes, store.rowsBySection());
   item.style.borderLeft = `3px solid ${color}`;
 
   const typeBadge = document.createElement('span');
@@ -481,7 +478,7 @@ function createListItem(task, section) {
   const metaWrap = document.createElement('span');
   metaWrap.className = 'list-item-meta';
   const staleDays = (window.dashboardConfig && window.dashboardConfig.staleDays) || 14;
-  metaWrap.innerHTML = blockedIndicatorHtml(task, state.tasks)
+  metaWrap.innerHTML = blockedIndicatorHtml(task, store.rowsBySection())
     + dueBadgeHtml(task)
     + jiraKeyBadgeHtml(task)
     + recurrenceBadgeHtml(task)
@@ -499,12 +496,12 @@ function createListItem(task, section) {
   content.appendChild(titleRow);
 
   if (task.parentId) {
-    const parent = findTaskByTaskId(state.tasks, task.parentId);
+    const parent = store.get(task.parentId);
     const parentBtn = document.createElement('button');
     parentBtn.type = 'button';
     parentBtn.className = 'task-parent-link';
     if (parent) {
-      const pColor = resolveTaskColor(parent, state.ticketTypes, state.tasks);
+      const pColor = resolveTaskColor(parent, state.ticketTypes, store.rowsBySection());
       parentBtn.innerHTML = `<span class="task-parent-swatch" style="background:${escapeHtml(pColor)}"></span>`
         + `<span class="task-parent-id">${escapeHtml(parent.taskId)}</span>`
         + `<span class="task-parent-title">${escapeHtml(parent.title)}</span>`;
@@ -576,7 +573,7 @@ function createListItem(task, section) {
       const toggleSt = (e) => {
         e.stopPropagation();
         st.checked = !st.checked;
-        markChanged(task);
+        store.update(task.taskId, { subtasks: task.subtasks });
         getRenderTasks()();
       };
       stCheckbox.addEventListener('click', toggleSt);
@@ -669,8 +666,7 @@ function startEditingListNote(noteEl, task) {
   const saveEdit = () => {
     if (saved) return;
     saved = true;
-    task.description = input.value.trim();
-    markChanged(task);
+    store.update(task.taskId, { description: input.value.trim() });
     getRenderTasks()();
   };
 
@@ -706,7 +702,7 @@ function startEditingListSubtask(subtaskEl, task, idx) {
     const newText = input.value.trim();
     if (newText) { task.subtasks[idx].text = newText; }
     else { task.subtasks.splice(idx, 1); }
-    markChanged(task);
+    store.update(task.taskId, { subtasks: task.subtasks });
     getRenderTasks()();
   };
 
@@ -741,7 +737,7 @@ function startAddingListSubtask(el, task) {
     if (text) {
       if (!task.subtasks) task.subtasks = [];
       task.subtasks.push({ text, checked: false });
-      markChanged(task);
+      store.update(task.taskId, { subtasks: task.subtasks });
     }
     getRenderTasks()();
   };
@@ -769,8 +765,7 @@ function startEditingListItem(titleEl, task) {
     saved = true;
     const newTitle = input.value.trim();
     if (newTitle && newTitle !== task.title) {
-      task.title = newTitle;
-      markChanged(task);
+      store.update(task.taskId, { title: newTitle });
     }
     getRenderTasks()();
   };

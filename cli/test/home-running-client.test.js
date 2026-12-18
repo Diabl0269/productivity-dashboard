@@ -26,6 +26,13 @@ const doc = {
     ],
   }],
 };
+// home-where reads tickets through the store (PRO198): hold the same tickets as rows.
+const { initTicketStore } = await import('../../dashboard/js/ticket-store.js');
+const storeState = {
+  sections: doc.sections.map(s => ({ id: s.id, name: s.id })),
+  tasks: Object.fromEntries(doc.sections.map(s => [s.id, s.tasks.map(t => ({ ...t, taskId: t.id, id: Math.random() }))])),
+};
+initTicketStore({ stateFn: () => storeState });
 const ctxWith = (area) => ({ selection: () => ({ project: 'bakery', group: area ? 'shop' : null, area, part: null }), config: () => config, doc: () => doc });
 
 test('selectedEpicIds is null without a selection and the place\'s epics with one', () => {

@@ -1,11 +1,12 @@
 // tasks-board.js - Board rendering, card creation, column creation, drag-drop for board view
 
 import { markChanged } from './tasks-io.js';
+import * as store from './ticket-store.js';
 import { taskSectionId, todayStr, renderLinks, daysSince } from './tasks-parser.js';
 import { openTaskDetail, refreshTaskDetailIfAffected } from './task-detail.js';
 import { openCreateTaskModal } from './task-create.js';
 import {
-  getTicketType, findTaskByTaskId, escapeHtml, resolveTaskColor,
+  getTicketType, escapeHtml, resolveTaskColor,
 } from './ticket-types.js';
 import {
   dueBadgeHtml, labelsHtml, linksAffordanceHtml, blockedIndicatorHtml,
@@ -39,14 +40,14 @@ export function setBoardCallbacks({ stateFn, renderFn }) {
 function parentLinkHtml(task) {
   if (!task.parentId) return '';
   const state = getState() || {};
-  const parent = findTaskByTaskId(state.tasks, task.parentId);
+  const parent = store.get(task.parentId);
   if (!parent) {
     return `<button type="button" class="task-parent-link" data-action="open-parent" data-parent-id="${escapeHtml(task.parentId)}" title="Parent not found">
       <span class="task-parent-id">${escapeHtml(task.parentId)}</span>
       <span class="task-parent-title">missing parent</span>
     </button>`;
   }
-  const pColor = resolveTaskColor(parent, state.ticketTypes, state.tasks);
+  const pColor = resolveTaskColor(parent, state.ticketTypes, store.rowsBySection());
   return `<button type="button" class="task-parent-link" data-action="open-parent" data-parent-id="${escapeHtml(parent.taskId)}" title="Open parent ${escapeHtml(parent.taskId)}">
     <span class="task-parent-swatch" style="background:${escapeHtml(pColor)}"></span>
     <span class="task-parent-id">${escapeHtml(parent.taskId)}</span>
@@ -57,7 +58,7 @@ function parentLinkHtml(task) {
 function typeBadgeHtml(task) {
   const state = getState() || {};
   const tt = getTicketType(state.ticketTypes, task.type);
-  const color = resolveTaskColor(task, state.ticketTypes, state.tasks);
+  const color = resolveTaskColor(task, state.ticketTypes, store.rowsBySection());
   return `<span class="task-type-badge" title="${escapeHtml(tt.name)}">
     <span class="task-type-dot" style="background:${escapeHtml(color)}"></span>${escapeHtml(tt.name)}
   </span>`;
@@ -72,7 +73,7 @@ function createCard(task, isArchive = false) {
   card.tabIndex = 0;
 
   const state = getState() || {};
-  card.style.borderLeftColor = resolveTaskColor(task, state.ticketTypes, state.tasks);
+  card.style.borderLeftColor = resolveTaskColor(task, state.ticketTypes, store.rowsBySection());
 
   // Date badge
   let dateBadge = '';
@@ -113,7 +114,7 @@ function createCard(task, isArchive = false) {
   const priorityClass = `priority-${priority}`;
   const taskIdBadge = task.taskId ? `<span class="task-id">${task.taskId}</span>` : '';
   const staleDays = (window.dashboardConfig && window.dashboardConfig.staleDays) || 14;
-  const metaBadges = blockedIndicatorHtml(task, state.tasks)
+  const metaBadges = blockedIndicatorHtml(task, store.rowsBySection())
     + dueBadgeHtml(task)
     + jiraKeyBadgeHtml(task)
     + recurrenceBadgeHtml(task)
@@ -218,7 +219,7 @@ function createCard(task, isArchive = false) {
     const parentBtn = e.target.closest('[data-action="open-parent"]');
     if (parentBtn) {
       e.stopPropagation();
-      const parent = findTaskByTaskId(getState().tasks, parentBtn.dataset.parentId);
+      const parent = store.get(parentBtn.dataset.parentId);
       if (parent) openTaskDetail(parent);
       return;
     }
@@ -236,22 +237,20 @@ function createCard(task, isArchive = false) {
         return;
       }
       // A ready-for-review ticket is already checked; its checkbox means "reviewed" -> Done.
-      task.checked = task.section === 'review' ? true : !task.checked;
+      store.update(task.taskId, { checked: task.section === 'review' ? true : !task.checked });
       if (task.checked) {
-        task.updated = todayStr();
+        store.update(task.taskId, { updated: todayStr() });
         moveTask(task.id, 'done', 0);
       } else if (task.section === 'done') {
-        const { sections } = getState();
-        const target = sections.find(s => s.id !== 'done' && s.id !== 'archive' && s.id !== 'backlog');
+        const target = store.sections().find(s => s.id !== 'done' && s.id !== 'archive' && s.id !== 'backlog');
         moveTask(task.id, target ? target.id : task.section, 0);
       } else {
-        markChanged(task);
         getRenderTasks()();
       }
     } else if (action === 'toggle-sub') {
       const idx = parseInt(e.target.dataset.idx);
       task.subtasks[idx].checked = !task.subtasks[idx].checked;
-      markChanged(task);
+      store.update(task.taskId, { subtasks: task.subtasks });
       getRenderTasks()();
      } else if (action === 'open-detail' || action === 'edit-title' || action === 'edit-note'
         || action === 'edit-subtask' || action === 'add-subtask') {
@@ -269,9 +268,8 @@ function createCard(task, isArchive = false) {
     } else if (action === 'cycle-priority') {
       const cycle = { low: 'medium', medium: 'high', high: 'low' };
       const prev = task.priority || 'medium';
-      task.priority = cycle[prev];
-      appendHistory(task, { event: 'priority', from: prev, to: task.priority });
-      markChanged(task);
+      appendHistory(task, { event: 'priority', from: prev, to: cycle[prev] });
+      store.update(task.taskId, { priority: cycle[prev] });
       getRenderTasks()();
     } else if (action === 'delete') {
       softDeleteTask(task);
@@ -297,8 +295,7 @@ function startEditingTitle(titleEl, task) {
     saved = true;
     const newTitle = input.value.trim();
     if (newTitle && newTitle !== task.title) {
-      task.title = newTitle;
-      markChanged(task);
+      store.update(task.taskId, { title: newTitle });
     }
     getRenderTasks()();
   };
@@ -333,8 +330,7 @@ function startEditingNote(noteEl, task) {
   const saveEdit = () => {
     if (saved) return;
     saved = true;
-    task.description = input.value.trim();
-    markChanged(task);
+    store.update(task.taskId, { description: input.value.trim() });
     getRenderTasks()();
   };
 
@@ -362,7 +358,7 @@ function startEditingSubtask(subtaskEl, task, idx) {
     const newText = input.value.trim();
     if (newText) { task.subtasks[idx].text = newText; }
     else { task.subtasks.splice(idx, 1); }
-    markChanged(task);
+    store.update(task.taskId, { subtasks: task.subtasks });
     getRenderTasks()();
   };
 
@@ -387,7 +383,7 @@ function startAddingSubtask(el, task) {
     if (saved) return;
     saved = true;
     const text = input.value.trim();
-    if (text) { task.subtasks.push({ text, checked: false }); markChanged(task); }
+    if (text) { task.subtasks.push({ text, checked: false }); store.update(task.taskId, { subtasks: task.subtasks }); }
     getRenderTasks()();
   };
 
@@ -689,46 +685,25 @@ function confirmFinishWithOpenSubtasks(task, fromSectionId, toSectionId) {
 export function moveTask(taskId, toSectionId, dropIndex = -1, opts = {}) {
   const { skipRender = false } = opts;
   const state = getState();
-  const { sections, tasks } = state;
-  for (const section of sections) {
-    const existing = (tasks[section.id] || []).find(t => t.id === taskId);
-    if (!existing) continue;
-    if (!confirmFinishWithOpenSubtasks(existing, section.id, toSectionId)) {
-      // The checkbox ticked the ticket before asking; an open ticket goes back to unticked.
-      if (!CLOSING_SECTIONS.has(section.id)) existing.checked = false;
-      if (!skipRender) getRenderTasks()();
-      return false;
-    }
-    break;
+  const existing = store.list({ filter: t => t.id === taskId })[0];
+  if (!existing) return;
+  const fromSectionId = store.sectionOf(existing.taskId);
+  if (!confirmFinishWithOpenSubtasks(existing, fromSectionId, toSectionId)) {
+    // The checkbox ticked the ticket before asking; an open ticket goes back to unticked.
+    if (!CLOSING_SECTIONS.has(fromSectionId)) store.update(existing.taskId, { checked: false });
+    if (!skipRender) getRenderTasks()();
+    return false;
   }
-  let task = null;
-  let fromSectionId = null;
-  for (const section of sections) {
-    const sectionTasks = tasks[section.id] || [];
-    const idx = sectionTasks.findIndex(t => t.id === taskId);
-    if (idx !== -1) {
-      fromSectionId = section.id;
-      task = sectionTasks.splice(idx, 1)[0];
-      break;
-    }
-  }
-  if (!task) return;
+  const task = store.move(existing.taskId, toSectionId, dropIndex >= 0 ? dropIndex : undefined);
   const prevSection = fromSectionId || task.section;
-  task.section = toSectionId;
   syncTaskCompletionWithSection(task, toSectionId, prevSection);
   if (prevSection !== toSectionId) {
     appendHistory(task, { event: 'moved', from: prevSection, to: toSectionId });
   }
-  if (!tasks[toSectionId]) tasks[toSectionId] = [];
-  if (dropIndex >= 0 && dropIndex <= tasks[toSectionId].length) {
-    tasks[toSectionId].splice(dropIndex, 0, task);
-  } else {
-    tasks[toSectionId].push(task);
-  }
   if (toSectionId === 'done' && prevSection !== 'done') {
     spawnRecurringFollowUp(task, state);
   }
-  markChanged();
+  store.update(task.taskId, {}); // the history and completion edits above are part of this move
   if (!skipRender) getRenderTasks()();
   refreshTaskDetailIfAffected(task);
 }
@@ -746,7 +721,7 @@ function sortByPriority(tasks) {
 
 export function renderBoard() {
   const state = getState();
-  const { sections, tasks } = state;
+  const { sections } = state;
   const board = document.getElementById('board');
 
   const scrollPositions = {};
@@ -763,10 +738,10 @@ export function renderBoard() {
 
   const passesFacets = makeFacetPredicate();
   if (state.swimlanesByEpic) {
-    renderSwimlaneBoard(board, state, sections, tasks);
+    renderSwimlaneBoard(board, state, sections);
   } else {
     sections.forEach(section => {
-      let sectionTasks = tasks[section.id] || [];
+      let sectionTasks = store.list({ section: section.id });
       if (hasActiveFacets()) {
         sectionTasks = sectionTasks.filter(passesFacets);
       }
@@ -790,9 +765,9 @@ export function renderBoard() {
 }
 
 /** Group tasks into swimlanes by nearest epic parent (or No parent). */
-function swimlaneKey(task, tasksBySection, ticketTypes) {
+function swimlaneKey(task, ticketTypes) {
   if (!task.parentId) return { key: '__none__', title: 'No parent' };
-  let cur = findTaskByTaskId(tasksBySection, task.parentId);
+  let cur = store.get(task.parentId);
   let guard = 0;
   while (cur && guard++ < 20) {
     const tt = getTicketType(ticketTypes, cur.type);
@@ -802,12 +777,12 @@ function swimlaneKey(task, tasksBySection, ticketTypes) {
     if (!cur.parentId) {
       return { key: cur.taskId, title: `${cur.taskId} · ${cur.title}` };
     }
-    cur = findTaskByTaskId(tasksBySection, cur.parentId);
+    cur = store.get(cur.parentId);
   }
   return { key: task.parentId, title: task.parentId };
 }
 
-function renderSwimlaneBoard(board, state, sections, tasks) {
+function renderSwimlaneBoard(board, state, sections) {
   const passesFacets = makeFacetPredicate();
   const lanes = new Map(); // key -> { title, bySection: { sectionId: tasks[] } }
   const ensure = (key, title) => {
@@ -821,11 +796,11 @@ function renderSwimlaneBoard(board, state, sections, tasks) {
   ensure('__none__', 'No parent');
 
   sections.forEach(section => {
-    let sectionTasks = tasks[section.id] || [];
+    let sectionTasks = store.list({ section: section.id });
     if (hasActiveFacets()) sectionTasks = sectionTasks.filter(passesFacets);
     const displayTasks = state.sortByPriority ? sortByPriority(sectionTasks) : sectionTasks;
     displayTasks.forEach(task => {
-      const { key, title } = swimlaneKey(task, tasks, state.ticketTypes);
+      const { key, title } = swimlaneKey(task, state.ticketTypes);
       ensure(key, title).bySection[section.id].push(task);
     });
   });

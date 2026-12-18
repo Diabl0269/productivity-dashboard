@@ -6,7 +6,9 @@
 // The app silently truncates q at MAX_PROMPT_CHARS and pre-fills the composer.
 // Copilot uses GitHub's documented ghapp://session/new/OWNER/REPO link.
 
-import { childTasks, normalizeTicketTypes, escapeHtml } from './ticket-types.js';
+import * as store from './ticket-store.js';
+import { isStub } from './tasks-full.js';
+import { normalizeTicketTypes, escapeHtml } from './ticket-types.js';
 
 export const MAX_PROMPT_CHARS = 14336;
 
@@ -189,7 +191,7 @@ function templateValues(task, state) {
   const typeName = (types.find(t => t.id === task.type) || {}).name || 'Task';
   const names = sectionNames(state);
   const project = findProject(state, task.project);
-  const children = childTasks(state?.tasks, task.taskId);
+  const children = store.children(task.taskId);
   return {
     id: task.taskId || '',
     title: task.title || '',
@@ -247,7 +249,7 @@ export function renderTemplate(template, values) {
 }
 
 export function hasChildren(task, state) {
-  return childTasks(state?.tasks, task?.taskId).length > 0;
+  return !!task?.taskId && store.children(task.taskId).length > 0;
 }
 
 export function defaultPromptFor(task, state) {
@@ -443,6 +445,9 @@ export function createClaudeLaunchButton({ getTask, getState, onOpenSettings }) 
   wrap.addEventListener('focusin', sync);
   wrap._sync = sync;
   sync();
+  // The prompt reads description, subtasks and links: an archive stub is filled in first, then the label redraws.
+  const first = getTask();
+  if (isStub(first)) store.ensureFull(first.taskId).then(() => sync());
 
   main.addEventListener('click', () => {
     const task = getTask();

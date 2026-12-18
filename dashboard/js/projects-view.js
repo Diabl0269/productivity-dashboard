@@ -1,6 +1,7 @@
 // projects-view.js — Project management: sub-projects, epics, tasks, docs.
 
 import { switchMainTab, showStatus } from './state.js';
+import * as store from './ticket-store.js';
 import {
   formatEstimate,
   dueBadgeHtml,
@@ -12,7 +13,6 @@ import {
 } from './task-fields.js';
 import {
   escapeHtml,
-  findTaskByTaskId,
   getTicketType,
   normalizeTicketTypes,
   resolveTaskColor,
@@ -127,15 +127,8 @@ function writeFilters(filters) {
   try { localStorage.setItem(FILTERS_KEY, JSON.stringify(filters)); } catch { /* ignore */ }
 }
 
-function flatTasks(tasksBySection) {
-  const list = [];
-  for (const sec of Object.values(tasksBySection || {})) {
-    for (const t of sec || []) {
-      if (t.section === 'archive') continue;
-      list.push(t);
-    }
-  }
-  return list;
+function flatTasks() {
+  return store.list({ filter: t => t.section !== 'archive' });
 }
 
 function ensureMeta(state) {
@@ -164,7 +157,7 @@ function uniqueProjectId(base, projects) {
 }
 
 function projectList(state) {
-  return mergedProjectList(state.tasks, ensureMeta(state).projects);
+  return mergedProjectList(store.rowsBySection(), ensureMeta(state).projects);
 }
 
 function projectColor(project) {
@@ -172,17 +165,17 @@ function projectColor(project) {
 }
 
 function tasksForProject(state, projectId) {
-  return flatTasks(state.tasks).filter(t => (t.project || '') === projectId);
+  return flatTasks().filter(t => (t.project || '') === projectId);
 }
 
 function tasksForScope(state, projectId) {
   const scope = new Set(projectScopeIds(ensureMeta(state).projects, projectId));
-  return flatTasks(state.tasks).filter(t => t.project && scope.has(t.project));
+  return flatTasks().filter(t => t.project && scope.has(t.project));
 }
 
 function tasksNotInScope(state, projectId) {
   const scope = new Set(projectScopeIds(ensureMeta(state).projects, projectId));
-  return flatTasks(state.tasks).filter(t => !t.project || !scope.has(t.project));
+  return flatTasks().filter(t => !t.project || !scope.has(t.project));
 }
 
 function taskPassesFilters(task, filters) {
@@ -227,12 +220,12 @@ function buildForest(tasks, types) {
   return { roots, children, byId };
 }
 
-function findEpicAncestor(task, tasksBySection) {
+function findEpicAncestor(task) {
   let cur = task;
   const seen = new Set();
   while (cur?.parentId && !seen.has(cur.parentId)) {
     seen.add(cur.parentId);
-    const parent = findTaskByTaskId(tasksBySection, cur.parentId);
+    const parent = store.get(cur.parentId);
     if (!parent) break;
     if ((parent.type || 'task') === 'epic') return parent;
     cur = parent;
@@ -254,12 +247,12 @@ function detachedParentInfo(task, localById, state) {
     return { kind: 'orphan' };
   }
 
-  const directParent = findTaskByTaskId(state.tasks, task.parentId);
+  const directParent = store.get(task.parentId);
   if (!directParent) return { kind: 'missing', parentId: task.parentId };
 
   const epic = (directParent.type || 'task') === 'epic'
     ? directParent
-    : findEpicAncestor(directParent, state.tasks);
+    : findEpicAncestor(directParent);
   const anchor = epic || directParent;
   const anchorProject = anchor.project || '';
   const taskProject = task.project || '';
@@ -441,13 +434,8 @@ function deleteProjectMeta(state, projectId) {
   for (const p of meta.projects) {
     if (p.parentId === projectId) delete p.parentId;
   }
-  for (const list of Object.values(state.tasks || {})) {
-    for (const t of list || []) {
-      if (t.project === projectId) {
-        t.project = null;
-        t.updated = todayStr();
-      }
-    }
+  for (const t of store.list({ project: projectId })) {
+    store.update(t.taskId, { project: null, updated: todayStr() });
   }
   markChanged();
 }
@@ -455,17 +443,11 @@ function deleteProjectMeta(state, projectId) {
 function linkTask(state, taskId, projectId) {
   const result = migrateTaskToProjectInState(state, taskId, projectId);
   const finalId = result.newId;
-  for (const list of Object.values(state.tasks || {})) {
-    for (const t of list || []) {
-      if (t.taskId === finalId) {
-        t.updated = todayStr();
-        appendHistory(t, { event: 'project', to: projectId });
-        markChanged(t);
-        return { task: t, ...result };
-      }
-    }
-  }
-  return null;
+  const t = store.get(finalId);
+  if (!t) return null;
+  appendHistory(t, { event: 'project', to: projectId });
+  store.update(finalId, { updated: todayStr() });
+  return { task: t, ...result };
 }
 
 function showProjectForm(mode, project, onDone, state, defaults = {}) {
@@ -663,9 +645,9 @@ function renderTaskRow(task, childrenMap, progressChildrenMap, types, state, dep
   const collapsed = hasKids && isCollapsed(collapseKey);
   const prog = progressFor(task, progressChildrenMap);
   const tt = getTicketType(types, taskType);
-  const color = resolveTaskColor(task, types, state.tasks);
+  const color = resolveTaskColor(task, types, store.rowsBySection());
   const done = isTaskDone(task);
-  const blocked = isEffectivelyBlocked(task, state.tasks);
+  const blocked = isEffectivelyBlocked(task, store.rowsBySection());
   const pri = task.priority || 'medium';
 
   const row = document.createElement('div');
@@ -906,7 +888,7 @@ function collectCollapseKeys(state, project, grouped, filters) {
   const metaProjects = ensureMeta(state).projects;
   const scopeIds = projectScopeIds(metaProjects, project.id);
   const types = normalizeTicketTypes(state.ticketTypes);
-  const scopeTasks = flatTasks(state.tasks).filter(t => t.project && scopeIds.includes(t.project));
+  const scopeTasks = flatTasks().filter(t => t.project && scopeIds.includes(t.project));
   const visible = filterTasks(scopeTasks, filters);
   const { children } = buildForest(visible, types);
 

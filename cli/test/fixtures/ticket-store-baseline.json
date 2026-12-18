@@ -1,18 +1,7 @@
 {
-  "project-drag.js": 1,
-  "projects-view.js": 15,
-  "settings.js": 4,
-  "task-create.js": 7,
   "task-fields.js": 54,
-  "task-filters.js": 17,
-  "task-keyboard.js": 1,
-  "task-move.js": 4,
-  "task-selection.js": 2,
-  "task-timer.js": 1,
-  "tasks-board.js": 9,
   "tasks-full.js": 3,
   "tasks-io.js": 4,
-  "tasks-list.js": 4,
   "tasks-main.js": 3,
   "tasks-ticket-io.js": 2,
   "ticket-types.js": 22

@@ -2,6 +2,7 @@
 // inspector tabs, commands (registered ones plus the built-ins), and the recents of a project.
 // An item is { key, group, title, id?, hint, keywords?, run(mods), recent? }; `key` is stable (recents remember it).
 
+import * as store from './ticket-store.js';
 import {
   homeViews, setView, inspectorTabList, hasSelection, clearSelection, setProject, getProject, homeCommands,
 } from './home-state.js';
@@ -40,19 +41,19 @@ export function placeItems(ctx) {
 
 /** Every ticket (epics too), with its section and type as the hint. Built once per task refresh. */
 export function ticketItems(ctx) {
-  const doc = ctx.doc();
-  const sections = ctx.state()?.sections || [];
+  const doc = ctx.doc(); // the refresh token: the cache lives until the next task refresh
+  const sections = store.sections();
   const hit = ticketCache.get(doc);
   if (hit) return hit;
   const names = new Map(sections.map(s => [s.id, s.name || s.id]));
   const items = [];
-  for (const s of doc.sections || []) {
-    for (const t of s.tasks || []) {
+  for (const s of sections) {
+    for (const t of store.list({ section: s.id, filter: r => r.taskId })) {
       items.push({
-        key: `ticket:${t.id}`, group: 'Tickets', title: t.title || t.id, id: t.id,
+        key: `ticket:${t.taskId}`, group: 'Tickets', title: t.title || t.taskId, id: t.taskId,
         hint: `${names.get(s.id) || s.id}${t.type ? ` · ${t.type}` : ''}`,
         bias: CLOSED.has(s.id) ? -12 : 0, // open tickets first at equal match quality
-        run: () => ctx.openTicket(t.id),
+        run: () => ctx.openTicket(t.taskId),
       });
     }
   }

@@ -1,5 +1,6 @@
 // task-selection.js — Multi-select + bulk actions toolbar
 
+import * as store from './ticket-store.js';
 import { markChanged } from './tasks-io.js';
 import { moveTask } from './tasks-board.js';
 import { softDeleteTasks } from './task-undo.js';
@@ -50,14 +51,7 @@ export function selectOnly(task) {
 }
 
 function selectedTasks() {
-  const state = getState() || {};
-  const out = [];
-  for (const list of Object.values(state.tasks || {})) {
-    for (const t of list || []) {
-      if (selectedIds.has(t.id)) out.push(t);
-    }
-  }
-  return out;
+  return store.list({ filter: t => selectedIds.has(t.id) });
 }
 
 function renderBulkBar() {
@@ -148,7 +142,7 @@ function bulkMove(sectionId) {
  */
 export function promoteBacklogTickets(taskIds) {
   const want = new Set(taskIds);
-  const internal = (getState().tasks.backlog || []).filter(t => want.has(t.taskId)).map(t => t.id);
+  const internal = store.list({ section: 'backlog', filter: t => want.has(t.taskId) }).map(t => t.id);
   if (!internal.length) return 0;
   const shift = (ids, to) => {
     for (const id of ids) moveTask(id, to, -1, { skipRender: true, history: true });
@@ -166,11 +160,9 @@ export function promoteBacklogTickets(taskIds) {
 
 /** AGE200: turn an epic's Auto label on or off by display id (the Running panel's "Auto" button). Returns false when not found. */
 export function setEpicAuto(taskId, on) {
-  let task = null;
-  for (const list of Object.values((getState() || {}).tasks || {})) task = task || (list || []).find(t => t.taskId === taskId) || null;
+  const task = store.get(taskId);
   if (!task) return false;
-  task.labels = withAutoLabel(task.labels, on);
-  markChanged(task);
+  store.update(taskId, { labels: withAutoLabel(task.labels, on) });
   getRenderTasks && getRenderTasks()();
   showStatus(`${taskId}: Auto ${on ? 'on' : 'off'}`);
   return true;
@@ -181,11 +173,10 @@ function bulkPriority(priority) {
   for (const t of tasks) {
     const prev = t.priority || 'medium';
     if (prev === priority) continue;
-    t.priority = priority;
     appendHistory(t, { event: 'priority', from: prev, to: priority });
+    store.update(t.taskId, { priority });
   }
   clearSelection();
-  markChanged();
   getRenderTasks && getRenderTasks()();
   showStatus(`Priority set on ${tasks.length} task(s)`);
 }
@@ -195,12 +186,10 @@ function bulkBlocked(blocked) {
   for (const t of tasks) {
     ensureTaskFieldDefaults(t);
     if (!!t.blocked === blocked) continue;
-    t.blocked = blocked;
     appendHistory(t, { event: blocked ? 'blocked' : 'unblocked' });
-    if (!blocked) { /* keep waitingOn */ }
+    store.update(t.taskId, { blocked }); // unblocking keeps waitingOn
   }
   clearSelection();
-  markChanged();
   getRenderTasks && getRenderTasks()();
   showStatus(blocked ? `Blocked ${tasks.length}` : `Unblocked ${tasks.length}`);
 }
@@ -209,10 +198,9 @@ function bulkAddLabel(label) {
   const tasks = selectedTasks();
   for (const t of tasks) {
     ensureTaskFieldDefaults(t);
-    if (!t.labels.includes(label)) t.labels.push(label);
+    if (!t.labels.includes(label)) store.update(t.taskId, { labels: [...t.labels, label] });
   }
   clearSelection();
-  markChanged();
   getRenderTasks && getRenderTasks()();
   showStatus(`Labeled ${tasks.length} task(s)`);
 }
