@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  SUMMARY_KEYS, summaryOf, summaryFields, holdsFull, underReviewIds, checkCounts, cardPreview, noticeOf, closedAtMs,
+  SUMMARY_KEYS, summaryOf, underOpenEpicIds, summaryFields, holdsFull, underReviewIds, checkCounts, cardPreview, noticeOf, closedAtMs,
   reviewNoteCount, PREVIEW_MAX,
 } from '../../shared/ticket-summary.js';
 import { liveSlice, fullIdsOf } from '../../shared/tasks-slice.js';
@@ -84,7 +84,8 @@ test('parity: every computed field equals the rule run on the full ticket', () =
       assert.equal(c.links, undefined, `${t.id} closed: no links`);
       assert.equal(c.summary.notice, undefined, `${t.id} closed: no notice`);
       assert.equal(c.summary.prUrls, undefined);
-      assert.equal(cardPreview(c), cardPreview(s), `${t.id} closed: preview kept`);
+      if (sec === 'done') assert.equal(cardPreview(c), cardPreview(s), `${t.id} done: preview kept`);
+      else assert.equal(c.summary.preview, undefined, `${t.id} archive: no preview (as before PRO200)`);
       assert.equal(c.summary.linksCount, f.linksCount, `${t.id} closed: linksCount kept`);
       assert.deepEqual(checkCounts(c), checkCounts(t));
     }
@@ -98,25 +99,40 @@ test('parity: every computed field equals the rule run on the full ticket', () =
   assert.equal(summaryOf(FIXTURES[7]).summary.openInterps, 1);
 });
 
-test('holdsFull: review, in progress, under review, recently closed, asks, checks, notes, held PRs, open picks', () => {
+test('holdsFull: review, in progress, under review, asks, checks, notes, held PRs, open picks', () => {
   const now = NOW;
   const at = (t, sec, o = {}) => holdsFull(t, sec, { now, ...o });
   assert.equal(at(tk('A'), 'todo'), false, 'a plain todo ticket is cold');
   assert.equal(at(tk('A'), 'review'), true);
   assert.equal(at(tk('A'), 'in-progress'), true);
   assert.equal(at(tk('A'), 'todo', { underReview: true }), true);
-  assert.equal(at(tk('A', { history: [{ at: iso(3), event: 'moved', to: 'done' }] }), 'archive'), true, 'closed 3 days ago');
-  assert.equal(at(tk('A', { history: [{ at: iso(30), event: 'moved', to: 'done' }] }), 'archive'), false, 'closed 30 days ago');
+  assert.equal(at(tk('A', { history: [{ at: iso(3), event: 'moved', to: 'done' }] }), 'archive'), false, 'closed 3 days ago: a summary (PRO200)');
+  assert.equal(at(tk('A', { history: [{ at: iso(3), event: 'moved', to: 'done' }] }), 'done'), false);
+  assert.equal(at(tk('A', { history: [{ at: iso(3), event: 'moved', to: 'done' }], checks: [{ text: 'x', checked: false }] }), 'done'), true, 'done lately with a check to tick: a Checks row');
+  assert.equal(at(tk('A', { history: [{ at: iso(3), event: 'moved', to: 'done' }], checks: [{ text: 'x', checked: true }] }), 'done'), false, 'all ticked: a summary');
+  assert.equal(at(tk('A', { history: [{ at: iso(30), event: 'moved', to: 'done' }], checks: [{ text: 'x', checked: false }] }), 'done'), false, 'done long ago');
   assert.equal(at(FIXTURES[6], 'todo'), true, 'an open ask');
   assert.equal(at(FIXTURES[7], 'todo'), true, 'an open interpretation');
   assert.equal(at(tk('A', { checks: [{ text: 'x', checked: false, handedTo: 'claude' }] }), 'todo'), true, 'an unticked check, even handed on');
   assert.equal(at(tk('A', { checks: [{ text: 'x', checked: false }] }), 'archive'), false, 'a closed ticket with a check is a summary (open-checks skips it)');
-  assert.equal(at(tk('A', { checks: [{ text: 'x', checked: false }] }), 'done'), false);
+  assert.equal(at(tk('A', { checks: [{ text: 'x', checked: false }] }), 'done'), false, 'no closing time: not a recent Checks row');
   assert.equal(at(tk('A'), 'archive', { underReview: true }), false, 'archived under review: merged history');
   assert.equal(at(tk('A'), 'done', { underReview: true }), true);
   assert.equal(at(tk('A', { checks: [{ text: 'x', checked: true }] }), 'todo'), true, 'any check on open work (the Checks page lists it)');
   assert.equal(at(tk('A', { checks: [{ text: 'x', checked: true }] }), 'archive'), false, 'all ticked and long closed');
   assert.equal(at(tk('A', { reviewNotes: [{ n: 1, text: 'n', kind: 'fix', state: 'new' }] }), 'done'), true, 'an unsent note');
+  // Asks and readings by section (shared/asks.js openAsks, shared/interpretations.js openInterpretations).
+  for (const sec of ['inbox', 'todo', 'in-progress']) {
+    assert.equal(at(FIXTURES[6], sec), true, `an open ask in ${sec}`);
+    assert.equal(at(FIXTURES[7], sec), true, `an open interpretation in ${sec}`);
+  }
+  for (const sec of ['backlog', 'done', 'archive']) {
+    assert.equal(at(FIXTURES[6], sec), false, `an open ask in ${sec}: not on the page`);
+    assert.equal(at(FIXTURES[7], sec), false, `an open interpretation in ${sec}: nothing reads it`);
+  }
+  assert.equal(at(FIXTURES[6], 'done', { epicOpen: true }), true, 'an ask under an open epic shows');
+  assert.equal(at(FIXTURES[7], 'done', { epicOpen: true }), false, 'a reading under an open epic is not shown');
+  assert.equal(at(tk('A', { heldPr: { pr: 'https://github.com/o/r/pull/1', branch: 'b' } }), 'archive'), true, 'a held PR in any section');
   assert.equal(at(tk('A', { heldPr: { pr: 'https://github.com/o/r/pull/1', branch: 'b' } }), 'todo'), true);
   assert.equal(at(tk('A', { labels: ['design'] }), 'todo'), true, 'an open design pick');
   assert.equal(at(tk('A', { title: 'Co-task: set the token' }), 'todo'), true, 'an open co-task');
@@ -131,19 +147,29 @@ test('underReviewIds: descendants of a review ticket at any depth; cycles end', 
   assert.deepEqual([...out].sort(), ['C', 'E', 'G']);
 });
 
+test('underOpenEpicIds: the nearest epic decides (shared/asks.js epicSection); unknown ancestors and cycles end', () => {
+  const sec = { E1: 'todo', E2: 'done', E3: 'review', C: 'done', D: 'done', F: 'done', G: 'done', H: 'done' };
+  const type = { E1: 'epic', E2: 'epic', E3: 'epic', C: 'task', D: 'task', F: 'task' };
+  const par = { C: 'E1', D: 'E2', E2: 'E3', F: 'C', G: 'GONE', H: 'H2', H2: 'H' };
+  const out = underOpenEpicIds(['C', 'D', 'F', 'G', 'H'], { sectionOf: id => sec[id], parentOf: id => par[id] || null, typeOf: id => type[id] });
+  assert.deepEqual([...out].sort(), ['C', 'F'], 'D has a done epic nearest (its grandparent in review does not count)');
+});
+
 test('liveSlice: hot tickets full, the rest summaries; fullIdsOf is the same set', () => {
   const doc = {
     sections: [
       { id: 'todo', tasks: [tk('T1', { description: 'cold' }), tk('T2', { parentId: 'R1', description: 'under review' })] },
       { id: 'in-progress', tasks: [tk('I1', { description: 'active' })] },
       { id: 'review', tasks: [tk('R1', { type: 'epic' })] },
-      { id: 'archive', tasks: [tk('Z1', { history: [{ at: iso(2), event: 'moved', to: 'done' }] }), tk('Z2', { history: [{ at: iso(200), event: 'moved', to: 'done' }] })] },
+      { id: 'archive', tasks: [tk('Z1', { history: [{ at: iso(2), event: 'moved', to: 'done' }] }), tk('Z2', { history: [{ at: iso(200), event: 'moved', to: 'done' }] }), tk('Z3', { parentId: 'EP', asks: [{ n: 1, state: 'open', text: 'q?', at: iso(1) }] })] },
+      { id: 'done', tasks: [tk('Z4', { parentId: 'EP2', asks: [{ n: 1, state: 'open', text: 'q?', at: iso(1) }] }), tk('EP2', { type: 'epic' })] },
     ],
   };
+  doc.sections[0].tasks.push(tk('EP', { type: 'epic' }));
   const out = liveSlice(doc, { now: NOW });
   const kind = Object.fromEntries(out.sections.flatMap(s => s.tasks).map(t => [t.id, t.stub ? 'summary' : 'full']));
-  assert.deepEqual(kind, { T1: 'summary', T2: 'full', I1: 'full', R1: 'full', Z1: 'full', Z2: 'summary' });
-  assert.deepEqual([...fullIdsOf(doc, { now: NOW })].sort(), ['I1', 'R1', 'T2', 'Z1']);
+  assert.deepEqual(kind, { T1: 'summary', T2: 'full', I1: 'full', R1: 'full', EP: 'summary', Z1: 'summary', Z2: 'summary', Z3: 'full', Z4: 'summary', EP2: 'summary' });
+  assert.deepEqual([...fullIdsOf(doc, { now: NOW })].sort(), ['I1', 'R1', 'T2', 'Z3']);
 });
 
 test('epic readiness is unchanged when its children arrive as summaries (not "no How to check it")', () => {

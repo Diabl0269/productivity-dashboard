@@ -1,11 +1,11 @@
 /**
  * shared/tasks-slice.js (PRO168, PRO200): the "live slice" of the tracker. Every ticket arrives as a summary
  * (shared/ticket-summary.js: `stub: true`, its short fields and a computed `summary`) except the hot ones
- * (`holdsFull`: in review or in progress, under a review ticket, closed within 7 days, an open ask, check, note
- * or held PR, an open pick). The page loads a summary in full on demand (GET /api/tickets). Pure: no fs, no DOM,
+ * (`holdsFull`: in review or in progress, under a review ticket, an open ask, check, note or held PR, an open pick;
+ * a ticket closed within 7 days is a summary that carries what Finished lately and the Checks page read). The page loads a summary in full on demand (GET /api/tickets). Pure: no fs, no DOM,
  * no clock (the caller passes `now`).
  */
-import { closedAtMs, isStub, summaryOf, holdsFull, underReviewIds, KEEP_CLOSED_DAYS } from './ticket-summary.js';
+import { closedAtMs, isStub, summaryOf, holdsFull, underReviewIds, underOpenEpicIds, KEEP_CLOSED_DAYS } from './ticket-summary.js';
 
 export { closedAtMs, isStub };
 
@@ -20,8 +20,9 @@ export function fullIdsOf(doc, { now = Date.now(), keepDays = KEEP_CLOSED_DAYS }
     if (t && t.id && !byId.has(t.id)) { byId.set(t.id, t); sectionOf.set(t.id, s.id); }
   }
   const under = underReviewIds(byId.keys(), { sectionOf: id => sectionOf.get(id), parentOf: id => byId.get(id)?.parentId || null });
+  const epicOpen = underOpenEpicIds(byId.keys(), { sectionOf: id => sectionOf.get(id), parentOf: id => byId.get(id)?.parentId || null, typeOf: id => byId.get(id)?.type });
   const out = new Set();
-  for (const [id, t] of byId) if (holdsFull(t, sectionOf.get(id), { now, keepDays, underReview: under.has(id) })) out.add(id);
+  for (const [id, t] of byId) if (holdsFull(t, sectionOf.get(id), { now, keepDays, underReview: under.has(id), epicOpen: epicOpen.has(id) })) out.add(id);
   return out;
 }
 
@@ -32,7 +33,7 @@ export function liveSlice(doc, { now = Date.now(), keepDays = KEEP_CLOSED_DAYS }
     ...doc,
     sections: (doc.sections || []).map(s => ({
       ...s,
-      tasks: (s.tasks || []).map(t => (t && full.has(t.id) ? t : summaryOf(t, s.id))),
+      tasks: (s.tasks || []).map(t => (t && full.has(t.id) ? t : summaryOf(t, s.id, { now, keepDays }))),
     })),
   };
 }

@@ -31,6 +31,7 @@ import { epicIdsForBox } from './home-areas.js';
 import { needsYou as sharedNeedsYou } from './home-needs-you.js';
 import { isNeedsTalLine } from './proof-gate.js';
 import { closedAtMs } from './tasks-slice.js';
+import { shippedLine } from './ticket-summary.js';
 
 export const OVERVIEW_ROWS = 4; // four lines a card keeps the whole Overview on a laptop screen
 export const FINISHED_DAYS = 7;
@@ -227,7 +228,7 @@ function finished(doc, ix, keep, now, rows) {
       const at = closedAtMs(t);
       if (at === null || at < from || at > now || !keep(t.id)) continue;
       const epic = t.type === 'epic';
-      let line = Array.isArray(t.result?.shipped) ? t.result.shipped[0] || '' : '';
+      let line = shippedLine(t); // a summary carries its first shipped line (PRO200)
       if (!line && epic) { const p = progressOf(ix, t.id); line = p.total ? `${plural(p.total, 'ticket')} done` : 'Closed'; }
       all.push({ key: `done-${t.id}`, kind: epic ? 'epic' : 'ticket', id: t.id, title: t.title || '', line, atMs: at, day: dayKey(at), target: { view: 'tickets', ticket: t.id } });
     }

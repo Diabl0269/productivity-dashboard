@@ -18,6 +18,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { writeTasksDoc, readTasksDoc, readTasksText, readTasksLiveTextWithSignature, ticketPath, tasksEtag, tasksRev } from '../../shared/tasks-files.js';
 import { liveSlice, stubOf, isStub } from '../../shared/tasks-slice.js';
+import { shippedLine } from '../../shared/ticket-summary.js';
 import { tokenHeaders } from './helpers/token.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -56,7 +57,7 @@ const fileJson = (root, id) => JSON.parse(fs.readFileSync(ticketPath(root, id), 
 
 // ---- the pure slice ----------------------------------------------------------------------
 
-test('liveSlice: cold tickets in every section become summaries with only the listed keys; recently closed stay full', () => {
+test('liveSlice: every ticket outside the hot rules becomes a summary with only the listed keys; recently closed ones carry what their readers need', () => {
   const doc = docOf();
   const before = JSON.stringify(doc);
   const out = liveSlice(doc, { now: NOW });
@@ -76,12 +77,18 @@ test('liveSlice: cold tickets in every section become summaries with only the li
   assert.equal(z1sum.hasDecisions, true);
   assert.equal(z1sum.closedAt, NOW - 90 * DAY);
   assert.equal(z2.stub, true);
-  assert.equal(z3.stub, undefined, 'closed 2 days ago: stays full');
-  assert.equal(z3.description, 'long description of Z3');
+  assert.equal(z3.stub, true, 'closed 2 days ago: a summary (PRO200)');
+  assert.equal(z3.description, undefined);
+  assert.equal(z3.summary.preview, undefined, 'an archive stub carries no description text, as before PRO200');
+  assert.equal(z1sum.preview, undefined);
+  assert.equal(z3.summary.closedAt, NOW - 2 * DAY);
+  assert.equal(z3.summary.doneAt, iso(2), 'closed lately: when it moved into done');
+  assert.equal(z3.summary.finishedMoveAt, NOW - 2 * DAY);
+  assert.equal(z1sum.doneAt, undefined, 'closed long ago: no recent-closure fields');
   assert.deepEqual(z4.result, { unverified: ['x'] }, 'only unverified is carried');
   assert.equal(z1.result, undefined, 'no result key when nothing unverified');
   assert.equal(isStub(z1), true);
-  assert.equal(isStub(z3), false);
+  assert.equal(isStub(z3), true);
   const { summary: _q, ...q1 } = stubOf(tk('Q1', { lane: 'a', model: 'opus', reviewOf: 'Q0', parentId: 'E1', result: { unverified: [] } }));
   assert.deepEqual(q1, {
     id: 'Q1', title: 'title Q1', stub: true, type: 'task', parentId: 'E1', updated: '2026-01-02', created: '2026-01-01',
@@ -89,7 +96,8 @@ test('liveSlice: cold tickets in every section become summaries with only the li
   });
   // Closed time falls back to result.at.
   const viaResult = liveSlice({ sections: [{ id: 'archive', tasks: [tk('R1', { result: { at: iso(1) } })] }] }, { now: NOW });
-  assert.equal(viaResult.sections[0].tasks[0].stub, undefined);
+  assert.equal(viaResult.sections[0].tasks[0].stub, true);
+  assert.equal(viaResult.sections[0].tasks[0].summary.closedAt, Date.parse(iso(1)));
 });
 
 test('readTasksLiveTextWithSignature: its own cache, split and single layouts', () => {
@@ -248,7 +256,7 @@ test('a tab loads the live slice; a per-ticket save is clean and the next poll i
     assert.ok(log[0].url.includes('/tasks.json?scope=live'));
     assert.match(loader.getLastTaskEtag(), /-live(-gz)?"$/);
     assert.equal(find(state, 'Z1').stub, true);
-    assert.equal(find(state, 'Z3').stub, false, 'recently closed: full');
+    assert.equal(find(state, 'Z3').stub, true, 'recently closed: a summary too');
 
     find(state, 'A1').title = 'edited A1';
     const r = await ticketIo.saveChangedTickets(state);
@@ -400,14 +408,17 @@ test('tasks-io over HTTP never posts /api/save; an edited archive stub saves thr
   });
 });
 
-test('the slice keeps full exactly what Home "Finished lately" reads (its FINISHED_DAYS window)', async () => {
+test('the slice gives the recent-closure fields exactly to what Home "Finished lately" reads (its FINISHED_DAYS window)', async () => {
   const { FINISHED_DAYS, closedAtMs } = await import('../../shared/home-overview.js');
-  const inside = archived('W1', FINISHED_DAYS - 0.01);
-  const outside = archived('W2', FINISHED_DAYS + 0.01);
+  const inside = archived('W1', FINISHED_DAYS - 0.01, { result: { shipped: ['built it', 'second'] } });
+  const outside = archived('W2', FINISHED_DAYS + 0.01, { result: { shipped: ['built it'] } });
   const doc = { version: 1, sections: [{ id: 'archive', name: 'Archive', tasks: [inside, outside] }] };
   const [a, b] = liveSlice(doc, { now: NOW }).sections[0].tasks;
-  assert.equal(isStub(a), false, 'closed inside the window: full');
-  assert.equal(isStub(b), true, 'closed before the window: stub');
+  assert.equal(isStub(a), true);
+  assert.equal(isStub(b), true);
+  assert.equal(shippedLine(a), 'built it', 'closed inside the window: the first shipped line travels');
+  assert.equal(shippedLine(b), '', 'closed before the window: nothing extra');
+  assert.equal(a.summary.closedAt, closedAtMs(inside));
   assert.equal(closedAtMs(inside), Date.parse(inside.history[0].at), 'home-overview re-exports the same closedAtMs');
 });
 

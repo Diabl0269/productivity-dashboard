@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { liveSlice } from './tasks-slice.js';
-import { summaryOf, holdsFull, underReviewIds } from './ticket-summary.js';
+import { summaryOf, holdsFull, underReviewIds, underOpenEpicIds } from './ticket-summary.js';
 
 export const SINGLE_FILE = 'tasks.json';
 export const SPLIT_DIR = 'tasks.d';
@@ -370,15 +370,21 @@ export function tasksChangesSince(root, since, { fullIds = [], now = Date.now() 
   const index = readJsonFile(indexPath(root));
   const sectionOf = new Map();
   for (const s of index.sections || []) for (const id of s.tasks || []) if (!sectionOf.has(id)) sectionOf.set(id, s.id);
-  const parents = new Map(changed.map(t => [t.id, t.parentId || null]));
-  const parentOf = (id) => {
-    if (!parents.has(id)) parents.set(id, TICKET_ID.test(id) ? (readJsonCached(ticketPath(root, id))?.parentId || null) : null);
-    return parents.get(id);
+  const metas = new Map(changed.map(t => [t.id, { parentId: t.parentId || null, type: t.type }]));
+  const metaOf = (id) => {
+    if (!metas.has(id)) {
+      const t = TICKET_ID.test(id) ? readJsonCached(ticketPath(root, id)) : null;
+      metas.set(id, { parentId: t?.parentId || null, type: t?.type });
+    }
+    return metas.get(id);
   };
+  const parentOf = id => metaOf(id).parentId;
   const allFull = fullIds === '*';
   const keepFull = new Set(allFull ? [] : fullIds);
-  const under = underReviewIds(changed.map(t => t.id), { sectionOf: id => sectionOf.get(id), parentOf });
-  const sent = changed.map(t => (allFull || keepFull.has(t.id) || holdsFull(t, sectionOf.get(t.id), { now, underReview: under.has(t.id) }) ? t : summaryOf(t, sectionOf.get(t.id))));
+  const changedIds = changed.map(t => t.id);
+  const under = underReviewIds(changedIds, { sectionOf: id => sectionOf.get(id), parentOf });
+  const epicOpen = underOpenEpicIds(changedIds, { sectionOf: id => sectionOf.get(id), parentOf, typeOf: id => metaOf(id).type });
+  const sent = changed.map(t => (allFull || keepFull.has(t.id) || holdsFull(t, sectionOf.get(t.id), { now, underReview: under.has(t.id), epicOpen: epicOpen.has(t.id) }) ? t : summaryOf(t, sectionOf.get(t.id), { now })));
   const out = { rev: cur.rev, changed: sent, removed };
   if (indexChanged) out.index = index;
   return out;

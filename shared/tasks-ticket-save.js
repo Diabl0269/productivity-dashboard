@@ -25,7 +25,7 @@
  */
 
 import { mergeTicket, mergeTopLevel } from './tasks-merge.js';
-import { summaryOf } from './ticket-summary.js';
+import { summaryOf, withoutClosedFields } from './ticket-summary.js';
 
 const TICKET_ID = /^[A-Z][A-Z0-9]{0,5}\d+$/;
 const TOP_KEYS = ['version', 'ticketTypes', 'meta'];
@@ -227,7 +227,7 @@ export function applyTicketSave(index, getTicket, payload) {
     if (typeof id !== 'string' || !sectionOf.has(id)) continue; // already gone
     const current = getTicket(id);
     // PRO200: a summary's base is compared as a summary of what is stored (else every removal of one was "changed elsewhere").
-    const unchanged = r.base == null || !current || (r.base.stub === true ? same(summaryOf(current, sectionOf.get(id)), r.base) : same(current, r.base));
+    const unchanged = r.base == null || !current || (r.base.stub === true ? same(withoutClosedFields(summaryOf(current, sectionOf.get(id))), withoutClosedFields(r.base)) : same(current, r.base));
     if (!unchanged) { kept.push(id); clean = false; continue; }
     deletes.push(id);
   }
