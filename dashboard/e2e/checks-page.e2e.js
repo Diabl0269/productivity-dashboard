@@ -7,6 +7,10 @@
 // AGE472: every row says what kind of check it is (Look / Listen / Try in app / In person / Waiting) and a rough time, and the
 // page has Group / Sort / type / Tag controls. The default is now Group: Effort, Sort: Shortest first, so card and row order
 // below is kind group by kind group (the fixture header lists it); the heading counts every ticket before the type filter.
+// AGE489: the page also lists what is answered in place: CREAD1 (Reading), CASK1 and CASK2 (Question), CPICK1 (Pick), in a first
+// Decisions group. Their rows are keyed ask:<id>#1, interp:<id>#I1, pick:<id>, so the id lists below hold those keys. Answering
+// is checked in both layouts: the pending Undo bar, Cmd+Z, then a second answer that commits (CASK2 in the sidebar layout, CASK1
+// in the top bar one, so each layout starts from its own list).
 // Body is a single async function of `page` (playwright-cli run-code contract).
 async (page) => {
   const ok = (cond, msg) => { if (!cond) throw new Error(`checks-page e2e: ${msg}`); };
@@ -33,32 +37,68 @@ async (page) => {
   });
   const focusName = () => page.evaluate(() => { const d = document.activeElement?.dataset || {}; return d.ckControl || (d.ckKind && `kind:${d.ckKind}`) || d.ckBulk || (document.activeElement?.closest('.ck-card') ? 'card' : document.activeElement?.closest('li') ? 'row' : '?'); });
   const tabs = async (n) => { const seen = []; for (let i = 0; i < n; i++) { await page.keyboard.press('Tab'); seen.push(await focusName()); } return seen.join(); };
-  const TYPE_TABS = 'kind:all,kind:look,kind:listen,kind:try,kind:person,kind:waiting';
-  const HEADS = ['Quick look, about 1 min (2)', 'Listen, about 3 min (1)', 'Try in the app, about 5 min (2)', 'In person: hardware, sign-in, a pick (1)', 'Waiting (1)'];
-  const ORDER = 'COPEN1,CKID1,CAUDIO1,EPART1,CTICKB1,CHARD1,CHELD1';
-  const KINDS = { 'COPEN1': ['Look', '~1 min'], 'CKID1': ['Look', '~1 min'], 'CAUDIO1': ['Listen', '~3 min'], 'EPART1': ['Try in app', '~5 min'], 'CTICKB1': ['Try in app', '~5 min'], 'CHARD1': ['In person', '~10 min'], 'CHELD1': ['Waiting', '–'] };
+  // Answer an ask card in place: option B -> pending Undo bar, Cmd+Z brings the card back, B again -> the hold commits and it leaves.
+  const answerInPlace = async (layout, key, text) => {
+    const handle = key.replace(/^ask:/, '');
+    const askCard = () => page.locator(`#checksMain [data-ask="${handle}"]`);
+    if (layout === 'side') await card(key).click();
+    await askCard().waitFor();
+    await askCard().locator('.rp-ask-option[data-option="B"]').click();
+    await page.waitForFunction((h) => !!document.querySelector(`#checksMain [data-ask="${h}"].rp-ask-pending, #checksMain [data-ask="${h}"] .rp-ask-pending`), handle, { timeout: 3000 });
+    const pending = page.locator('#checksMain .rp-ask-pending').first();
+    ok((await pending.innerText()).includes(text), `${layout}: the pending bar says what was saved: ${await pending.innerText()}`);
+    ok((await pending.locator('button', { hasText: 'Undo' }).count()) === 1, `${layout}: the pending bar has Undo`);
+    await page.locator('#checksMain').click({ position: { x: 2, y: 2 } }); // focus off any field
+    await page.keyboard.press('ControlOrMeta+z');
+    await askCard().locator('.rp-ask-option[data-option="B"]').waitFor({ timeout: 3000 });
+    ok((await page.locator('#checksMain .rp-ask-pending').count()) === 0, `${layout}: Cmd+Z brings the card back`);
+    await askCard().locator('.rp-ask-option[data-option="B"]').click();
+    await page.waitForFunction((h) => !document.querySelector(`#checksMain [data-ask="${h}"]`), handle, { timeout: 15000 }); // the ~7 s hold, then the commit
+    // The commit is saved a moment after the card leaves; leaving earlier would raise the unsaved-changes prompt.
+    await page.waitForFunction(async (id) => {
+      const t = (await (await fetch('/tasks.json', { cache: 'no-store' })).json()).sections.flatMap(x => x.tasks).find(x => x.id === id);
+      return !!t && !(t.asks || []).some(a => a.state === 'open');
+    }, handle.split('#')[0], { timeout: 10000 });
+    decisions = decisions.filter(k => k !== key);
+  };
+  const TYPE_TABS = 'kind:all,kind:question,kind:reading,kind:pick,kind:look,kind:listen,kind:try,kind:person,kind:waiting';
+  const TYPE_N = 9;
+  const READ = 'interp:CREAD1#I1', ASK1 = 'ask:CASK1#1', ASK2 = 'ask:CASK2#1', PICK = 'pick:CPICK1';
+  const CHECK_HEADS = ['Quick look, about 1 min (2)', 'Listen, about 3 min (1)', 'Try in the app, about 5 min (2)', 'In person: hardware, sign-in, a pick (1)', 'Waiting (1)'];
+  const CHECK_ORDER = 'COPEN1,CKID1,CAUDIO1,EPART1,CTICKB1,CHARD1,CHELD1';
+  // What the page lists right now: the answers given in a layout shrink these for the next one.
+  let decisions = [READ, ASK1, ASK2, PICK];
+  const HEAD_DEC = () => `Decisions: answer in place (${decisions.length})`;
+  const orderNow = () => [...decisions, CHECK_ORDER].join();
+  const headsNow = () => [HEAD_DEC(), ...CHECK_HEADS];
+  const total = () => decisions.length + 7;
+  const KINDS = { [READ]: ['Reading', '~1 min'], [ASK1]: ['Question', '~1 min'], [ASK2]: ['Question', '~1 min'], [PICK]: ['Pick', '~3 min'], 'COPEN1': ['Look', '~1 min'], 'CKID1': ['Look', '~1 min'], 'CAUDIO1': ['Listen', '~3 min'], 'EPART1': ['Try in app', '~5 min'], 'CTICKB1': ['Try in app', '~5 min'], 'CHARD1': ['In person', '~10 min'], 'CHELD1': ['Waiting', '–'] };
   const kindChecks = async (layout) => {
     const top = layout === 'top';
     const order = top ? ids : cardIds;
     const rowSel = top ? '#checksMain li[data-ck-id]' : '#checksMain .ck-card';
-    ok((await order()).join() === ORDER, `${layout}: default order is by kind group, shortest first: ${await order()}`);
+    ok((await order()).join() === orderNow(), `${layout}: default order is Decisions first, then kind groups, shortest first: ${await order()}`);
     const heads = await page.$$eval(top ? '#checksMain h3.ck-group-head' : '#checksMain li.ck-card-group', ns => ns.map(n => n.innerText.trim()));
-    ok(heads.join('|') === HEADS.join('|'), `${layout}: group heads in kind order: ${heads}`);
+    ok(heads.join('|') === headsNow().join('|'), `${layout}: Decisions group first, then kind order: ${heads}`);
     if (!top) ok((await page.$$eval('#checksMain li.ck-card-group', ns => ns.every(n => n.getAttribute('role') === 'presentation' && n.tabIndex < 0))), 'side: group heads are presentation, not focusable');
     for (const [id, [kind, mins]] of Object.entries(KINDS)) {
+      if (id.includes(':') && !decisions.includes(id)) continue;
       const row = top ? li(id) : card(id);
       ok((await row.locator('.ck-kind').innerText()) === kind, `${layout}: ${id} kind chip ${kind}`);
       ok((await row.locator('.ck-effort').innerText()) === mins, `${layout}: ${id} effort chip ${mins}`);
       ok((await row.locator('.ck-epic-open').count()) === (id === 'CKID1' ? 1 : 0), `${layout}: ${id} epic chip only on the epic's child`);
     }
     ok((await (top ? li('CKID1') : card('CKID1')).locator('.ck-epic-open').innerText()) === 'epic still open', 'the epic chip text');
-    ok((await page.locator('#checksMain .ck-controls [data-ck-control="tag"]').count()) === 0, `${layout}: the Tag select is hidden when no ticket has an area`);
+    ok((await (top ? li(READ) : card(READ)).locator('.ck-kind').getAttribute('title')) === 'A decision: answer it here', 'a decision chip says so');
+    // AGE489: the decisions carry areas now (the two questions are Design; the Co-task pick is an Account step), so the Tag select shows.
+    const tagOptions = await page.$$eval('#checksMain .ck-controls [data-ck-control="tag"] option', ns => ns.map(n => n.textContent));
+    ok(tagOptions[0] === 'All' && tagOptions.some(t => /^Design \(\d+\)$/.test(t)), `${layout}: the Tag select lists the decisions' areas: ${tagOptions}`);
     // Type filter: Listen leaves only the listen ticket, survives a reload; All brings everything back.
     await page.locator('[data-ck-kind="listen"]').click();
     await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length === n, [rowSel, 1]);
     ok((await order()).join() === 'CAUDIO1', `${layout}: only the listen ticket stays: ${await order()}`);
     ok((await page.locator('[data-ck-kind="listen"]').getAttribute('aria-pressed')) === 'true', 'the Listen chip is pressed');
-    ok((await page.locator('#checksMain h2').innerText()) === 'Checks (7)', 'the heading still counts every ticket');
+    ok((await page.locator('#checksMain h2').innerText()) === `Checks (${total()})`, 'the heading still counts every item');
     ok(await page.evaluate(() => document.activeElement?.dataset.ckKind === 'listen'), 'focus stays on the chip after filtering');
     await saved(); await page.reload();
     await page.locator('#checksMain .ck-controls').waitFor();
@@ -66,24 +106,26 @@ async (page) => {
     ok((await order()).join() === 'CAUDIO1', `${layout}: the type choice survives a reload`);
     await page.locator('[data-ck-kind="all"]').click();
     await page.waitForFunction((sel) => document.querySelectorAll(sel).length > 1, rowSel);
-    ok((await order()).join() === ORDER, `${layout}: All brings everything back`);
+    ok((await order()).join() === orderNow(), `${layout}: All brings everything back`);
     // A stored type no ticket carries counts as All.
     await page.evaluate(() => localStorage.setItem('checks.kind', 'bogus'));
     await page.evaluate(() => document.querySelector('#checksMain .ck-switch').click());
     await page.waitForFunction(() => document.querySelector('#checksMain .ck-switch')?.getAttribute('aria-checked') === 'false');
-    ok((await order()).length >= 7, `${layout}: a stale type shows everything`);
+    ok((await order()).length >= total(), `${layout}: a stale type shows everything`);
     await page.locator('#checksMain .ck-switch').click();
     await page.waitForFunction(() => document.querySelector('#checksMain .ck-switch')?.getAttribute('aria-checked') === 'true');
     // Group none + Sort oldest first: one list in entered order.
     await page.locator('[data-ck-control="group"]').selectOption('none');
     await page.locator('[data-ck-control="sort"]').selectOption('oldest');
     await page.waitForFunction(() => !document.querySelector('#checksMain h3.ck-group-head, #checksMain li.ck-card-group'));
-    ok((await order()).join() === 'COPEN1,CAUDIO1,EPART1,CTICKB1,CKID1,CHARD1,CHELD1', `${layout}: Oldest first: ${await order()}`);
+    // A pick has no date, so it sorts as the oldest here (and last in the page's own order).
+    const dated = ['COPEN1', 'CAUDIO1', 'EPART1', 'CTICKB1', READ, 'CKID1', 'CHARD1', 'CHELD1', ASK1, ASK2].filter(k => !k.startsWith('ask:') || decisions.includes(k));
+    ok((await order()).join() === [PICK, ...dated].join(), `${layout}: Oldest first: ${await order()}`);
     await page.locator('[data-ck-control="sort"]').selectOption('newest');
-    ok((await order()).join() === 'CHELD1,CHARD1,CKID1,CTICKB1,EPART1,CAUDIO1,COPEN1', `${layout}: Newest first: ${await order()}`);
+    ok((await order()).join() === [...dated].reverse().concat(PICK).join(), `${layout}: Newest first: ${await order()}`);
     await page.locator('[data-ck-control="group"]').selectOption('effort');
     await page.locator('[data-ck-control="sort"]').selectOption('shortest');
-    ok((await order()).join() === ORDER, `${layout}: back to the default`);
+    ok((await order()).join() === orderNow(), `${layout}: back to the default`);
     await page.evaluate(() => localStorage.setItem('checks.kind', ''));
   };
   const headerChecks = async (layout) => {
@@ -98,7 +140,8 @@ async (page) => {
     ok(Math.abs((box.y + box.height / 2) - (headBox.y + headBox.height / 2)) < headBox.height, 'the switch sits on the heading line');
     ok(box.x > headBox.x + headBox.width, 'the switch is right of the heading');
     ok(/^\d+ finished hidden$/.test(await page.locator('#checksMain .ck-switch-count').innerText()), 'the count reads "n finished hidden"');
-    ok((await page.locator('#checksMain h2').innerText()) === 'Checks (7)', `${layout}: heading counts the visible tickets`);
+    ok((await page.locator('#checksMain h2').innerText()) === `Checks (${total()})`, `${layout}: heading counts the visible items: ${await page.locator('#checksMain h2').innerText()} vs ${total()}`);
+    ok(/decisions? to answer, \d+ checks? still to tick$/.test(await page.locator('#checksMain h2').getAttribute('title')), 'the heading title splits decisions from checks');
     ok(await firstStop(), `${layout}: the switch is the first Tab stop in the panel`);
   };
 
@@ -107,7 +150,8 @@ async (page) => {
   await card('COPEN1').waitFor();
   await headerChecks('side');
   const sideCards = await cardIds();
-  ok(sideCards.join() === 'COPEN1,CKID1,CAUDIO1,EPART1,CTICKB1,CHARD1,CHELD1', `cards: ${sideCards}`);
+  ok(sideCards.join() === orderNow(), `cards: ${sideCards}`);
+  ok((await page.locator('#checksMain .ck-cards').getAttribute('aria-label')) === 'Things waiting for you', 'the list is labelled for everything waiting');
   await kindChecks('side');
   await card('COPEN1').click(); // the filter moved the selection; the checks below start from the first ticket
   await page.waitForTimeout(300); // the ring fades in
@@ -121,7 +165,7 @@ async (page) => {
   ok((await li('COPEN1').locator('.rp-checks').count()) === 1, 'the selected ticket shows its checks');
   ok((await page.locator('#checksMain .ck-detail .rp-chip-toggle').isVisible()) === false, 'the detail pane has no open/close toggle');
   await sw.focus();
-  ok((await tabs(2 + 6 + 1)) === `group,sort,${TYPE_TABS},card`, 'Tab from the switch reaches Group, Sort, the type chips, then the selected card');
+  ok((await tabs(2 + TYPE_N + 2)) === `group,sort,${TYPE_TABS},tag,card`, 'Tab from the switch reaches Group, Sort, the type chips, Tag, then the selected card');
   await page.keyboard.press('ArrowDown');
   ok((await card('CKID1').getAttribute('aria-selected')) === 'true' && (await ids()).join() === 'CKID1', 'ArrowDown selects the next ticket and the pane follows');
   ok(await page.evaluate(() => document.activeElement?.dataset.ckCard === 'CKID1'), 'focus stays on the list');
@@ -131,16 +175,20 @@ async (page) => {
   ok((await card('CHELD1').getAttribute('aria-selected')) === 'true', 'End selects the last ticket');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Home');
-  ok((await ids()).join() === 'COPEN1', 'Home selects the first ticket');
+  ok((await ids()).join() === READ, 'Home selects the first item, a decision');
   await page.keyboard.press('Enter');
   ok(await active('#checksMain .ck-detail'), 'Enter moves focus into the detail pane');
   await page.keyboard.press('Escape');
-  ok(await page.evaluate(() => document.activeElement?.dataset.ckCard === 'COPEN1'), 'Esc returns to the list');
+  ok(await page.evaluate((k) => document.activeElement?.dataset.ckCard === k, READ), 'Esc returns to the list');
   await card('EPART1').click();
   ok((await ids()).join() === 'EPART1', 'clicking a card selects it');
   await card('COPEN1').click();
   const sideBox = await page.locator('#checksMain .ck-cards').boundingBox();
   ok(sideBox.width > 250 && sideBox.width < 320, `the list column is about 290px: ${sideBox.width}`);
+
+  // AGE489: answer a question in place (sidebar layout).
+  await answerInPlace('side', ASK2, 'Steel');
+  ok((await page.locator('#checksMain .ck-card').count()) === total(), 'side: the answered card left the list');
 
   // ===== Top bar layout: closed accordion rows =====
   await boot('top');
@@ -158,15 +206,16 @@ async (page) => {
   ok(await page.evaluate(() => document.activeElement?.dataset.ckBulk === 'open-all'), 'Tab from the switch lands on Open all');
   await page.keyboard.press('Tab');
   ok(await page.evaluate(() => document.activeElement?.dataset.ckBulk === 'close-all'), 'then Close all');
-  ok((await tabs(2 + 6 + 1)) === `group,sort,${TYPE_TABS},row`, 'then Group, Sort, the type chips and the list');
+  ok((await tabs(2 + TYPE_N + 2)) === `group,sort,${TYPE_TABS},tag,row`, 'then Group, Sort, the type chips, Tag and the list');
   await page.locator('[data-ck-bulk="open-all"]').click();
-  ok((await page.locator('#checksMain .rp-checks').count()) === (await ids()).length, 'Open all opens every row');
+  const checkRows = async () => (await ids()).filter(k => !k.includes(':')).length;
+  ok((await page.locator('#checksMain .rp-checks').count()) === (await checkRows()), 'Open all opens every ticket');
   await page.locator('[data-ck-bulk="close-all"]').click();
   ok((await page.locator('#checksMain .rp-checks').count()) === 0, 'Close all closes every row');
   // Shift+Right / Shift+Left in the list.
   await li('EPART1').locator('.rp-chip-toggle').focus();
   await page.keyboard.press('Shift+ArrowRight');
-  ok((await page.locator('#checksMain .rp-checks').count()) === (await ids()).length, 'Shift+ArrowRight opens all');
+  ok((await page.locator('#checksMain .rp-checks').count()) === (await checkRows()), 'Shift+ArrowRight opens all');
   ok(await page.evaluate(() => document.activeElement?.closest('li')?.dataset.ckId === 'EPART1'), 'focus stays on the same row');
   await page.keyboard.press('Shift+ArrowLeft');
   ok((await page.locator('#checksMain .rp-checks').count()) === 0, 'Shift+ArrowLeft closes all');
@@ -232,7 +281,20 @@ async (page) => {
   await page.keyboard.press('End');
   ok(await page.evaluate(() => document.activeElement === [...document.querySelectorAll('#checksMain li[data-ck-id] .rp-chip-toggle')].pop()), 'End focuses the last ticket');
   await page.keyboard.press('Home');
-  ok(await page.evaluate(() => document.activeElement === document.querySelectorAll('#checksMain li[data-ck-id] .rp-chip-toggle')[0]), 'Home focuses the first ticket');
+  ok(await page.evaluate((k) => document.activeElement?.closest('li')?.dataset.ckId === k && document.activeElement.classList.contains('rp-id'), READ), 'Home focuses the first row, a decision: its id button');
+  // AGE489: arrow keys walk through decision rows too (their id button is the stop).
+  await page.keyboard.press('ArrowDown');
+  ok(await page.evaluate((k) => document.activeElement?.closest('li')?.dataset.ckId === k, ASK1), 'ArrowDown from the reading reaches the question row');
+  await li(PICK).locator('.rp-id').first().focus();
+  await page.keyboard.press('ArrowDown');
+  ok(await page.evaluate(() => document.activeElement?.closest('li')?.dataset.ckId === 'COPEN1' || document.activeElement?.closest('li')?.dataset.ckId === 'CKID1'), 'ArrowDown leaves the Decisions group for the checks');
+  await page.keyboard.press('ArrowUp');
+  ok(await page.evaluate((k) => document.activeElement?.closest('li')?.dataset.ckId === k, PICK), 'ArrowUp comes back to the pick row');
+  ok((await li(PICK).locator('a.rp-canvas-link').getAttribute('href')) === 'https://claude.ai/artifact/example', 'the pick row links its board');
+  ok((await li(PICK).locator('.rp-ask-details').innerText()).includes('Pick an option'), 'the pick row says what to do');
+  // AGE489: answer a question in place (top bar layout).
+  await answerInPlace('top', ASK1, 'Square');
+  ok((await page.locator('#checksMain li[data-ck-id]').count()) === total(), 'top: the answered row left the list');
 
   // Ticking COPEN1's last check animates the row out, then removes it (its row is open: a reload closes the rows).
   await li('COPEN1').locator('.rp-chip-toggle').click();
@@ -262,7 +324,7 @@ async (page) => {
   }, null, { timeout: 10000 });
   await boot('side');
   await card('EPART1').waitFor();
-  ok((await cardIds()).join() === 'CKID1,CAUDIO1,EPART1,CTICKB1,CHARD1,CHELD1', `cards after COPEN1 went: ${await cardIds()}`);
+  ok((await cardIds()).join() === `${READ},${PICK},CKID1,CAUDIO1,EPART1,CTICKB1,CHARD1,CHELD1`, `cards after COPEN1 went: ${await cardIds()}`);
   await card('EPART1').click();
   ok((await ids()).join() === 'EPART1', 'EPART1 is selected');
   await page.locator('#checksMain .ck-detail input[type=checkbox]:not(:checked)').first().click(); // click, not check(): the pane redraws for the next ticket
@@ -274,6 +336,6 @@ async (page) => {
   ok((await page.locator('#checksMain .ck-card').count()) === 0 && (await li('CTICKB1').locator('.rp-checks').count()) === 0, 'in the top bar layout the row is closed and there is no master list');
   await page.locator('#layoutToggle').click();
   await page.waitForFunction(() => document.getElementById('checksMain')?.dataset.layout === 'side');
-  ok((await li('CTICKB1').locator('.rp-checks').count()) === 1 && (await page.locator('#checksMain .ck-card').count()) === 5, 'and back to master-detail');
+  ok((await li('CTICKB1').locator('.rp-checks').count()) === 1 && (await page.locator('#checksMain .ck-card').count()) === 7, 'and back to master-detail');
   ok(errors.length === 0, `page errors: ${errors.join('; ')}`);
 }

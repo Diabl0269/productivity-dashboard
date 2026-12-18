@@ -1,8 +1,8 @@
 // checks-controls.js — AGE472: the Checks page's own controls (Group, Sort, type chips, Tag) and the chips each row
-// carries (kind, effort, epic still open). One setting per browser each (localStorage `checks.*`); the Lanes
+// carries (kind, effort, epic still open). AGE489: rows are page items (checks, questions, merges, readings, picks). One setting per browser each (localStorage `checks.*`); the Lanes
 // "For you" tag filter (`forYou.tag`) is a different setting and stays untouched. Rules: shared/check-effort.js.
 
-import { kindCounts, filterByKind, sortRows, groupByKind, effortText, CHECK_KINDS } from '../../shared/check-effort.js';
+import { kindCounts, filterByKind, sortRows, groupByKind, effortText, CHECK_KINDS, DECISION_KINDS } from '../../shared/check-effort.js';
 import { tagCounts, filterByTag } from '../../shared/ask-tags.js';
 
 const KEYS = { group: 'checks.group', sort: 'checks.sort', kind: 'checks.kind', tag: 'checks.tag' };
@@ -77,21 +77,24 @@ export function renderControls(rows, tags, redraw) {
 export function applyControls(rows, tagOf) {
   const tag = tagSetting(rows.map(tagOf));
   const kept = sortRows(filterByTag(filterByKind(rows, kindSetting(rows)), tag, tagOf), sortSetting());
-  return { rows: kept, groups: groupSetting() === 'none' ? null : groupByKind(kept) };
+  const groups = groupSetting() === 'none' ? null : groupByKind(kept);
+  // AGE489: the Decisions group comes first whatever its minutes, so `rows` follows the groups when there are any (keys and selection use this order).
+  return { rows: groups ? groups.flatMap(g => g.rows) : kept, groups };
 }
 
-const kindOf = row => CHECK_KINDS.find(k => k.slug === row.kind) || CHECK_KINDS[0];
+const kindOf = row => [...DECISION_KINDS, ...CHECK_KINDS].find(k => k.slug === row.kind) || CHECK_KINDS[0];
+const isDecision = row => DECISION_KINDS.some(k => k.slug === row.kind);
 
 export function kindChip(row) {
   const k = kindOf(row);
   const chip = node('span', `rp-chip ck-kind ck-kind-${k.slug}`, k.label);
-  chip.title = 'Worked out from what the checks carry: a clip or still is a look, audio a listen, a project a try in the app';
+  chip.title = isDecision(row) ? 'A decision: answer it here' : 'Worked out from what the checks carry: a clip or still is a look, audio a listen, a project a try in the app';
   return chip;
 }
 
 export function effortChip(row) {
   const chip = node('span', 'rp-chip ck-effort', effortText(row.minutes));
-  chip.title = 'Rough time to do the checks still open';
+  chip.title = isDecision(row) ? 'Rough time to decide' : 'Rough time to do the checks still open';
   return chip;
 }
 

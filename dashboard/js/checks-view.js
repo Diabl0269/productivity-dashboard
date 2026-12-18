@@ -1,17 +1,20 @@
-// checks-view.js — PRO143 "Checks" tab: every ticket with a check only Tal can tick, as the same rows the
-// Plan page's For you list uses (renderReviewList). Data: shared/open-checks.js. Decision cards do not show here.
+// checks-view.js — PRO143 "Checks" tab. AGE489: everything that waits on Tal, each item tagged by type: tickets with a
+// check only Tal can tick (the Plan page's For you rows, renderReviewList), plus open questions and merge asks, readings
+// to confirm and design picks, answered in place with the same cards Home uses. Data: checksPageItems (shared/open-checks.js).
 
-import { openCheckTickets, checksPageCounts } from '../../shared/open-checks.js';
-import { openTicket } from './ticket-id-button.js';
+import { checksPageItems, checksPageCount } from '../../shared/open-checks.js';
+import { openTicket, idButton } from './ticket-id-button.js';
 import { doc as storeDoc } from './ticket-store.js';
 import { createPlanCtx, preparePlan } from './run-plan-page.js';
 import { renderReviewList } from './run-plan-review.js';
+import { renderAskCard } from './asks-strip.js';
+import { renderInterpretationCard } from './interpretation-card.js';
 import { el, makeToast } from './run-plan-util.js';
 import { hideFinished, setHideFinished, buildSwitch, switchGroup, finishedCount } from './hide-finished-switch.js';
 import { currentLayout, LAYOUT_EVENT } from './layout-mode.js';
 import { nextSelection } from './layout.js';
 import { bulkButtons, installBulkKeys, renderMasterDetail, captureFocus, restoreFocus } from './checks-layout.js';
-import { renderControls, applyControls, resetFilters, rowChips } from './checks-controls.js';
+import { renderControls, applyControls, resetFilters, rowChips, kindChip, effortChip } from './checks-controls.js';
 import { reviewTag } from './ask-tag-ui.js';
 
 const LEAVE_MS = 200;
@@ -20,8 +23,9 @@ let getState = null;
 let pending = false; // a leaving row is animating out; the render follows it
 // AGE454: top bar layout = every row starts closed and the person's own open/close sticks (page.ui.openReview);
 // sidebar layout = master-detail, one ticket (selectedId) at a time.
-let selectedId = null;
-let shownIds = []; // ids drawn by the last render, in order (the master list's old order picks the next selection)
+let selectedId = null; // an item key
+let shownIds = []; // item keys drawn by the last render, in order (the master list's old order picks the next selection)
+let openIds = []; // ids of the check items drawn (Open all / Close all)
 let keysInstalled = false;
 const toast = makeToast('checksToast');
 
@@ -39,7 +43,10 @@ const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce
 
 export function setChecksStateGetter(fn) { getState = fn; }
 
-/** ArrowDown / ArrowUp / Home / End move between tickets' "n/m checked" buttons, across every group (top layout). */
+/** The control a row's arrow keys land on: a check row's "n/m checked" button, else a decision row's id button. */
+const focusTarget = li => li?.querySelector('.rp-chip-toggle') || li?.querySelector('.rp-id');
+
+/** ArrowDown / ArrowUp / Home / End move between items' "n/m checked" (or id) buttons, across every group (top layout). */
 function installListKeys(root) {
   root.addEventListener('keydown', (e) => {
     if (currentLayout() !== 'top' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -49,44 +56,68 @@ function installListKeys(root) {
     const at = lis.indexOf(e.target.closest('li'));
     if (at < 0) return;
     const next = e.key === 'Home' ? 0 : e.key === 'End' ? lis.length - 1 : at + (e.key === 'ArrowDown' ? 1 : -1);
-    const target = lis[next]?.querySelector('.rp-chip-toggle');
+    const target = focusTarget(lis[next]);
     e.preventDefault();
     if (target) target.focus();
   });
 }
 
-/** Kind, effort and epic chips right after each row's id button (Checks only: the shared list stays as it is). */
-function addChips(list, rows) {
-  const lis = [...list.querySelectorAll(':scope > li')];
-  rows.forEach((row, i) => lis[i]?.querySelector(':scope > .rp-row > .rp-id')?.after(...rowChips(row)));
+/** A design pick with no question open: a small card pointing at its board. */
+function renderPickCard(item) {
+  const li = el('li', 'rp-review-item ck-pick');
+  const row = el('div', 'rp-row');
+  row.appendChild(idButton(item.id));
+  li.appendChild(row);
+  li.appendChild(el('div', 'rp-title', item.title));
+  li.appendChild(el('div', 'rp-ask-details', 'Pick an option on its design board'));
+  const url = item.pick.canvas?.url;
+  if (url) {
+    const a = el('a', 'rp-canvas-link', 'Open board ↗');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    li.appendChild(a);
+  }
+  return li;
 }
 
-/** Top layout: one closed-accordion list, or one section per group. Returns nothing; rows are in displayed order. */
-function drawTop(root, rows, groups, previous) {
+/** One list entry for any item type (same card as Lanes / Home), tagged with its key and type. */
+function renderItem(item, allAskCards) {
+  let li;
+  if (item.type === 'check') li = renderReviewList(page, [item], [], [], { compactAsks: allAskCards }).firstElementChild;
+  else if (item.type === 'ask') li = renderAskCard(getState?.(), item.card, page.redraw, 'checks');
+  else if (item.type === 'interp') li = renderInterpretationCard(getState?.(), item.card, page.redraw);
+  else li = renderPickCard(item);
+  li.dataset.ckId = item.key;
+  li.dataset.ckType = item.type;
+  const idBtn = [...li.querySelectorAll(':scope > .rp-row > .rp-id')].pop();
+  if (item.type === 'check') {
+    if (item.finished) li.classList.add('ck-finished'); // its chip comes with the row (run-plan-review.js)
+    idBtn?.after(...rowChips(item));
+  } else {
+    idBtn?.after(kindChip(item), effortChip(item));
+  }
+  return li;
+}
+
+/** Top layout: one closed-accordion list, or one section per group. Rows are in displayed order (no re-sort). */
+function drawTop(root, rows, groups, previous, allAskCards) {
   for (const g of groups || [{ rows }]) {
-    const list = renderReviewList(page, g.rows, [], []);
-    markRows(list, g.rows, previous);
-    addChips(list, g.rows);
+    const list = el('ol', 'rp-review-list');
+    for (const item of g.rows) {
+      const li = renderItem(item, allAskCards);
+      list.appendChild(li);
+      if (previous.size && !previous.has(item.key) && !reducedMotion()) {
+        li.classList.add('ck-entering');
+        void li.offsetHeight;
+        requestAnimationFrame(() => li.classList.remove('ck-entering'));
+      }
+    }
     if (!groups) { root.appendChild(list); continue; }
     const sec = el('section', 'ck-group');
     sec.append(el('h3', 'ck-group-head', `${g.label} (${g.rows.length})`), list);
     root.appendChild(sec);
   }
-}
-
-function markRows(list, rows, previous) {
-  const lis = [...list.querySelectorAll(':scope > li')];
-  rows.forEach((row, i) => {
-    const li = lis[i];
-    if (!li) return;
-    li.dataset.ckId = row.id;
-    if (row.finished) li.classList.add('ck-finished'); // its chip comes with the row (run-plan-review.js)
-    if (previous.size && !previous.has(row.id) && !reducedMotion()) {
-      li.classList.add('ck-entering');
-      void li.offsetHeight;
-      requestAnimationFrame(() => li.classList.remove('ck-entering'));
-    }
-  });
 }
 
 export function renderChecksView(opts = {}) {
@@ -109,11 +140,12 @@ export function renderChecksView(opts = {}) {
   }
   preparePlan(page, root, state);
   const hide = hideFinished();
-  const rows = openCheckTickets(page.doc, { hideAllTicked: hide });
-  const counts = checksPageCounts(rows);
+  const rows = checksPageItems(page.doc, { hideAllTicked: hide });
+  const allAskCards = rows.filter(r => r.type === 'ask').map(r => r.card);
+  const counts = checksPageCount(rows);
   const headRow = el('div', 'ck-head');
-  const heading = el('h2', 'ck-title', `Checks (${counts.tickets})`);
-  heading.title = `${counts.open} check${counts.open === 1 ? '' : 's'} still to tick`;
+  const heading = el('h2', 'ck-title', `Checks (${counts.items})`);
+  heading.title = `${counts.decisions} decision${counts.decisions === 1 ? '' : 's'} to answer, ${counts.open} check${counts.open === 1 ? '' : 's'} still to tick`;
   const sw = buildSwitch(hide, () => {
     setHideFinished(!hide);
     redrawChecks({ focusSwitch: true });
@@ -121,42 +153,43 @@ export function renderChecksView(opts = {}) {
   headRow.append(heading, switchGroup(sw, finishedCount(page.doc), hide));
   if (layout === 'top' && rows.length) headRow.appendChild(bulkButtons(() => setAllOpen(true), () => setAllOpen(false)));
   root.appendChild(headRow);
-  root.appendChild(el('p', 'ck-hint', 'Tickets with a check only you can tick. Finished ones wait for the next notes run.'));
-  const tagOf = r => reviewTag(page, r);
+  root.appendChild(el('p', 'ck-hint', 'Everything that waits for you: questions, merges, readings, picks and checks only you can tick. Finished ones wait for the next notes run.'));
+  const tagOf = r => (r.type === 'ask' ? r.card.tag || {} : r.type === 'interp' ? {} : r.type === 'pick' ? reviewTag(page, { id: r.id }) : reviewTag(page, r));
   if (rows.length) root.appendChild(renderControls(rows, rows.map(tagOf), redrawChecks));
   const shown = applyControls(rows, tagOf);
-  const ids = shown.rows.map(r => r.id);
+  const ids = shown.rows.map(r => r.key);
   selectedId = layout === 'side' ? nextSelection(shownIds, ids, selectedId) : selectedId;
   shownIds = ids;
+  openIds = shown.rows.filter(r => r.type === 'check').map(r => r.id);
   if (!rows.length) {
-    let text = 'No open checks. Everything you were asked to look at is ticked.';
+    let text = 'Nothing waits on you: no question to answer, no check to tick.';
     if (hide) {
-      const hidden = openCheckTickets(page.doc, { hideAllTicked: false }).filter(r => r.finished).length;
+      const hidden = checksPageItems(page.doc, { hideAllTicked: false }).filter(r => r.type === 'check' && r.finished).length;
       if (hidden) text += ` ${hidden} finished hidden.`;
     }
     root.appendChild(el('p', 'rp-empty ck-empty', text));
   } else if (!shown.rows.length) {
-    const empty = el('p', 'rp-empty ck-empty', 'No checks match this filter. ');
+    const empty = el('p', 'rp-empty ck-empty', 'Nothing matches this filter. ');
     const all = el('button', 'ck-show-all', 'Show all');
     all.type = 'button';
     all.addEventListener('click', () => { resetFilters(); redrawChecks({ focusKind: 'all' }); });
     empty.appendChild(all);
     root.appendChild(empty);
   } else if (layout === 'side') {
-    root.appendChild(renderMasterDetail({ page, rows: shown.rows, groups: shown.groups, selectedId, onSelect: (id) => { selectedId = id; } }));
+    root.appendChild(renderMasterDetail({ page, rows: shown.rows, groups: shown.groups, selectedId, onSelect: (id) => { selectedId = id; }, renderItem: it => renderItem(it, allAskCards) }));
     restoreFocus(root, focus);
   } else {
-    drawTop(root, shown.rows, shown.groups, previous);
+    drawTop(root, shown.rows, shown.groups, previous, allAskCards);
   }
   if (opts.focusControl) root.querySelector(`.ck-controls [data-ck-control="${opts.focusControl}"]`)?.focus();
   if (opts.focusKind) root.querySelector(`.ck-controls [data-ck-kind="${opts.focusKind}"]`)?.focus();
   if (opts.focusSwitch) root.querySelector('.ck-switch')?.focus();
-  if (opts.focusRow) root.querySelector(`li[data-ck-id="${CSS.escape(opts.focusRow)}"] .rp-chip-toggle`)?.focus();
+  if (opts.focusRow) focusTarget(root.querySelector(`li[data-ck-id="${CSS.escape(opts.focusRow)}"]`))?.focus();
 }
 
 /** Open all / Close all (top bar layout): every listed ticket opens or closes; focus stays on the row it was on. */
 function setAllOpen(open, focusRow) {
-  for (const id of shownIds) { if (open) page.ui.openReview.add(id); else page.ui.openReview.delete(id); }
+  for (const id of openIds) { if (open) page.ui.openReview.add(id); else page.ui.openReview.delete(id); }
   renderChecksView({ focusRow: typeof focusRow === 'string' ? focusRow : undefined });
 }
 
@@ -166,7 +199,7 @@ function redrawChecks(opts = {}) {
   const root = document.getElementById('checksMain');
   const state = getState?.();
   if (!root || !state?.tasks || currentLayout() === 'side') { renderChecksView(opts); return; }
-  const next = new Set(openCheckTickets(storeDoc(), { hideAllTicked: hideFinished() }).map(r => r.id));
+  const next = new Set(checksPageItems(storeDoc(), { hideAllTicked: hideFinished() }).map(i => i.key));
   const leavers = [...root.querySelectorAll('li[data-ck-id]')].filter(li => !next.has(li.dataset.ckId));
   if (!leavers.length || reducedMotion()) { renderChecksView(opts); return; }
   pending = true;

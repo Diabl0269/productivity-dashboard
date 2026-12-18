@@ -1,11 +1,12 @@
 // checks-layout.js — AGE454: the two ways the Checks page is laid out (checks-view.js picks by layout).
-//   top  : every ticket a closed accordion row, with Open all / Close all in the heading row.
-//   side : master-detail. Left, compact cards in a scrolling column; right, ONE ticket (the selected one), drawn by the
-//          same renderReviewList the Plan page uses, so a long list no longer unrolls into one unreadable page.
+//   top  : every item a closed accordion row (checks) or a card (decisions), with Open all / Close all in the heading row.
+//   side : master-detail. Left, compact cards in a scrolling column; right, ONE item (the selected one), drawn by the
+//          same cards the Plan page and Home use (AGE489: a check ticket, question, merge, reading or pick), so a long list
+//          no longer unrolls into one unreadable page. Items are keyed by item.key (a ticket id for checks).
 
 import { renderReviewList } from './run-plan-review.js';
 import { el, shortDate } from './run-plan-util.js';
-import { rowChips } from './checks-controls.js';
+import { rowChips, kindChip, effortChip } from './checks-controls.js';
 
 const FOCUSABLE = 'input, textarea, select, button, a[href], [tabindex="0"]';
 const typing = (t) => !!t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
@@ -48,14 +49,15 @@ function card(row, selected) {
   li.setAttribute('role', 'option');
   li.setAttribute('aria-selected', selected ? 'true' : 'false');
   li.tabIndex = selected ? 0 : -1;
-  li.dataset.ckCard = row.id;
+  li.dataset.ckCard = row.key;
   const top = el('div', 'ck-card-top');
-  top.appendChild(el('span', 'ck-card-id', row.id));
+  top.appendChild(el('span', 'ck-card-id', row.ids.length > 1 ? `${row.ids[0]} +${row.ids.length - 1}` : row.ids[0]));
   const date = shortDate(row.enteredAt);
   if (date) top.appendChild(el('span', 'ck-card-date', date));
   li.append(top, el('div', 'ck-card-title', row.title));
   const chips = el('div', 'ck-card-chips');
-  chips.append(...rowChips(row), el('span', 'rp-chip rp-chip-review', `${row.checks.done}/${row.checks.total} checked`));
+  if (row.type === 'check') chips.append(...rowChips(row), el('span', 'rp-chip rp-chip-review', `${row.checks.done}/${row.checks.total} checked`));
+  else chips.append(kindChip(row), effortChip(row));
   li.appendChild(chips);
   return li;
 }
@@ -89,23 +91,29 @@ function groupHeader(group) {
  * `selectedId` is already valid (checks-view.js picks it with layout.js nextSelection);
  * `onSelect(id)` lets the page remember a new choice.
  */
-export function renderMasterDetail({ page, rows, groups, selectedId, onSelect }) {
+export function renderMasterDetail({ page, rows, groups, selectedId, onSelect, renderItem }) {
   const wrap = el('div', 'ck-split');
   const list = el('ul', 'ck-cards');
   list.setAttribute('role', 'listbox');
-  list.setAttribute('aria-label', 'Tickets with checks');
+  list.setAttribute('aria-label', 'Things waiting for you');
   const detail = el('section', 'ck-detail');
-  detail.setAttribute('aria-label', 'Checks of the selected ticket');
+  detail.setAttribute('aria-label', 'The selected item');
   let current = selectedId;
 
   const paintDetail = () => {
     detail.textContent = '';
-    const row = rows.find(r => r.id === current);
+    const row = rows.find(r => r.key === current);
     if (!row) return;
+    if (row.type !== 'check') {
+      const ol = el('ol', 'rp-review-list');
+      ol.appendChild(renderItem(row));
+      detail.appendChild(ol);
+      return;
+    }
     const ol = withOnlyOpen(page, row.id, () => renderReviewList(page, [row], [], []));
     const li = ol.querySelector(':scope > li');
     if (li) {
-      li.dataset.ckId = row.id;
+      li.dataset.ckId = row.key;
       if (row.finished) li.classList.add('ck-finished');
     }
     detail.appendChild(ol);
@@ -128,14 +136,14 @@ export function renderMasterDetail({ page, rows, groups, selectedId, onSelect })
   };
 
   const addCard = (row) => {
-    const c = card(row, row.id === current);
-    c.addEventListener('click', () => select(row.id, true));
+    const c = card(row, row.key === current);
+    c.addEventListener('click', () => select(row.key, true));
     list.appendChild(c);
   };
   if (groups) for (const g of groups) { list.appendChild(groupHeader(g)); g.rows.forEach(addCard); } else rows.forEach(addCard);
   list.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    const ids = rows.map(r => r.id);
+    const ids = rows.map(r => r.key);
     const at = ids.indexOf(current);
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
       e.preventDefault();

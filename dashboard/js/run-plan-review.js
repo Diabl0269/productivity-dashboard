@@ -346,7 +346,8 @@ function loadChecksLater(ctx, id) {
 }
 
 /** Review items and decision cards in one list, oldest first (a review by when it entered review, a decision by when it was asked). */
-export function renderReviewList(ctx, items, asks = [], interps = []) {
+/** `compactAsks`: the asks that keep a zero-check review ticket from drawing as the compact row (the Checks page passes all of its ask cards). */
+export function renderReviewList(ctx, items, asks = [], interps = [], { compactAsks = asks } = {}) {
   const openReview = ctx.ui.openReview;
   const list = el('ol', 'rp-review-list');
   const when = x => String(x.kind === 'ask' || x.kind === 'interp' ? x.card.at || '' : x.item.enteredAt || '') || '9999';
@@ -357,7 +358,7 @@ export function renderReviewList(ctx, items, asks = [], interps = []) {
     if (entry.kind === 'interp') { list.appendChild(renderInterpretationCard(ctx.getState(), entry.card, ctx.redraw)); continue; }
     const { item } = entry;
     const task = ctx.findTicket(item.id);
-    if (task && isCompactReview(item, asks)) { list.appendChild(renderCompactReviewRow(ctx, item, task)); continue; }
+    if (task && isCompactReview(item, compactAsks)) { list.appendChild(renderCompactReviewRow(ctx, item, task)); continue; }
     const open = openReview.has(item.id);
     const li = el('li', 'rp-review-item' + (open ? ' rp-open' : ''));
     li.dataset.review = item.id;
