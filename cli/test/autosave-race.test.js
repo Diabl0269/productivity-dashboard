@@ -24,6 +24,7 @@ test('edit during an in-flight save is saved, not dropped', async () => {
     createWritable: async () => ({ write: async () => { await sleep(300); writes++; }, close: async () => {} }),
     getFile: async () => ({ lastModified: 1 }),
   };
+  (await import(join(dir, 'ticket-store.js'))).initTicketStore({ stateFn: () => st, changedFn: () => {} });
   io.setIOCallbacks({ stateFn: () => st, renderFn: () => () => {}, parseFn: () => () => {} });
 
   io.markChanged();

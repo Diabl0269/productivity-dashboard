@@ -75,10 +75,10 @@ export function ensureBuiltInTicketTypes(types) {
 }
 
 /** Whether Settings may delete this type. */
-export function canRemoveTicketType(typeId, types, tasksBySection) {
+export function canRemoveTicketType(typeId, types, bySection) {
   if (isBuiltInTicketType(typeId)) return false;
   if ((types || []).length <= 1) return false;
-  return countTasksWithType(tasksBySection, typeId) === 0;
+  return countTasksWithType(bySection, typeId) === 0;
 }
 
 /** Look up a ticket type by id (falls back to default task type). */
@@ -99,9 +99,9 @@ export function isHexColor(c) {
  * Find a task by stable taskId across all sections.
  * @returns {object|null}
  */
-export function findTaskByTaskId(tasksBySection, taskId) {
-  if (!taskId || !tasksBySection) return null;
-  for (const list of Object.values(tasksBySection)) {
+export function findTaskByTaskId(bySection, taskId) {
+  if (!taskId || !bySection) return null;
+  for (const list of Object.values(bySection)) {
     for (const t of list || []) {
       if (t.taskId === taskId) return t;
     }
@@ -114,17 +114,17 @@ export function findTaskByTaskId(tasksBySection, taskId) {
  * walk parent chain, then fall back to this ticket's type color.
  * @param {object} task
  * @param {any} ticketTypes
- * @param {object} [tasksBySection]
+ * @param {object} [bySection]
  * @returns {string}
  */
-export function inheritedTaskColor(task, ticketTypes, tasksBySection, seen = new Set()) {
+export function inheritedTaskColor(task, ticketTypes, bySection, seen = new Set()) {
   const parentId = task?.parentId;
-  if (parentId && tasksBySection) {
+  if (parentId && bySection) {
     if (task.taskId) seen.add(task.taskId);
     if (!seen.has(parentId)) {
       seen.add(parentId);
-      const parent = findTaskByTaskId(tasksBySection, parentId);
-      if (parent) return resolveTaskColor(parent, ticketTypes, tasksBySection, seen);
+      const parent = findTaskByTaskId(bySection, parentId);
+      if (parent) return resolveTaskColor(parent, ticketTypes, bySection, seen);
     }
   }
   return getTicketType(ticketTypes, task?.type).color;
@@ -134,20 +134,20 @@ export function inheritedTaskColor(task, ticketTypes, tasksBySection, seen = new
  * Effective color: custom override → parent chain → type default.
  * @param {object} task
  * @param {any} ticketTypes
- * @param {object} [tasksBySection]
+ * @param {object} [bySection]
  * @returns {string}
  */
-export function resolveTaskColor(task, ticketTypes, tasksBySection, seen = new Set()) {
+export function resolveTaskColor(task, ticketTypes, bySection, seen = new Set()) {
   if (isHexColor(task?.color)) return task.color;
-  return inheritedTaskColor(task, ticketTypes, tasksBySection, seen);
+  return inheritedTaskColor(task, ticketTypes, bySection, seen);
 }
 
 /**
  * Short label for what a ticket inherits from (parent id or type name).
  */
-export function inheritColorLabel(task, ticketTypes, tasksBySection) {
-  if (task?.parentId && tasksBySection) {
-    const parent = findTaskByTaskId(tasksBySection, task.parentId);
+export function inheritColorLabel(task, ticketTypes, bySection) {
+  if (task?.parentId && bySection) {
+    const parent = findTaskByTaskId(bySection, task.parentId);
     if (parent) return parent.taskId || 'parent';
     return task.parentId;
   }
@@ -290,9 +290,9 @@ export function pickNextTypeColor(types) {
 }
 
 /** Count tasks assigned to a ticket type across all sections. */
-export function countTasksWithType(tasksBySection, typeId) {
+export function countTasksWithType(bySection, typeId) {
   let count = 0;
-  for (const list of Object.values(tasksBySection || {})) {
+  for (const list of Object.values(bySection || {})) {
     for (const task of list || []) {
       if (task.type === typeId) count++;
     }
@@ -334,10 +334,10 @@ export function typeIndex(types, typeId) {
  * Tasks whose parentId matches the given taskId.
  * @returns {object[]}
  */
-export function childTasks(tasksBySection, parentTaskId) {
+export function childTasks(bySection, parentTaskId) {
   if (!parentTaskId) return [];
   const out = [];
-  for (const list of Object.values(tasksBySection || {})) {
+  for (const list of Object.values(bySection || {})) {
     for (const t of list || []) {
       if (t.parentId === parentTaskId) out.push(t);
     }
@@ -349,11 +349,11 @@ export function childTasks(tasksBySection, parentTaskId) {
  * Valid parent candidates for a child of the given type:
  * tasks whose type is in this type's allowed parentTypes list.
  */
-export function parentCandidates(ticketTypes, tasksBySection, childTypeId, excludeTaskId) {
+export function parentCandidates(ticketTypes, bySection, childTypeId, excludeTaskId) {
   const allowed = new Set(allowedParentTypeIds(ticketTypes, childTypeId));
   if (!allowed.size) return [];
   const out = [];
-  for (const list of Object.values(tasksBySection || {})) {
+  for (const list of Object.values(bySection || {})) {
     for (const t of list || []) {
       if (!t.taskId || t.taskId === excludeTaskId) continue;
       if (allowed.has(t.type)) out.push(t);

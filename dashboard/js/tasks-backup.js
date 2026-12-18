@@ -1,10 +1,10 @@
 // tasks-backup.js — Backup & restore tasks.json from the dashboard (Settings → Data)
 
 import { showStatus } from './state.js';
-import { replaceAll, serialize as serializeStore } from './ticket-store.js';
+import { replaceAll, serialize as serializeStore, hasSummaries, ensureAllFull } from './ticket-store.js';
 import { loadTasksJson } from './tasks-json.js';
 import { markChanged, textHasStubs } from './tasks-io.js';
-import { stateHasStubs, ensureArchiveFull } from './tasks-full.js';
+
 import { httpSave, getLastTaskContent, setLastTaskContent } from './http-loader.js';
 
 let getState = null;
@@ -54,9 +54,9 @@ export async function restoreTasksBackup(name) {
  * PRO168: the archive loads as stubs, so it is filled in first; a backup holding a stub would lose its ticket.
  */
 export async function downloadTasksBackup(state) {
-  if (stateHasStubs(state)) {
-    await ensureArchiveFull();
-    if (stateHasStubs(state)) throw new Error('the archive is not fully loaded yet; try again');
+  if (hasSummaries()) {
+    await ensureAllFull();
+    if (hasSummaries()) throw new Error('the archive is not fully loaded yet; try again');
   }
   const content = serializeStore();
   const ts = new Date().toISOString().replace(/:/g, '-').replace(/\.\d{3}Z$/, 'Z');

@@ -30,7 +30,7 @@ import { setChecksStateGetter, refreshChecksView } from './checks-view.js';
 import { refreshAsks } from './asks-strip.js';
 import { setBackupCallbacks, initTasksBackup } from './tasks-backup.js';
 import { computeNextTaskId, appendHistory } from './task-fields.js';
-import { initTicketStore, replaceAll, applyFeed, add as addTicket, fullIds, stubsUnderReview, stubsWithOpenAsks, ensureFull } from './ticket-store.js';
+import { initTicketStore, replaceAll, applyFeed, add as addTicket, fullIds, stubsUnderReview, stubsWithOpenAsks, ensureFull, rowsBySection } from './ticket-store.js';
 import { syncUrl, isRoutingReady } from './routing.js';
 
 // ===== Shared mutable state =====
@@ -65,7 +65,7 @@ export function renderTasks() {
     import('./home-view.js').then(m => m.refreshSharedChrome({ fresh: true })).catch(() => {}); // the shared bar and strip (PRO171)
   }
   refreshAsks(taskState); // tab title / favicon / Home tab count of decisions for you (PRO73)
-  syncTaskDetailAfterReload(taskState.tasks);
+  syncTaskDetailAfterReload(rowsBySection());
 }
 
 // Register callbacks for other modules
@@ -132,11 +132,6 @@ setBackupCallbacks({
 
 setFullCallbacks({
   stateFn: () => taskState,
-  // PRO177: the archive's text arrived: redraw the task views (cards show it) and re-run their search, not every page.
-  renderFn: () => () => {
-    renderFilteredViews();
-    import('./home-view.js').then(m => m.refreshForFilledArchive()).catch(() => {});
-  },
   filledFn: () => { import('./home-view.js').then(m => m.dropHomeDoc()).catch(() => {}); },
 });
 
@@ -232,7 +227,7 @@ export async function loadTaskFromHandle(handle) {
   setLastModified(file.lastModified);
   const result = loadTasksJson(content);
   applyLoadedTasks(result);
-  if (autoArchive(taskState.sections, taskState.tasks)) {
+  if (autoArchive(taskState.sections, rowsBySection())) {
     markChanged();
   }
   // Keep the view the route chose and don't sync the URL here: a /tasks/<id>
@@ -247,7 +242,7 @@ export async function loadTaskFromHandle(handle) {
 export function loadTaskFromHttp(parsed) {
   taskState.taskFileHandle = null;
   applyLoadedTasks(parsed);
-  autoArchive(taskState.sections, taskState.tasks);
+  autoArchive(taskState.sections, rowsBySection());
   switchTaskView(taskState.currentView || 'board', { fromRoute: true });
   taskState.taskFileName = 'tasks.json';
   if (activeMainTab === 'tasks') filePathEl.textContent = 'tasks.json';

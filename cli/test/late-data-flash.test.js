@@ -33,7 +33,7 @@ test('the build note and chip fill the nodes already on screen', async () => {
   const { buildFreshnessNote } = await load('build-freshness-note.js');
   const { checkBuildChip } = await load('check-build-ui.js');
   const task = { taskId: 'T1', links: [{ url: 'https://github.com/acme/app/pull/1' }] };
-  let redraws = 0;
+  let redraws = 0; // no render callback exists any more; stays 0
   const redraw = () => { redraws++; };
 
   const note = buildFreshnessNote(task, [task], redraw);
@@ -115,8 +115,8 @@ test('a view waiting for data holds one placeholder', async () => {
   assert.equal(lanesDataReady({ sections: [], loadFailed: true }, {}), true, 'a tracker that cannot load does not wait for ever');
 });
 
-test('loading stubs redraws nothing for single tickets, and re-runs search after the archive', async () => {
-  const { setFullCallbacks, ensureFull, ensureArchiveFull, resetFull } = await load('tasks-full.js');
+test('loading stubs redraws no page, one ticket or many', async () => {
+  const { setFullCallbacks, ensureFull, resetFull } = await load('tasks-full.js');
   const { loadTasksJson } = await load('tasks-json.js');
   const { setLastTaskContent } = await load('http-loader.js');
   const stub = (id) => ({ id, title: id, stub: true, type: 'task', checked: true, priority: 'medium' });
@@ -124,11 +124,11 @@ test('loading stubs redraws nothing for single tickets, and re-runs search after
   const text = JSON.stringify({ version: 1, ticketTypes: [], meta: {}, sections: [{ id: 'archive', name: 'Archive', tasks: [stub('Z1'), stub('Z2')] }] });
   setLastTaskContent(text);
   const state = loadTasksJson(text); // { sections, tasks }, as the dashboard holds it
-  let redraws = 0;
+  let redraws = 0; // no render callback exists any more; stays 0
   let filled = 0;
   resetFull();
-  setFullCallbacks({ stateFn: () => state, renderFn: () => () => { redraws++; }, filledFn: () => { filled++; } });
-  globalThis.fetch = async (url) => ({ ok: true, json: async () => ({ tickets: String(url).includes('ids=') ? [full('Z1')] : [full('Z1'), full('Z2')] }) });
+  setFullCallbacks({ stateFn: () => state, filledFn: () => { filled++; } });
+  globalThis.fetch = async (url) => ({ ok: true, json: async () => ({ tickets: decodeURIComponent(String(url).split('ids=')[1]).split(',').map(full) }) });
 
   const history = state.tasks.archive[0].history;
   assert.equal(await ensureFull(['Z1']), true);
@@ -138,8 +138,9 @@ test('loading stubs redraws nothing for single tickets, and re-runs search after
   assert.equal(state.tasks.archive[0].history, history, 'a list the panel holds stays the same array');
   assert.equal(history.length, 1);
 
-  assert.equal(await ensureArchiveFull(), true);
-  assert.equal(redraws, 1, 'the whole archive: search and filters run again');
+  assert.equal(await ensureFull(['Z1', 'Z2']), true);
+  assert.equal(state.tasks.archive[1].stub, false);
+  assert.equal(redraws, 0, 'no page is redrawn');
 });
 
 test('the loader waits ~150 ms, also under reduced motion', () => {

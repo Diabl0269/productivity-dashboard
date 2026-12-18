@@ -371,6 +371,17 @@ export function applyFeed(feed) {
   return ids;
 }
 
+/** PRO202: load every ticket still held as a summary (a backup, an id rename). Resolves false when it could not. */
+export async function ensureAllFull() {
+  const ids = list({ filter: row => isStub(row) && !!row.taskId }).map(row => row.taskId);
+  return ids.length ? ensureFull(ids) : true;
+}
+
+/** True while any ticket is held as a summary. */
+export function hasSummaries() {
+  return list({ filter: row => isStub(row) }).length > 0;
+}
+
 /** PRO200: ids of the tickets held in full (the change feed asks for those in full, so an opened ticket stays current). */
 export function fullIds() {
   return list({ filter: row => !isStub(row) && !!row.taskId }).map(row => row.taskId);

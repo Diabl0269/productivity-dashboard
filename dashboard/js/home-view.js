@@ -315,11 +315,5 @@ export function refreshHomeView() {
 /** PRO177: tickets were filled in place (PRO168): the cached doc is old. Nothing on screen changes. */
 export function dropHomeDoc() { docCache = null; }
 
-/** PRO177: the archive loaded in full: only Tickets searches its text, so only that view (when showing) redraws. */
-export function refreshForFilledArchive() {
-  dropHomeDoc();
-  if (shell && isShowing() && current?.id === 'tickets') redrawView();
-}
-
 /** The registered view ids in switch order (for tests and other modules). */
 export function homeViewIds() { return homeViews().map(v => v.id); }

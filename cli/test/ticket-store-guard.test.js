@@ -2,12 +2,9 @@
  * cli/test/ticket-store-guard.test.js (PRO197): views read and write tickets only through
  * dashboard/js/ticket-store.js.
  *
- * Report mode with a ratchet: it lists every dashboard/js/ file outside the store that still reaches into
- * the ticket rows directly (`getState().tasks`, `state.tasks`, `taskState.tasks`, `tasksBySection`,
- * `stateToDoc`) and compares each file's count with cli/test/fixtures/ticket-store-baseline.json. A count
- * may only fall: a new file or a higher count fails, and so does a baseline left above the real count
- * (lower it in the same change, so the next change cannot quietly spend the gap). PRO202 turns it strict:
- * every file at zero, baseline deleted.
+ * Strict (PRO202): no dashboard/js/ file outside the store modules (STORE below) may reach into the ticket rows
+ * directly (`getState().tasks`, `state.tasks`, `taskState.tasks`, `tasksBySection`, `stateToDoc`). There is no
+ * baseline: a new access fails.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,8 +15,9 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, '../..');
 const JS_DIR = path.join(ROOT, 'dashboard', 'js');
-const BASELINE = path.join(here, 'fixtures', 'ticket-store-baseline.json');
-const STORE = new Set(['ticket-store.js']);
+// The store and the two modules it owns: tasks-full.js (the loader: fills summaries in place) and tasks-ticket-io.js
+// (the per-ticket save and its base). Nothing else.
+const STORE = new Set(['ticket-store.js', 'tasks-full.js', 'tasks-ticket-io.js']);
 
 // `state.tasks` needs a word boundary before it, so it never counts inside `taskState.tasks` again.
 const PATTERN = /getState\(\)\.tasks\b|\bstate\.tasks\b|\btaskState\.tasks\b|\btasksBySection\b|\bstateToDoc\b/g;
@@ -45,23 +43,15 @@ export function countAccesses() {
   return counts;
 }
 
-test('ticket-store guard: direct ticket-row access only falls (report mode)', (t) => {
+test('ticket-store guard: no file outside the store reaches into the ticket rows (strict)', () => {
   const counts = countAccesses();
-  const baseline = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
-  const total = Object.values(counts).reduce((a, b) => a + b, 0);
-  t.diagnostic(`old-style ticket accesses: ${total} in ${Object.keys(counts).length} files outside ticket-store.js`);
-  for (const [file, n] of Object.entries(counts)) t.diagnostic(`  ${file}: ${n}`);
-
-  const problems = [];
-  for (const [file, n] of Object.entries(counts)) {
-    const allowed = baseline[file] || 0;
-    if (n > allowed) problems.push(`${file}: ${n} direct ticket accesses (baseline ${allowed}); read and write through ticket-store.js instead`);
-  }
-  for (const [file, allowed] of Object.entries(baseline)) {
-    const n = counts[file] || 0;
-    if (n < allowed) problems.push(`${file}: baseline says ${allowed}, the file has ${n}; lower it in cli/test/fixtures/ticket-store-baseline.json`);
-  }
+  const problems = Object.entries(counts).map(([file, n]) => `${file}: ${n} direct ticket accesses; read and write through ticket-store.js instead`);
   assert.deepEqual(problems, []);
+});
+
+test('ticket-store guard: the store modules are the only ones exempt', () => {
+  for (const rel of STORE) assert.ok(fs.existsSync(path.join(JS_DIR, rel)), `${rel} exists`);
+  assert.equal(fs.existsSync(path.join(here, 'fixtures', 'ticket-store-baseline.json')), false, 'no baseline: nothing may be spent');
 });
 
 test('ticket-store guard: the pattern counts each access once', () => {

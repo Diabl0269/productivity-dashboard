@@ -191,9 +191,8 @@ test('serve.js: GET /api/tickets by ids and by section, bad id is 400', async ()
     assert.equal(out.tickets.find((t) => t.id === 'Z1').history.length, 1);
     assert.deepEqual(out.missing, ['NOPE9']);
 
-    const sec = JSON.parse((await request(port, 'GET', '/api/tickets?section=archive', { headers: ID })).text);
-    assert.deepEqual(sec.tickets.map((t) => t.id), ['Z1', 'Z2', 'Z3', 'Z4']);
-    assert.ok(sec.tickets.every((t) => t.description && !t.stub));
+    assert.equal((await request(port, 'GET', '/api/tickets?section=archive', { headers: ID })).status, 400, 'PRO202: only ?ids= is left');
+    assert.equal((await request(port, 'GET', '/api/tickets?all=1', { headers: ID })).status, 400);
 
     assert.equal((await request(port, 'GET', '/api/tickets?ids=Z1,../x', { headers: ID })).status, 400);
     assert.equal((await request(port, 'GET', '/api/tickets', { headers: ID })).status, 400);
@@ -233,7 +232,7 @@ async function withTab(root, fn, { hook } = {}) {
       const loaded = await loader.loadTasksViaHttp();
       const state = { sections: loaded.parsed.sections, tasks: loaded.parsed.tasks, ticketTypes: loaded.parsed.ticketTypes, meta: loaded.parsed.meta, hasChanges: false };
       let renders = 0;
-      full.setFullCallbacks({ stateFn: () => state, renderFn: () => () => { renders++; } });
+      full.setFullCallbacks({ stateFn: () => state });
       return await fn({ state, log, port, renders: () => renders });
     } finally {
       globalThis.fetch = real;
@@ -311,7 +310,7 @@ test('ensureFull dedupes concurrent requests; an old server (404) and a network 
   });
   await withTab(root, async ({ state }) => {
     assert.equal(await full.ensureFull(['Z1']), false);
-    assert.equal(await full.ensureArchiveFull(), false);
+    assert.equal(await full.ensureFull(['Z1', 'Z2']), false);
     assert.equal(find(state, 'Z1').stub, true);
   }, { hook: (p) => (p.startsWith('/api/tickets') ? new Response('Not found', { status: 404 }) : null) });
   await withTab(root, async ({ state }) => {
@@ -320,19 +319,19 @@ test('ensureFull dedupes concurrent requests; an old server (404) and a network 
   }, { hook: (p) => { if (p.startsWith('/api/tickets')) throw new Error('offline'); return null; } });
 });
 
-test('ensureArchiveFull fills the whole archive once; an edited stub is left to the server merge', async () => {
+test('asking for every stub fills them all; an edited stub is left to the server merge', async () => {
   const root = makeRoot();
   await withTab(root, async ({ state, log }) => {
     find(state, 'Z2').title = 'edited stub, never filled';
     state.hasChanges = true; // what markChanged does
-    assert.equal(await full.ensureArchiveFull(), true);
-    await full.ensureArchiveFull();
-    assert.equal(log.filter((l) => l.url.startsWith('/api/tickets?all=1')).length, 1, 'memoised');
+    const stubIds = Object.values(state.tasks).flat().filter((t) => full.isStub(t)).map((t) => t.taskId);
+    assert.equal(await full.ensureFull(stubIds), true);
+    assert.equal(log.filter((l) => l.url.startsWith('/api/tickets?all=1')).length, 0, 'PRO202: no whole-tracker request');
     assert.equal(find(state, 'A1').description, 'plain', 'PRO200: every section is filled, not only the archive');
     assert.equal(find(state, 'Z1').description, 'long description of Z1');
     assert.equal(find(state, 'Z2').stub, true, 'the edited stub was not replaced');
     assert.equal(find(state, 'Z2').title, 'edited stub, never filled');
-    assert.equal(full.stateHasStubs(state), true);
+    assert.equal(Object.values(state.tasks).flat().some((x) => full.isStub(x)), true);
 
     assert.equal((await ticketIo.saveChangedTickets(state)).done, true);
     const z2 = fileJson(root, 'Z2');
