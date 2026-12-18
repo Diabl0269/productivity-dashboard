@@ -1,5 +1,6 @@
 // settings.js — Settings tab (Display prefs + Ticket Types)
 
+import * as store from './ticket-store.js';
 import { markChanged } from './tasks-io.js';
 import {
   escapeHtml,
@@ -315,14 +316,14 @@ function renderTypeIdField(tt, idx) {
 
 function removeTitleForType(tt, types, state) {
   if (isBuiltInTicketType(tt.id)) return 'Built-in type cannot be removed';
-  const inUse = countTasksWithType(state.tasks, tt.id);
+  const inUse = countTasksWithType(store.rowsBySection(), tt.id);
   if (inUse > 0) return `${inUse} task${inUse === 1 ? '' : 's'} use this type`;
   if (types.length <= 1) return 'Keep at least one type';
   return `Remove ${tt.name}`;
 }
 
 function renderTypeRow(tt, idx, types, state) {
-  const canRemove = canRemoveTicketType(tt.id, types, state.tasks);
+  const canRemove = canRemoveTicketType(tt.id, types, store.rowsBySection());
   const removeTitle = removeTitleForType(tt, types, state);
   const builtIn = isBuiltInTicketType(tt.id);
 
@@ -364,7 +365,7 @@ function syncRowMeta(row, tt, types, state) {
   if (nameInput) nameInput.setAttribute('aria-label', `Display name for ${tt.id}`);
   const level = row.querySelector('.tt-level');
   if (level) level.textContent = parentTypesSummary(tt, types);
-  const canRemove = canRemoveTicketType(tt.id, types, state.tasks);
+  const canRemove = canRemoveTicketType(tt.id, types, store.rowsBySection());
   const removeTitle = removeTitleForType(tt, types, state);
   const removeBtn = row.querySelector('.tt-remove');
   if (removeBtn) {
@@ -498,7 +499,7 @@ function removeTicketTypeAt(state, idx) {
   const types = normalizeTicketTypes(state.ticketTypes);
   const tt = types[idx];
   if (!tt) return;
-  if (!canRemoveTicketType(tt.id, types, state.tasks)) {
+  if (!canRemoveTicketType(tt.id, types, store.rowsBySection())) {
     showStatus(removeTitleForType(tt, types, state));
     return;
   }

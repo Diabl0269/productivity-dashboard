@@ -1,5 +1,6 @@
 // task-create.js — Modal to create a new task with all parameters.
 
+import * as store from './ticket-store.js';
 import { markChanged } from './tasks-io.js';
 import { todayStr } from './tasks-parser.js';
 import { showStatus } from './state.js';
@@ -390,7 +391,7 @@ function buildModelField() {
     document.body.appendChild(modelList);
   }
   const state = getState() || {};
-  modelList.innerHTML = collectModels(state.tasks)
+  modelList.innerHTML = collectModels(store.rowsBySection())
     .map(m => `<option value="${escapeHtml(m)}"></option>`)
     .join('');
   input.addEventListener('input', () => { draft.model = normalizeModel(input.value); });
@@ -452,7 +453,7 @@ function buildTypeField() {
 
   typeSelect.addEventListener('change', () => {
     draft.type = typeSelect.value;
-    const stillValid = parentCandidates(types, state.tasks, draft.type, null)
+    const stillValid = parentCandidates(types, store.rowsBySection(), draft.type, null)
       .some(p => p.taskId === draft.parentId);
     if (draft.parentId && !stillValid) draft.parentId = null;
     buildForm();
@@ -487,9 +488,7 @@ export function buildEpicLaneInput(state, opts = {}) {
   const list = document.createElement('datalist');
   list.id = opts.listId || 'tcLaneList';
   const lanes = new Set();
-  for (const sectionTasks of Object.values(state.tasks || {})) {
-    for (const t of sectionTasks || []) if (t.type === 'epic' && t.lane) lanes.add(t.lane);
-  }
+  for (const t of store.list({ filter: r => r.type === 'epic' && r.lane })) lanes.add(t.lane);
   [...lanes].sort().forEach(l => { const o = document.createElement('option'); o.value = l; list.appendChild(o); });
   input.setAttribute('list', list.id);
   input.addEventListener('input', () => {
@@ -511,10 +510,10 @@ function buildColorField() {
   label.className = 'td-field-label';
   label.textContent = 'Color';
   const { swatch, override } = makeColorControls({
-    color: resolveTaskColor(draft, types, state.tasks),
+    color: resolveTaskColor(draft, types, store.rowsBySection()),
     customColor: isHexColor(draft.color) ? draft.color : null,
-    inheritedColor: inheritedTaskColor(draft, types, state.tasks),
-    inheritFrom: inheritColorLabel(draft, types, state.tasks),
+    inheritedColor: inheritedTaskColor(draft, types, store.rowsBySection()),
+    inheritFrom: inheritColorLabel(draft, types, store.rowsBySection()),
     hasParent: !!draft.parentId,
     onChange: (hex) => {
       draft.color = hex;
@@ -541,7 +540,7 @@ function buildParentField() {
   const pickerHost = document.createElement('div');
   pickerHost.className = 'td-ticket-picker-host';
 
-  const candidates = parentCandidates(types, state.tasks, draft.type, null);
+  const candidates = parentCandidates(types, store.rowsBySection(), draft.type, null);
   mountTicketPicker(pickerHost, {
     tasks: candidates,
     value: draft.parentId,

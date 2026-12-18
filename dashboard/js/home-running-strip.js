@@ -4,6 +4,7 @@
 // Esc, a click elsewhere or the same button again closes it the same way back.
 // Data: home-running-data.js (15 s poll). The panel is built once; refreshes only update it in place.
 
+import * as store from './ticket-store.js';
 import { registerStripItem } from './home-state.js';
 import { getRunning, onRunning, pollEverywhere, refreshRunning } from './home-running-data.js';
 import { selectedEpicIds, ticketInSelection, selectedPlaceName } from './home-where.js';
@@ -37,8 +38,7 @@ function narrow(ctx) {
 }
 
 function titleOf(ctx, id) {
-  for (const s of ctx.doc().sections || []) for (const t of s.tasks || []) if (t.id === id) return t.title || '';
-  return '';
+  return store.get(id)?.title || '';
 }
 
 function paintSummary(inst, ctx) {

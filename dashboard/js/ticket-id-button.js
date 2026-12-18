@@ -2,6 +2,7 @@
 // the ticket modal's check list and the ask cards. Tasks are looked up through the getter that
 // tasks-main registers (via setTicketLookup), so no caller passes state around.
 
+import * as store from './ticket-store.js';
 import { openTaskDetail } from './task-detail.js';
 
 let getState = null;
@@ -16,16 +17,14 @@ export function setTicketLookup(getter, missing) { getState = getter; onMissing 
  * AGE431: `{ landOnAsk: true }` opens it on its first open question (first answer button focused).
  */
 export function openTicket(id, opts = {}) {
-  for (const list of Object.values(getState?.()?.tasks || {})) {
-    const task = (list || []).find(t => t.taskId === id);
-    if (task) { openTaskDetail(task, opts.landOnChecks ? { landOnChecks: true } : opts.landOnAsk ? { landOnAsk: true } : {}); return; }
-  }
+  const task = store.get(id);
+  if (task) { openTaskDetail(task, opts.landOnChecks ? { landOnChecks: true } : opts.landOnAsk ? { landOnAsk: true } : {}); return; }
   onMissing?.(`Ticket ${id} not found`);
 }
 
 /** Is there a ticket with this id on the page? (MP3 or A4 in a check's text are not tickets.) */
 export function ticketExists(id) {
-  return Object.values(getState?.()?.tasks || {}).some(list => (list || []).some(t => t.taskId === id));
+  return !!store.get(id);
 }
 
 const TEXT_ID_RE = /\b[A-Z]{1,4}\d+\b/g; // same shape as shared/running.js ID_RE

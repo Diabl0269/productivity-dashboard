@@ -7,8 +7,7 @@
 //    and a timeEntries[] row is appended. Pomodoro auto-stops at 25m.
 // Pomodoro UI is opt-in via Settings → Display (dashboard.showPomodoro; default off).
 
-import { markChanged } from './tasks-io.js';
-import { findTaskByTaskId } from './ticket-types.js';
+import * as store from './ticket-store.js';
 import { showStatus } from './state.js';
 import { formatEstimate } from './task-fields.js';
 
@@ -115,17 +114,12 @@ export function stopTimer({ note } = {}) {
   const state = getState?.();
   if (!state) return { minutes, taskId: active.taskId };
 
-  const task = findTaskByTaskId(state.tasks, active.taskId);
+  const task = store.get(active.taskId);
   if (task) {
-    task.loggedMinutes = (task.loggedMinutes || 0) + minutes;
-    if (!Array.isArray(task.timeEntries)) task.timeEntries = [];
     const entry = { at: new Date().toISOString(), minutes };
     if (note) entry.note = note;
-    task.timeEntries.push(entry);
-    if (task.timeEntries.length > 100) {
-      task.timeEntries = task.timeEntries.slice(-100);
-    }
-    markChanged(task);
+    const timeEntries = [...(Array.isArray(task.timeEntries) ? task.timeEntries : []), entry].slice(-100);
+    store.update(task.taskId, { loggedMinutes: (task.loggedMinutes || 0) + minutes, timeEntries });
     getRenderTasks?.()?.();
     showStatus(`Logged ${formatEstimate(minutes)} on ${active.taskId}`);
   }

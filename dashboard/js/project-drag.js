@@ -2,19 +2,15 @@
 // (bindReorderDrag: the Plan page's Auto queue). Same MIME type and drag-state as the ticket drag.
 
 import { showStatus } from './state.js';
+import * as store from './ticket-store.js';
 import { applyMoveToEpic, applyMoveToProject } from './task-move.js';
 
 const DRAG_MIME = 'application/x-pv-task-id';
 let dragTaskId = null;
 
 function findTaskById(state, taskId) {
-  if (!taskId || !state?.tasks) return null;
-  for (const list of Object.values(state.tasks)) {
-    for (const t of list || []) {
-      if (t.taskId === taskId) return t;
-    }
-  }
-  return null;
+  if (!taskId || !state) return null;
+  return store.get(taskId);
 }
 
 function clearDropHighlights(root) {

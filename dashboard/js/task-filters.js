@@ -2,6 +2,7 @@
 // UI is built once and updated in place — opening a field or toggling a value
 // must NOT wipe and rebuild the whole bar (that caused blink + flaky dynamic fields).
 
+import * as store from './ticket-store.js';
 import {
   collectLabels,
   collectAssignees,
@@ -137,7 +138,7 @@ export function applyDeepLinkFilter(key) {
 export function taskPassesFacets(task) {
   if (!hasActiveFacets()) return true;
   const state = getState() || {};
-  return taskMatchesFacets(task, facetState, state.tasks);
+  return taskMatchesFacets(task, facetState, store.rowsBySection());
 }
 
 /**
@@ -147,8 +148,8 @@ export function taskPassesFacets(task) {
 export function makeFacetPredicate() {
   if (!hasActiveFacets()) return () => true;
   const state = getState() || {};
-  const byId = indexTasksById(state.tasks);
-  return task => taskMatchesFacets(task, facetState, state.tasks, byId);
+  const byId = indexTasksById(store.rowsBySection());
+  return task => taskMatchesFacets(task, facetState, store.rowsBySection(), byId);
 }
 
 function persistExpanded() {
@@ -168,35 +169,23 @@ function applyViews() {
 
 function countMatching(predicate) {
   const state = getState() || {};
-  let n = 0;
-  for (const list of Object.values(state.tasks || {})) {
-    for (const t of list || []) {
-      if (predicate(t)) n++;
-    }
-  }
-  return n;
+  return store.list({ filter: predicate }).length;
 }
 
-function collectEnergies(tasksBySection) {
+function collectEnergies() {
   const set = new Set();
-  for (const list of Object.values(tasksBySection || {})) {
-    for (const t of list || []) {
-      if (t.energy) set.add(t.energy);
-    }
+  for (const t of store.list()) {
+    if (t.energy) set.add(t.energy);
   }
   return [...set].sort((a, b) => a.localeCompare(b));
 }
 
 function absorbKnown(state) {
-  for (const l of collectLabels(state.tasks)) knownLabels.add(l);
-  for (const e of collectEnergies(state.tasks)) knownEnergies.add(e);
-  for (const p of collectProjects(state.tasks, state.meta?.projects)) knownProjects.add(p);
-  for (const a of collectAssignees(state.tasks)) knownAssignees.add(a);
-  for (const list of Object.values(state.tasks || {})) {
-    for (const t of list || []) {
-      if ((t.type || '') === 'epic' && t.taskId) knownEpics.add(t.taskId);
-    }
-  }
+  for (const l of collectLabels(store.rowsBySection())) knownLabels.add(l);
+  for (const e of collectEnergies()) knownEnergies.add(e);
+  for (const p of collectProjects(store.rowsBySection(), state.meta?.projects)) knownProjects.add(p);
+  for (const a of collectAssignees(store.rowsBySection())) knownAssignees.add(a);
+  for (const t of store.list({ filter: r => (r.type || '') === 'epic' && r.taskId })) knownEpics.add(t.taskId);
 }
 
 function activeFacetCount() {
@@ -294,7 +283,7 @@ function onFacetChanged() {
   scheduleFilterUrlSync();
 }
 
-function fieldDefs(state, byId = indexTasksById(state.tasks)) {
+function fieldDefs(state, byId = indexTasksById(store.rowsBySection())) {
   const types = normalizeTicketTypes(state.ticketTypes);
   const sections = (state.sections || []).filter(s => s.id !== 'archive');
   const showCorporate = !isCorporateUiHidden();
@@ -305,7 +294,7 @@ function fieldDefs(state, byId = indexTasksById(state.tasks)) {
   const assignees = [...knownAssignees].sort((a, b) => a.localeCompare(b));
   const epics = [...knownEpics].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
-  const epicCounts = countTasksUnderEpics(state.tasks, byId);
+  const epicCounts = countTasksUnderEpics(store.rowsBySection(), byId);
 
   const defs = [
     {
@@ -610,7 +599,7 @@ function openOrRefreshMenu(fieldId, state) {
   requestAnimationFrame(() => positionMenu(menu, face));
 }
 
-function syncAllFieldFaces(state, byId = indexTasksById(state.tasks)) {
+function syncAllFieldFaces(state, byId = indexTasksById(store.rowsBySection())) {
   const shell = getShell();
   if (!shell?.grid) return;
   const defs = fieldDefs(state, byId);
@@ -635,7 +624,7 @@ function syncAllFieldFaces(state, byId = indexTasksById(state.tasks)) {
   }
 }
 
-function syncFlags(state, byId = indexTasksById(state.tasks)) {
+function syncFlags(state, byId = indexTasksById(store.rowsBySection())) {
   const shell = getShell();
   if (!shell?.flagsGroup) return;
   const specs = [
@@ -650,7 +639,7 @@ function syncFlags(state, byId = indexTasksById(state.tasks)) {
       key: 'blocked',
       label: 'Blocked',
       active: facetState.blocked === true,
-      count: countMatching(t => isEffectivelyBlocked(t, state.tasks, byId)),
+      count: countMatching(t => isEffectivelyBlocked(t, store.rowsBySection(), byId)),
       toggle: () => { facetState.blocked = facetState.blocked === true ? null : true; },
     },
     {
@@ -872,7 +861,7 @@ export function renderFilterBar(barId = 'tasksFilters') {
   bar.style.display = 'flex';
   ensureShell(bar);
   syncHeader(state);
-  const byId = indexTasksById(state.tasks);
+  const byId = indexTasksById(store.rowsBySection());
   syncAllFieldFaces(state, byId);
   syncFlags(state, byId);
 

@@ -1,9 +1,9 @@
 // task-move.js — Move tasks between projects/epics; rename IDs with confirmation.
 
+import * as store from './ticket-store.js';
 import { escapeHtml } from './ticket-types.js';
 import { appendHistory } from './task-fields.js';
 import { todayStr } from './tasks-parser.js';
-import { markChanged } from './tasks-io.js';
 import { showStatus } from './state.js';
 import { mountTicketPicker } from './ticket-picker.js';
 import { mergedProjectList } from '../../shared/projects.js';
@@ -51,7 +51,7 @@ export function confirmAndRenameTaskId(state, task, newId, onDone) {
     return false;
   }
 
-  markChanged(result.task);
+  store.update(result.task.taskId, {});
   onDone?.(result);
   showStatus(`Renamed ${result.oldId} → ${result.newId}`);
   return true;
@@ -96,7 +96,7 @@ export function showTaskMovePopover(anchor, task, state, onDone) {
     <button type="button" class="pv-move-action" data-action="clear-epic">Remove from epic</button>
   `;
 
-  const projects = mergedProjectList(state.tasks, state.meta?.projects || []);
+  const projects = mergedProjectList(store.rowsBySection(), state.meta?.projects || []);
   const projectList = pop.querySelector('.pv-move-project-list');
   for (const p of projects) {
     const btn = document.createElement('button');
@@ -111,11 +111,7 @@ export function showTaskMovePopover(anchor, task, state, onDone) {
   }
 
   const epics = [];
-  for (const list of Object.values(state.tasks || {})) {
-    for (const t of list || []) {
-      if ((t.type || '') === 'epic' && t.taskId !== task.taskId) epics.push(t);
-    }
-  }
+  epics.push(...store.list({ filter: t => (t.type || '') === 'epic' && t.taskId !== task.taskId }));
   epics.sort((a, b) => (a.taskId || '').localeCompare(b.taskId || '', undefined, { numeric: true }));
 
   mountTicketPicker(pop.querySelector('.pv-move-epic-picker'), {
@@ -165,7 +161,7 @@ export function showTaskMovePopover(anchor, task, state, onDone) {
 
 export async function applyMoveToProject(state, task, projectId, onDone) {
   const metaProjects = state.meta?.projects || [];
-  const project = mergedProjectList(state.tasks, metaProjects).find(p => p.id === projectId);
+  const project = mergedProjectList(store.rowsBySection(), metaProjects).find(p => p.id === projectId);
   const willMigrate = needsPrefixMigration(task.taskId, projectId, metaProjects);
   if (willMigrate) {
     const targetPrefix = projectPrefix(project || { id: projectId }, metaProjects);
@@ -181,9 +177,8 @@ export async function applyMoveToProject(state, task, projectId, onDone) {
   const result = migrateTaskToProjectInState(state, task.taskId, projectId);
   const finalTask = findUpdatedTask(state, result.newId);
   if (finalTask) {
-    finalTask.updated = todayStr();
     appendHistory(finalTask, { event: 'project', to: projectId });
-    markChanged(finalTask);
+    store.update(finalTask.taskId, { updated: todayStr() });
   }
   onDone?.({ action: 'project', result });
   showStatus(result.migrated
@@ -193,24 +188,18 @@ export async function applyMoveToProject(state, task, projectId, onDone) {
 }
 
 function findUpdatedTask(state, taskId) {
-  for (const list of Object.values(state.tasks || {})) {
-    for (const t of list || []) {
-      if (t.taskId === taskId) return t;
-    }
-  }
-  return null;
+  return store.get(taskId);
 }
 
 export function applyMoveToEpic(state, task, epicId, onDone) {
   const result = moveTaskToEpicInState(state, task.taskId, epicId);
   if (!result) return false;
-  result.task.updated = todayStr();
   appendHistory(result.task, {
     event: 'parent',
     from: result.oldParent || '',
     to: epicId || '',
   });
-  markChanged(result.task);
+  store.update(result.task.taskId, { updated: todayStr() });
   onDone?.({ action: 'epic', result });
   if (onDone) return true;
   showStatus(epicId ? `Moved under ${epicId}` : 'Removed from epic');

@@ -10,6 +10,7 @@
 //   ticketInScope(ctx, ticket)     -> ticketInSelection and inside the Home project
 //   selectedPlaceName(ctx)         -> the selected place's name ('Timeline & arrangement'), or '' (one helper for every view)
 
+import * as store from './ticket-store.js';
 import { epicIdsForBox } from '../../shared/home-areas.js';
 import { projectScope, narrowTo } from '../../shared/home-scope.js';
 import { boxOfWhere } from '../../shared/home-config.js';
@@ -56,14 +57,12 @@ export function scopeIds(ctx) {
 /** The epic a ticket belongs to: itself when it is an epic, else the nearest epic above it, else null. */
 function epicOf(ctx, ticket) {
   if (ticket.epicId !== undefined) return ticket.epicId;
-  const byId = new Map();
-  for (const s of ctx.doc().sections || []) for (const t of s.tasks || []) byId.set(t.id, t);
   const seen = new Set();
-  let cur = byId.get(ticket.id);
-  while (cur && !seen.has(cur.id)) {
-    if (cur.type === 'epic') return cur.id;
-    seen.add(cur.id);
-    cur = cur.parentId ? byId.get(cur.parentId) : null;
+  let cur = store.get(ticket.id);
+  while (cur && !seen.has(cur.taskId)) {
+    if (cur.type === 'epic') return cur.taskId;
+    seen.add(cur.taskId);
+    cur = cur.parentId ? store.get(cur.parentId) : null;
   }
   return null;
 }

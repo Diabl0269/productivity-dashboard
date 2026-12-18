@@ -1,12 +1,12 @@
 // task-keyboard.js — Keyboard-first board/list shortcuts (ignored while typing)
 
+import * as store from './ticket-store.js';
 import { activeMainTab } from './state.js';
 import { openCreateTaskModal, isTaskCreateOpen } from './task-create.js';
 import { openTaskDetail, isTaskDetailOpen } from './task-detail.js';
 import { moveTask } from './tasks-board.js';
 import { softDeleteTask } from './task-undo.js';
 import { appendHistory } from './task-fields.js';
-import { markChanged } from './tasks-io.js';
 import {
   toggleSelect, escapeClearsSelectionOrFilters,
 } from './task-selection.js';
@@ -33,14 +33,8 @@ function visibleCards() {
 }
 
 function findTaskByEphemeralId(id) {
-  const state = getState() || {};
   const num = typeof id === 'string' ? parseFloat(id) : id;
-  for (const list of Object.values(state.tasks || {})) {
-    for (const t of list || []) {
-      if (t.id === num || String(t.id) === String(id)) return t;
-    }
-  }
-  return null;
+  return store.list({ filter: t => t.id === num || String(t.id) === String(id) })[0] || null;
 }
 
 function focusCard(card) {
@@ -80,17 +74,15 @@ function cyclePriority(task, dir = 1) {
   const i = order.indexOf(cur);
   const next = order[(i + dir + order.length) % order.length];
   appendHistory(task, { event: 'priority', from: cur, to: next });
-  task.priority = next;
-  markChanged(task);
+  store.update(task.taskId, { priority: next });
   getRenderTasks && getRenderTasks()();
 }
 
 function setPriority(task, p) {
   const prev = task.priority || 'medium';
   if (prev === p) return;
-  task.priority = p;
   appendHistory(task, { event: 'priority', from: prev, to: p });
-  markChanged(task);
+  store.update(task.taskId, { priority: p });
   getRenderTasks && getRenderTasks()();
 }
 

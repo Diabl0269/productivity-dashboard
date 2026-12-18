@@ -4,6 +4,7 @@
 // id, so a refresh or a new selection glides them to their new places instead of rebuilding the list.
 // Chips and ids are the Plan page's (rp-chip, idButton); readiness is openEpicReadiness, as on the Plan page.
 
+import * as store from './ticket-store.js';
 import { registerInspectorTab, getHomeConfig } from './home-state.js';
 import { onRunning, getRunning } from './home-running-data.js';
 import { boxEpics, mapStats, readinessById, epicRun } from './home-map-data.js';
@@ -36,11 +37,11 @@ function childrenOf(doc) {
   let m = kidsCache.get(doc);
   if (m) return m;
   m = new Map();
-  for (const s of doc.sections || []) {
-    for (const t of s.tasks || []) {
-      if (!t.parentId) continue;
-      if (!m.has(t.parentId)) m.set(t.parentId, []);
-      m.get(t.parentId).push({ task: t, status: s.id });
+  // `doc` is only the refresh token for the cache; the tickets come from the store.
+  for (const s of store.sections()) {
+    for (const r of store.list({ section: s.id, filter: t => t.taskId && t.parentId })) {
+      if (!m.has(r.parentId)) m.set(r.parentId, []);
+      m.get(r.parentId).push({ task: { id: r.taskId, title: r.title, type: r.type, checked: !!r.checked }, status: s.id });
     }
   }
   kidsCache.set(doc, m);

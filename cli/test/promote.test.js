@@ -92,6 +92,7 @@ test('dashboard promoteBacklogTickets: moves only the named backlog tickets in o
     };
     let renders = 0;
     const renderFn = () => () => { renders++; }; // the callbacks hand back the render function
+    (await import('../../dashboard/js/ticket-store.js')).initTicketStore({ stateFn: () => state, changedFn: io.markChanged });
     sel.setSelectionCallbacks({ stateFn: () => state, renderFn });
     board.setBoardCallbacks({ stateFn: () => state, renderFn });
     io.setIOCallbacks({ stateFn: () => state, renderFn });
