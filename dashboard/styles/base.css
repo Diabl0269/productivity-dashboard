@@ -614,6 +614,7 @@ body.show-shortcuts .tab-shortcut {
   height: 34px;
   box-sizing: border-box;
 }
+.unified-search.searching { border-color: var(--text-tertiary); } /* PRO201: archive search waiting on the server; colour only, no reflow */
 .unified-search:focus-within {
   border-color: var(--accent);
   box-shadow: var(--focus-ring);

@@ -1488,7 +1488,24 @@
 /* ── Archive Search ── */
 .archive-search {
   padding: 0 var(--space-3) var(--space-2);
+  position: relative;
 }
+/* PRO201: a quiet "searching" dot inside the box's right edge; always laid out (opacity only), so nothing shifts */
+.archive-search::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: calc(var(--space-3) + 10px);
+  width: 6px;
+  height: 6px;
+  margin-top: calc(-3px - var(--space-2) / 2);
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.archive-search.searching::after { opacity: 0.8; }
 .archive-search-input {
   width: 100%;
   background: var(--surface-3);

@@ -327,6 +327,13 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // PRO201: search the stored tickets (the archive too) without sending them to the page.
+  if (req.method === 'GET' && url.pathname === '/api/tickets/search') {
+    const { handleTicketsSearch } = await import('./server/tickets-search-route.js');
+    await handleTicketsSearch(req, res, { dataRoot: DATA_ROOT, corsHeaders, url });
+    return;
+  }
+
   // PRO168: full tickets by id, or a whole section, for the archive stubs of the live slice.
   if (req.method === 'GET' && url.pathname === '/api/tickets') {
     const { handleTicketsGet } = await import('./server/tickets-route.js');
