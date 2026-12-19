@@ -224,3 +224,14 @@ test('payload CI block: cancelled runs excluded, flaky reruns and top failed job
   assert.deepEqual(r.topFailedJobs, [{ name: 'lint', count: 2 }, { name: 'unit', count: 1 }]);
   assert.equal(p.timings.series[0].points.length, 4);
 });
+
+test('session health: a tool is named only when tool waits are the majority of silent events (AGE485)', () => {
+  const minority = hs([{ stalls: 44, toolWaits: 2, toolWaitTools: { Bash: 1, read_all: 1 } }, {}]);
+  assert.doesNotMatch(minority.actions.silent, /Mostly/);
+  const [mi] = healthInsights({ sessions: sums, health: minority });
+  assert.doesNotMatch(mi.detail, /mostly/);
+  const majority = hs([{ stalls: 1, toolWaits: 5, toolWaitTools: { Bash: 5 } }, {}]);
+  assert.match(majority.actions.silent, /Mostly Bash waits/);
+  const [ma] = healthInsights({ sessions: sums, health: majority });
+  assert.match(ma.detail, /mostly Bash/);
+});

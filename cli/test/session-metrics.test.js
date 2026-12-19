@@ -243,3 +243,24 @@ test('api: a session started by `/ship-task <epic> auto api <ids>` is flagged, a
   assert.equal(summarizeSession([human(0, cmd('FRO1 auto FRO2')), asst(5)]).api, undefined);
   assert.equal(summarizeSession([human(0, 'fix the rapid api'), asst(5)]).api, undefined);
 });
+
+// AGE485 (bug kind count-from-mentions): lines the app itself writes are not work and never a stall.
+const companion = (min) => base(min, { type: 'user', isMeta: true, turnCompanion: true, message: { content: '<tools-used-before-summary>x</tools-used-before-summary>' } });
+
+test('a turnCompanion line followed by a 30 min gap is not a missed wake', () => {
+  const r = summarizeSession([human(0), asst(1), stop(2), companion(3), asst(33), stop(34)]);
+  assert.deepEqual([r.missedWakes, r.stalls, r.turns], [0, 0, 1]);
+  // no turn opened by the companion even when it comes first
+  assert.equal(summarizeSession([companion(0), human(40), asst(41), stop(42)]).missedWakes, 0);
+});
+
+test('sweep: every harness-written line kind (isMeta, turnCompanion) never counts as a stall or missed wake', () => {
+  const kinds = {
+    companion,
+    companionNoMeta: (min) => base(min, { type: 'user', turnCompanion: true, message: { content: 'text without the usual marker' } }),
+  };
+  for (const [name, mk] of Object.entries(kinds)) {
+    const r = summarizeSession([human(0), asst(1), stop(2), mk(3), asst(33), stop(34)]);
+    assert.deepEqual([r.missedWakes, r.stalls, r.toolWaits], [0, 0, 0], name);
+  }
+});

@@ -167,7 +167,7 @@ function healthRule(h, out) {
     weight: st.stuck ? 95 : 75, kind: st.stuck || dropped || share < 50 ? 'warn' : share >= 70 ? 'good' : 'info', value: h.cleanShare,
     title: `${st.clean} of ${plural(h.n, 'session')} ran clean; ${st.stuck} stuck, ${st.silent} silent`,
     detail: `Stuck: ${plural(st.stuck, 'session')} with a 20+ min silence nothing answered (${e.midTurnStops} stopped right after a tool finished, ${e.unansweredTotal} notifications, peer messages or prompts unanswered). `
-      + `Silent: ${plural(st.silent, 'session')} with ${plural(e.stalls, 'model silence')} or ${plural(e.toolWaits, 'long tool or permission wait')}${tools.length ? `, mostly ${tools[0][0]}` : ''}. `
+      + `Silent: ${plural(st.silent, 'session')} with ${plural(e.stalls, 'model silence')} or ${plural(e.toolWaits, 'long tool or permission wait')}${tools.length && e.toolWaits > e.stalls ? `, mostly ${tools[0][0]}` : ''}. `
       + `Asked you mid-run: ${st.asked}.${stops}${change}${e.helperWaits ? ` ${plural(e.helperWaits, 'wait')} on a running helper, not counted.` : ''} ${st.stuck ? h.actions.stuck : h.actions.clean}`,
   });
 }
