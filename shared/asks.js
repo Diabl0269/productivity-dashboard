@@ -589,11 +589,12 @@ const ACTIONS = { answer: 'answered', done: 'done', dismiss: 'dismissed', park: 
  * answer adds a review note for the caller to file as a follow-up (an option pick stays a decision, except
  * on a done / archived ticket). `filedTo` (a note handle) says the answer already became a note on a
  * twin ticket: this one gets the decision and the same `filedAs`, no second note. Park writes the reason as a decision; the
- * caller moves the ticket to backlog when `park` is true. Mutates `task`.
+ * caller moves the ticket to backlog when `park` is true. `images` (PRO218): stored attachment paths of an answer's screenshots; they
+ * are kept on the ask (`answerImages`), added to the ticket's notes (the note filed from the answer carries them too). Mutates `task`.
  * @returns {{ question, state, said, decision, note, park, file }}
  */
 export function resolveAsk(task, key, {
-  action, reply = '', now = new Date().toISOString(), by = 'Tal', section = '', options, isLive, filedTo,
+  action, reply = '', now = new Date().toISOString(), by = 'Tal', section = '', options, isLive, filedTo, images,
 } = {}) {
   const state = ACTIONS[action];
   if (!state) throw new Error(`unknown action "${action}" (answer, done, dismiss or park)`);
@@ -616,6 +617,7 @@ export function resolveAsk(task, key, {
   const said = picked ? `${picked.key}: ${picked.text}` : text; // the mark stays: autorun reads it
   // Starting a session leaves nothing to file, on any ticket, closed ones included.
   const sessionStart = startsSession(question, said);
+  const answerImgs = action === 'answer' || action === 'done' ? (Array.isArray(images) ? images.filter(i => typeof i === 'string' && i) : []) : [];
   if (ask.key === 'W') {
     // nothing stored to mark: clearing waitingOn below ends the row
   } else if (ask.legacy) {
@@ -626,6 +628,12 @@ export function resolveAsk(task, key, {
     own.state = state;
     own.resolvedAt = now;
     if (said) own.answer = said;
+    if (answerImgs.length) own.answerImages = answerImgs;
+  }
+  if (answerImgs.length) {
+    if (!Array.isArray(task.notes)) task.notes = [];
+    task.notes.push({ at: now, text: `Screenshot from ${by}'s answer to "${ask.text}"`, images: answerImgs });
+    if (task.notes.length > 100) task.notes = task.notes.slice(-100);
   }
   if (waitsOnTal(task)) delete task.waitingOn;
   const out = { question, state, said, decision: null, note: null, park: false, file: false, n: ask.key, checkRefs: linked, boards: boardsOf(ask) };
@@ -640,7 +648,7 @@ export function resolveAsk(task, key, {
       if (own) own.filedAs = filedTo;
       out.decision = { at: now, text: `${by} ${day}: asked "${question}": ${said || 'done'} (filed as ${filedTo})` };
     } else {
-      out.note = addReviewNote(task, { text: `${by} answered "${question}": ${said || 'done'}`, kind: 'fix', now });
+      out.note = addReviewNote(task, { text: `${by} answered "${question}": ${said || 'done'}`, kind: 'fix', now, images: answerImgs });
       // The dashboard's tickets carry the ticket id as `taskId` (`id` is an internal number).
       if (own) own.filedAs = `${task.taskId || task.id}#${out.note.n}`;
       out.file = true;
@@ -666,7 +674,7 @@ function filedTicketId(filedAs) {
  */
 export function resolvedTaskAsks(task) {
   return (task?.asks || []).filter(a => a && a.state && a.state !== 'open').map(a => ({
-    key: String(a.n), text: a.text, state: a.state, answer: a.answer || '', resolvedAt: a.resolvedAt || '', filedAs: a.filedAs || '',
+    key: String(a.n), text: a.text, state: a.state, answer: a.answer || '', images: Array.isArray(a.answerImages) ? a.answerImages : [], resolvedAt: a.resolvedAt || '', filedAs: a.filedAs || '',
   }));
 }
 
@@ -708,6 +716,7 @@ export function reopenAsk(task, key, { lookup = () => null } = {}) {
   const filedAs = ask.filedAs || '';
   ask.state = 'open';
   delete ask.answer;
+  delete ask.answerImages;
   delete ask.resolvedAt;
   delete ask.filedAs;
   if (!task.waitingOn) task.waitingOn = `Tal: ${ask.text}`;
@@ -958,6 +967,7 @@ function askExtraErrors(a, r) {
   }
   if (a.recommend !== undefined && !(Array.isArray(a.options) ? a.options : []).some(o => o && o.key === a.recommend)) errors.push(`${r}.recommend must name an option key`);
   if (a.buildApp !== undefined && (typeof a.buildApp !== 'string' || !a.buildApp)) errors.push(`${r}.buildApp must be a non-empty string (the branch build's .app path)`);
+  if (a.answerImages !== undefined && (!Array.isArray(a.answerImages) || a.answerImages.some(i => typeof i !== 'string' || !i))) errors.push(`${r}.answerImages must be an array of attachment paths`);
   if (a.details !== undefined && typeof a.details !== 'string') errors.push(`${r}.details must be a string`);
   if (a.media !== undefined) {
     if (!a.media || typeof a.media !== 'object' || Array.isArray(a.media)) errors.push(`${r}.media must be an object`);
@@ -1019,6 +1029,10 @@ export function cleanAsks(task) {
       && typeof a.at === 'string' && ASK_STATES.includes(a.state)).map((a) => {
       const e = { n: a.n, at: a.at, text: a.text, state: a.state };
       for (const k of ['by', 'mergePr', 'answer', 'resolvedAt', 'recommend', 'details', 'sameAs', 'notSame', 'filedAs', 'tag', 'readBy', 'noMedia', 'buildApp']) if (typeof a[k] === 'string' && a[k]) e[k] = a[k];
+      if (Array.isArray(a.answerImages)) {
+        const imgs = a.answerImages.filter(i => typeof i === 'string' && i);
+        if (imgs.length) e.answerImages = imgs;
+      }
       if (Array.isArray(a.checkRefs)) {
         const refs = a.checkRefs.filter(x => x && ID_RE.test(String(x.id)) && typeof x.text === 'string' && x.text.trim()).map(x => ({ id: x.id, text: x.text }));
         if (refs.length) e.checkRefs = refs;
