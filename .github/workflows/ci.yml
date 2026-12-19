@@ -24,7 +24,7 @@ jobs:
 
       # No dependencies to install — the project is intentionally zero-dependency.
       - name: Run CLI test suite
-        run: node --test "cli/test/*.test.js"
+        run: node --test --test-timeout=120000 "cli/test/*.test.js"
 
       # Cheap coverage for the dashboard's JSON (de)serializer: a missing person
       # file or schema drift would surface here too.
