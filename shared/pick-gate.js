@@ -34,3 +34,16 @@ export function isReplyPickCheck(check) {
   const text = String(check.text || '');
   return /\bwhich\b/i.test(text) && /\b(?:reply|answer) with\b/i.test(text);
 }
+
+/**
+ * AGE399: a finished ticket's unticked "listen" check: it carries a clip, or its words ask Tal to listen or hear.
+ * A follow-up built on a sound Tal has not heard yet has nothing to build (BAC225, 2026-12-08), so it waits like a pick.
+ */
+export function isListenCheck(check) {
+  if (!check || check.checked || check.handedTo) return false;
+  if (check.audio || (check.clips || []).length) return true;
+  return /\b(?:listen|hear)\b/i.test(String(check.text || ''));
+}
+
+/** A check a dependant of its (finished) ticket must wait for: a pick to reply to or a sound to hear. */
+export function isGatingCheck(check) { return isReplyPickCheck(check) || isListenCheck(check); }

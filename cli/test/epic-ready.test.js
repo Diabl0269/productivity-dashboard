@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { emptyLaterEpics, epicReadiness, openEpicReadiness, readinessLabel, howToCheckText, plainReasonLine } from '../../shared/epic-ready.js';
 import { computeRunPlan } from '../../shared/run-plan.js';
+import { dependantsNeedingAsk } from '../../shared/dependant-wait.js';
 import { cleanupPins } from '../../shared/pin-rules.js';
 import { normalizeMeta } from '../lib/schema.js';
 import { normalizeTasksMeta } from '../../dashboard/js/tasks-json.js';
@@ -451,6 +452,27 @@ test('pick check: a blocker in review also holds', () => {
   const t = childT(pickDoc([{ text: 'X: other', checked: false }, { text: PICK, checked: false }], 'review'));
   assert.equal(t.runnable, false);
   assert.match(t.why, /check 2/);
+});
+
+test('AGE399: an unticked listen check of a finished blocker holds its dependant (BAC225)', () => {
+  for (const check of [{ text: 'B: Listen to the new bass and say if it is too dark.', checked: false }, { text: 'B: the bass', audio: 'b/bass.wav', checked: false }]) {
+    const t = childT(pickDoc([check]));
+    assert.equal(t.runnable, false, check.text);
+    assert.match(t.why, /check 1/);
+  }
+  assert.equal(childT(pickDoc([{ text: 'B: Listen to the bass.', checked: true }])).runnable, true);
+  assert.equal(childT(pickDoc([{ text: 'B: Listen to the bass.', checked: false, handedTo: 'X1' }])).runnable, true);
+});
+
+test('AGE399: ch tasks review names the dependants that wait on its pick or listen check with no ask', () => {
+  const doc = mk({
+    todo: [task('T1', { blockedBy: ['B'] }), task('T2', { blockedBy: ['B'], waitingOn: 'Tal: which one?' }),
+      task('T3', { blockedBy: ['B'], asks: [{ n: 1, state: 'open', text: 'q' }] }), task('T4', { blockedBy: ['OTHER'] })],
+    'in-progress': [task('B')],
+  });
+  assert.deepEqual(dependantsNeedingAsk(doc, 'B', ['Listen to the bass']), ['T1']);
+  assert.deepEqual(dependantsNeedingAsk(doc, 'B', ['Which one? Reply with a or b.']), ['T1']);
+  assert.deepEqual(dependantsNeedingAsk(doc, 'B', ['Open the panel and look at the title']), []);
 });
 
 test('pick check: waitingOn still wins', () => {
