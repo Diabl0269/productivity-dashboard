@@ -15,7 +15,7 @@ import { checkBuildChip, noProjectNote } from './check-build-ui.js';
 import { projectGroupHeader, playVideoButton, audioPlayer, evidenceUrl, openBranchButton, checkStill } from './check-evidence.js';
 import { heldPrChip } from './held-pr-ui.js';
 import { branchSiteButton } from './branch-site-ui.js';
-import { checkTicketProject } from '../../shared/branch-site-project.js';
+import { checkTicketProject, claimSiteButton } from '../../shared/branch-site-project.js';
 import { idButton, textWithIds } from './ticket-id-button.js';
 import { appendCheckText } from './check-text.js';
 import { toggleReviewCheck, commitReviewChange } from './task-detail.js';
@@ -62,6 +62,7 @@ export function renderCheckGrid(ctx, task) {
   // PRO90: a check an open question links shows on that question's card, not as its own row.
   const settledByAsk = linkedCheckKeys(asksFromState(ctx.getState?.()));
   const hidden = (c) => !c.checked && settledByAsk.has(`${task.taskId}\0${c.text}`);
+  const siteClaimed = new Set(); // FRO3020: one Run site button per card, not one per check
   const addRow = (c, i, projectButtons = []) => {
     const row = el('div', 'rp-check-row');
     const pass = el('div', 'rp-check-pass');
@@ -110,7 +111,7 @@ export function renderCheckGrid(ctx, task) {
     // WEB49: a project with a branchSites rule runs the branch's site instead of the app-build Open project.
     // FRO2462: the project is the one of the ticket the check is about (a rolled-up "<ID>: ..." check names its child).
     const siteProject = checkTicketProject(c, task, ctx.doc.sections.flatMap(s => s.tasks));
-    const siteButton = c.heldPr ? branchSiteButton(c, siteProject) : null;
+    const siteButton = c.heldPr && claimSiteButton(siteClaimed, c, siteProject) ? branchSiteButton(c, siteProject) : null;
     if (siteButton) { what.appendChild(document.createTextNode(' ')); what.appendChild(siteButton); siteButton.configured.then(ok => { if (ok) branchButton?.remove(); }); }
     const branchChip = heldPrChip(c, branchButton ? [...projectButtons, branchButton] : projectButtons);
     if (branchChip) {

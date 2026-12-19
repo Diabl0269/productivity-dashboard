@@ -146,3 +146,17 @@ test('a rolled-up check follows its own ticket, not the epic card', () => {
   assert.equal(checkTicketProject({ text: 'ZZZ9: unknown id' }, epic, tickets), 'website');
   assert.equal(checkTicketProject({ text: 'NOP1: no project' }, epic, tickets), '');
 });
+
+// FRO3020: the site button shows once per card (per branch and project), not on every held check.
+import { claimSiteButton } from '../../shared/branch-site-project.js';
+
+test('claimSiteButton gives the button to the first held check of a card only', () => {
+  const held = { heldPr: { branch: 'feat-a' } };
+  const claimed = new Set();
+  assert.equal(claimSiteButton(claimed, { text: 'one', ...held }, 'website'), true);
+  assert.equal(claimSiteButton(claimed, { text: 'two', ...held }, 'website'), false);
+  assert.equal(claimSiteButton(claimed, { text: 'three', ...held }, 'website'), false);
+  assert.equal(claimSiteButton(claimed, { text: 'rolled', ...held }, 'other'), true, 'another project on the card gets its own');
+  assert.equal(claimSiteButton(new Set(), { text: 'no pr' }, 'website'), false);
+  assert.equal(claimSiteButton(new Set(), held && { text: 'x', ...held }, ''), false);
+});
