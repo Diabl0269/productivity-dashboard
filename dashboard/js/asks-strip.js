@@ -23,6 +23,7 @@ import { readDefaultFolder } from './claude-launch.js';
 import { openProjectButton, playVideoButton, audioPlayer, checkStill, evidenceUrl, showEvidenceToast } from './check-evidence.js';
 import { UNDO_MS, holdAnswer, pendingAnswer, undoAnswer, registerCard, setAfterFlush, setAnswerErrorHandler } from './answer-undo.js';
 import { flushAutoSave } from './tasks-io.js';
+import { uploadNoteImage, buildThumb, noteImageUrl, acceptImageFiles, pastedImageFiles } from './note-images-ui.js';
 
 // AGE430: leaving the page commits the held answers, then the save starts at once; a failed commit shows its message.
 setAfterFlush(() => { flushAutoSave().catch(() => {}); });
@@ -33,6 +34,9 @@ let liveState = null;
 // The text box that is open per surface: { handle, mode: 'answer' | 'park' }; drafts survive re-renders.
 const typing = new Map(); // surface ('home' | 'checks') -> { handle, mode }
 const drafts = new Map();
+// PRO218: screenshots staged on an answer box, per card handle: [{ file, url }]; they survive re-renders like the text draft.
+const stagedAnswerImages = new Map();
+const IMAGE_ONLY_ANSWER = 'See the attached screenshot';
 // Open Details folds (card handles), so a re-render keeps them open.
 const detailsOpen = new Set();
 // Merge-ask PR links already asked of the server this page load.
@@ -100,19 +104,19 @@ function answerLabel(card, action, reply) {
  * AGE430: an answer is held ~7 s with an Undo (answer-undo.js) and written only when the window ends, or at once when
  * the page is left. Every answer path of a card goes through here; nothing writes before commitAnswer runs.
  */
-function applyAnswer(state, card, action, reply, redraw) {
+function applyAnswer(state, card, action, reply, redraw, images = []) {
   liveState = state;
   const handle = handleOf(card);
   holdAnswer({
     handle,
-    label: answerLabel(card, action, reply),
+    label: answerLabel(card, action, reply) + (images.length ? ` (+${images.length} image${images.length === 1 ? '' : 's'})` : ''),
     ticketIds: card.ids,
-    commit: () => commitAnswer(liveState || state, handle, action, reply),
+    commit: () => commitAnswer(liveState || state, handle, action, reply, images),
   });
 }
 
 /** Write one answer to every ticket on the card, then park / file / save. Re-finds the card and tickets in the current state. */
-function commitAnswer(state, handle, action, reply) {
+function commitAnswer(state, handle, action, reply, images = []) {
   const card = asksFromState(state).find(c => handleOf(c) === handle);
   if (!card) return; // answered or closed elsewhere while it waited
   const touched = [];
@@ -127,7 +131,7 @@ function commitAnswer(state, handle, action, reply) {
     const found = findTicket(state, m.id);
     if (!found) continue;
     try {
-      const r = resolveAsk(found.task, m.key, { action, reply, section: found.section, options: card.options, isLive, filedTo });
+      const r = resolveAsk(found.task, m.key, { action, reply, section: found.section, options: card.options, isLive, filedTo, images });
       if (r.note && !filedTo) filedTo = `${m.id}#${r.note.n}`;
       // PRO90: an answer / done ticks the checks the question links (dismiss and park do not).
       if (action === 'answer' || action === 'done') {
@@ -210,15 +214,51 @@ function textBox(state, card, mode, redraw, surface) {
   box.rows = 2;
   box.placeholder = mode === 'park'
     ? 'Why park it? (optional) Enter parks it, Escape cancels'
-    : 'Your answer. Enter saves, Shift+Enter for a new line';
+    : 'Your answer. Enter saves, Shift+Enter for a new line; paste or drop an image to attach it';
   box.setAttribute('aria-label', `${mode === 'park' ? 'Reason to park' : 'Answer to'} ${card.ids.join(', ')}: ${card.text}`);
   box.value = drafts.get(handle) || '';
   box.addEventListener('input', () => drafts.set(handle, box.value));
-  const save = () => {
-    if (mode === 'answer' && !box.value.trim()) { box.focus(); return; }
-    applyAnswer(state, card, mode, box.value, redraw);
+  const staged = mode === 'answer' ? (stagedAnswerImages.get(handle) || []) : [];
+  if (mode === 'answer') stagedAnswerImages.set(handle, staged);
+  const thumbs = el('div', 'td-note-thumbs');
+  const paintThumbs = () => {
+    thumbs.textContent = '';
+    thumbs.hidden = !staged.length;
+    staged.forEach((item, i) => thumbs.appendChild(buildThumb(item.url, `Image ${i + 1}`, () => {
+      URL.revokeObjectURL(item.url);
+      staged.splice(i, 1);
+      paintThumbs();
+    })));
   };
-  const cancel = () => { typing.delete(surface); redraw?.(); };
+  const stage = (files) => { for (const f of acceptImageFiles(files)) staged.push({ file: f, url: URL.createObjectURL(f) }); paintThumbs(); };
+  let saving = false;
+  const save = async () => {
+    if (saving) return;
+    if (mode === 'answer' && !box.value.trim() && !staged.length) { box.focus(); return; }
+    saving = true;
+    try {
+      // Upload first: a failed upload keeps the box and the draft, nothing is held.
+      const first = findTicket(state, card.ids[0])?.task;
+      const images = [];
+      for (const item of staged) images.push(await uploadNoteImage(first, item.file));
+      staged.forEach(item => URL.revokeObjectURL(item.url));
+      stagedAnswerImages.delete(handle);
+      applyAnswer(state, card, mode, box.value.trim() || (images.length ? IMAGE_ONLY_ANSWER : ''), redraw, images);
+    } catch (e) {
+      showEvidenceToast(`Could not add the image: ${e.message}`);
+    } finally { saving = false; }
+  };
+  const cancel = () => {
+    (stagedAnswerImages.get(handle) || []).forEach(item => URL.revokeObjectURL(item.url));
+    stagedAnswerImages.delete(handle);
+    typing.delete(surface);
+    redraw?.();
+  };
+  if (mode === 'answer') {
+    box.addEventListener('paste', (e) => { const files = pastedImageFiles(e); if (files.length) { e.preventDefault(); stage(files); } });
+    wrap.addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
+    wrap.addEventListener('drop', (e) => { const files = Array.from(e.dataTransfer?.files || []); if (!files.length) return; e.preventDefault(); stage(files); });
+  }
   box.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save(); }
     else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
@@ -227,6 +267,7 @@ function textBox(state, card, mode, redraw, surface) {
   actions.appendChild(button(mode === 'park' ? 'Park it' : 'Save answer', 'rp-btn rp-btn-primary', save));
   actions.appendChild(button('Cancel', 'rp-btn', cancel));
   wrap.appendChild(box);
+  if (mode === 'answer') { wrap.appendChild(thumbs); paintThumbs(); }
   wrap.appendChild(actions);
   requestAnimationFrame(() => { if (box.isConnected) box.focus(); });
   return wrap;
@@ -487,6 +528,11 @@ export function renderResolvedAsks(state, task) {
     item.appendChild(el('div', 'rp-title rp-ask-q', row.text));
     const how = row.state === 'dismissed' ? 'Dismissed' : row.answer ? `${row.state[0].toUpperCase()}${row.state.slice(1)}: ${row.answer}` : `${row.state[0].toUpperCase()}${row.state.slice(1)}`;
     item.appendChild(el('div', 'rp-ask-details', how));
+    if (row.images.length) {
+      const thumbs = el('div', 'td-note-thumbs');
+      row.images.forEach((rel, i) => thumbs.appendChild(buildThumb(noteImageUrl(rel), `Answer image ${i + 1}`)));
+      item.appendChild(thumbs);
+    }
     item.appendChild(el('div', 'rp-ask-next', reopenHint(task, row).line));
     const actions = el('div', 'rp-actions');
     actions.appendChild(button('Reopen', 'rp-btn', () => {
