@@ -102,6 +102,7 @@ import cmdNextStart from './tasks-next-start.js';
 import cmdRunning from './tasks-running.js';
 import cmdSweepIdle from './tasks-sweep-idle.js';
 import cmdAutomations from './tasks-automations.js';
+import { dependantsNeedingAsk } from '../../shared/dependant-wait.js';
 import { readinessLabel, parkedEpics, emptyLaterEpics, parkedAfterClosing, openEpicReadiness, dependencyLoops, reviewFollowUpLoop, howToCheckText, autoByDefault, wantsAutoChoice } from '../../shared/epic-ready.js';
 import { cleanupPins, handPin, handUnpin } from '../../shared/pin-rules.js';
 import { print, printErr, jsonOut, ok, die } from '../lib/output.js';
@@ -1446,6 +1447,9 @@ function cmdReview(argv) {
   });
   // PRO33: a warning, never a refusal.
   if (proofLineMissing(task, epicOf(doc, task)?.task, result || task.result)) printErr(`review: warning: ${task.id}: ${PROOF_LINE_MISSING_TEXT}`);
+  // AGE399: a follow-up waiting on this review's pick or listen check needs its own linked ask, or autorun starts it with nothing to build.
+  const needAsk = dependantsNeedingAsk(doc, task.id, [...checkTexts, ...(task.checks || []).filter(c => c && !c.checked && !c.handedTo).map(c => c.text)]);
+  if (needAsk.length) printErr(`review: warning: ${needAsk.join(', ')} ${needAsk.length > 1 ? 'wait' : 'waits'} on ${task.id}'s pick or listen check and ${needAsk.length > 1 ? 'have' : 'has'} no ask: ch tasks ask <id> "<question>" --details "<60+ characters>" --link-check ${task.id}:<n> --tag unblocks`);
   if (proofProblem && !forceReason) {
     die(values.force && values['force-reason'] !== undefined ? `--force needs a reason: --force "<why>"\n${proofProblem}` : proofProblem);
   }

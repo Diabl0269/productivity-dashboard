@@ -10,7 +10,7 @@
  * Input is the tasks.json document shape: { sections: [{ id, tasks: [...] }], meta }.
  */
 
-import { isDesignPick, isPickGate, isReplyPickCheck } from './pick-gate.js';
+import { isDesignPick, isPickGate, isGatingCheck } from './pick-gate.js';
 
 /** Sections whose tickets are finished: they no longer block anything (an epic in review is waiting on Tal, not on work). */
 const FINISHED = new Set(['done', 'review', 'archive']);
@@ -309,7 +309,7 @@ function readinessCore(ix, epic, visiting) {
       const seen = new Set([t.id]);
       for (let a = byId.get(t.parentId); a && !seen.has(a.id); a = byId.get(a.parentId)) {
         seen.add(a.id);
-        const i = (a.checks || []).findIndex(c => String(c?.text).startsWith(b + ':') && isReplyPickCheck(c));
+        const i = (a.checks || []).findIndex(c => String(c?.text).startsWith(b + ':') && isGatingCheck(c));
         if (i >= 0) return `waits on your reply to ${b}'s check ${i + 1} on ${a.id}`;
       }
     }
