@@ -97,7 +97,7 @@ export function healthBlock(list, sinceMs, untilMs) {
         : `${unknownTotal} of ${midTurnStops} mid-turn stops have no cause: look at the ones woken by the same origin first.`)
       : 'Every mid-turn stop has a cause.',
     silent: status.silent
-      ? (topTool
+      ? (topTool && toolWaits > stalls // name a tool only when tool waits are the majority of the silent events
         ? `Mostly ${topTool[0]} waits: give those calls a timeout or run them in the background so a session never sits on one.`
         : 'Model silences: check for API errors around the time and restart the session instead of waiting.')
       : 'No silent sessions in this range.',

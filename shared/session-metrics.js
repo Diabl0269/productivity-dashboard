@@ -85,6 +85,8 @@ function userText(content) {
  */
 export function classifyUser(line) {
   if (line.isSidechain) return null;
+  // The app's own tool-summary line (`turnCompanion`): it is written by the harness, nothing answers it. Test the field, not its text.
+  if (line.turnCompanion) return null;
   const text = userText(line.message && line.message.content);
   if (text === null) return null;
   if (line.isMeta) return 'other';
@@ -502,6 +504,9 @@ export function summarizeSession(rawLines, { stallMinutes = 20, midRunMinutes = 
     }
     if (type !== 'user' && type !== 'assistant' && type !== 'system') continue;
     if (line.isSidechain) continue;
+    // Harness-written companion lines are not activity: they must not open a turn, set the previous-line
+    // time or count as the line that ends a silence (AGE485, bug kind count-from-mentions).
+    if (type === 'user' && line.turnCompanion) continue;
     const ms = Date.parse(line.timestamp);
     if (Number.isNaN(ms)) continue;
     if (line.gitBranch && line.gitBranch !== 'HEAD') branch = line.gitBranch;
@@ -540,7 +545,8 @@ export function summarizeSession(rawLines, { stallMinutes = 20, midRunMinutes = 
         helperWaitMs += gap;
       } else if (!assistantStarted || (lastWasUser && (type !== 'assistant' || isNoResponseLine(line)))) {
         // The prompt that opened the turn, or the last tool result, was never answered (idle-stopped,
-        // queued or blocked). When the model does answer after the gap, it is a stall instead, except
+        // queued or blocked). A task notification the model never answered counts here too (AGE485: kept
+        // as a missed wake, the safe default; a wake with nothing to say is indistinguishable from a lost one in the log). When the model does answer after the gap, it is a stall instead, except
         // "No response requested.", which is the app having closed and the session resumed.
         const origin = assistantStarted ? 'tool-result' : openOrigin;
         missedWakes += 1;
