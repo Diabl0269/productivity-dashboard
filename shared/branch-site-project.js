@@ -23,3 +23,17 @@ export function checkTicketProject(check, card, tickets = []) {
   const own = card?.taskId ? byId(card.taskId) : null;
   return typeof own?.project === 'string' ? own.project : '';
 }
+
+/**
+ * FRO3020: the "Run site and open" button shows once per card and branch/project, on the first held check
+ * that asks for it, not on every check of the card. `claimed` is the card's own Set.
+ * @returns {boolean} true when this check may carry the button
+ */
+export function claimSiteButton(claimed, check, project) {
+  const branch = check?.heldPr?.branch;
+  if (!branch || !project) return false;
+  const key = `${branch}\0${project}`;
+  if (claimed.has(key)) return false;
+  claimed.add(key);
+  return true;
+}
