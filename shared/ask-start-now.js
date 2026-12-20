@@ -5,9 +5,14 @@
 export const MAC_CARD_PREFIX = 'Needs you at the Mac';
 export const START_NOW_MARK = '(opened from the card)';
 
-/** PRO212: a stored answer that only started a session (A on a Mac card): nothing to file from it. */
+/** FRO3069: "Run X. Done?" answered "I ran it" (with or without its "A: " key): a confirmation, nothing to file. */
+export function ranIt(question, answer) {
+  return /\bdone\?\s*$/i.test(String(question || '').trim()) && /^(?:[A-Z]: )?I ran it\b/i.test(String(answer || '').trim());
+}
+
+/** PRO212, FRO3069: a stored answer that only started a session (A on a Mac card) or confirmed a run ("I ran it"): nothing to file from it. */
 export function startsSession(question, answer) {
-  return String(question || '').startsWith(MAC_CARD_PREFIX) && /^A: Start it now\b/i.test(String(answer || ''));
+  return (String(question || '').startsWith(MAC_CARD_PREFIX) && /^A: Start it now\b/i.test(String(answer || ''))) || ranIt(question, answer);
 }
 
 /** Walk parentId up from the ticket to the nearest epic; falls back to the direct parent, else ''. */
