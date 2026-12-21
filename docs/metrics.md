@@ -246,7 +246,8 @@ out). `over` is true at 3 or more, then `action` says to stop opening small tick
   only to cross-check: on 2026-11-07, where the token counts agree the computed cost matches it per model to about 1.0; across 218 sessions the computed total was a median 0.88 of it, because some calls Claude Code counts are not in the transcript files, and a session resumed after its last `cost-state` line costs more than that line).
 - **Prices**: `shared/model-prices.js` (list prices per million tokens: input, output, cache read; a
   5-minute cache write is 1.25x input, a 1-hour write 2x). Model ids drop a `[1m]` suffix and a
-  `-YYYYMMDD` date. A model not in the table is not priced (never guessed); add it there.
+  `-YYYYMMDD` date. A model not in the table is not priced (never guessed); add it there
+  and bump `CACHE_VERSION` in `cli/lib/session-files.js`, since cached sessions hold dollars.
 - **Dedupe**: one API message is written as several transcript lines with the same `message.id`
   and usage, so each id is counted once.
 - **Helpers included**: `costUSD` = main session + every helper transcript under

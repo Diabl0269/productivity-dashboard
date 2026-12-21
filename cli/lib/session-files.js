@@ -8,8 +8,8 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { summarizeSession, summarizeHelperUsage, applyHelpers } from '../../shared/session-metrics.js';
 
-// Bump when the summary logic changes so cached records are recomputed.
-const CACHE_VERSION = 17; // 17: turnCompanion lines no longer open a turn (AGE485); 16: `auto api` sessions carry `api: true`
+// Bump when the summary logic or shared/model-prices.js changes so cached records are recomputed.
+const CACHE_VERSION = 18; // 18: prices for new models (cached records hold dollars); 17: turnCompanion lines no longer open a turn (AGE485); 16: `auto api` sessions carry `api: true`
 const WANTED = new Set(['user', 'assistant', 'system', 'custom-title', 'pr-link', 'cost-state']);
 const LEAD_TYPE_RE = /^\{"type":"([\w-]+)"/; // pr-link, cost-state, api-request-*, file-history-*... lead with type
 
