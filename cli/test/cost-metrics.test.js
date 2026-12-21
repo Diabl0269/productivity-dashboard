@@ -47,6 +47,12 @@ test('model prices: normalize ids, unknown model is null, cache write multiplier
   close(priceUsage('claude-haiku-5-5', { input: 50000, output: 1e6 }), (50000 * 0.1 + 1e6 * 0.5) / 1e6);
   close(priceUsage('claude-haiku-5-5', { input: 1000, cacheRead: 200000, output: 1e6 }), 5 * (1000 * 0.1 + 200000 * 0.01 + 1e6 * 0.5) / 1e6);
   close(priceUsage('claude-sonnet-5-5[1m]', { input: 1e6 }), 2);
+  // List prices of the newer models, and Fable 5's cache read (0.1x input; 5.1 and later 0.025x).
+  const all = { input: 1e6, output: 1e6, cacheRead: 1e6 };
+  close(priceUsage('claude-opus-5-6', all), 4 + 20 + 0.2);
+  close(priceUsage('claude-sonnet-5-6', all), 2 + 10 + 0.1);
+  close(priceUsage('claude-fable-5-2', all), 8 + 40 + 0.2);
+  close(priceUsage('claude-fable-5', { cacheRead: 1e6 }), 1);
 });
 
 test('usage: one API message written as several lines counts once; per model; cache write fallback', () => {
