@@ -4,7 +4,7 @@
  * An ask is a choice between options, never a thing to look at (those are checks on the epic's
  * review card). It lives on the ticket as `asks`:
  *   asks: [{ n, at, text, by?, mergePr?, options?: [{ key, text }], recommend?, details?, buildApp? (a merge ask's branch .app),
- *            media?: { video?, audio?, image?, project?, board? }, evalRun?: { label, url }, sameAs?, checkRefs?: [{ id, text }], notSame?,
+ *            media?: { video?, audio?, clips?: [{ label, audio }] (several recordings, one player each; audio is the first), image?, project?, board? }, evalRun?: { label, url }, sameAs?, checkRefs?: [{ id, text }], notSame?,
  *            state, answer?, resolvedAt?, filedAs? }]
  *   readBy (MAR38): short slug of an automation job that reads the answer (`ch tasks ask --read-by`); such an ask is never
  *   "finished" outside done / archive, so a typed answer stays a decision and is never filed as a note or follow-up ticket.
@@ -40,7 +40,7 @@
  */
 
 import {
-  evidencePathError, videoPathError, audioPathError, projectPathError, tidyEvidencePath, epicOf,
+  evidencePathError, videoPathError, audioPathError, projectPathError, tidyEvidencePath, epicOf, clipsError, joinedClipProblem,
 } from './review.js';
 import { addReviewNote } from './review-notes.js';
 import { START_NOW_MARK, startsSession } from './ask-start-now.js';
@@ -322,6 +322,16 @@ export function addAsk(task, {
     const e = mediaPathError(kind, v);
     if (e) throw new Error(e);
     m[kind] = kind === 'board' ? String(v).trim() : tidyEvidencePath(v);
+  }
+  if (media?.clips !== undefined) {
+    const e = clipsError(media.clips, 'clips');
+    if (e) throw new Error(e);
+    m.clips = media.clips.map(c => ({ label: c.label.trim(), audio: tidyEvidencePath(c.audio) }));
+    m.audio = m.clips[0].audio;
+  }
+  if (m.audio && !(m.clips?.length > 1)) {
+    const joined = joinedClipProblem([text, details, ...(options || []).map(o => (typeof o === 'string' ? o : o?.text))].join('\n'));
+    if (joined) throw new Error(joined);
   }
   if (sameAs != null && sameAs !== '' && !ID_RE.test(String(sameAs).trim())) throw new Error(`--same-as must be a ticket id: ${sameAs}`);
   if (tag != null && tag !== '' && tagError(tag)) throw new Error(tagError(tag));
@@ -971,7 +981,7 @@ function askExtraErrors(a, r) {
   if (a.details !== undefined && typeof a.details !== 'string') errors.push(`${r}.details must be a string`);
   if (a.media !== undefined) {
     if (!a.media || typeof a.media !== 'object' || Array.isArray(a.media)) errors.push(`${r}.media must be an object`);
-    else for (const [k, v] of Object.entries(a.media)) { const e = mediaPathError(k, v); if (e) errors.push(`${r}.media.${e}`); }
+    else for (const [k, v] of Object.entries(a.media)) { const e = k === 'clips' ? clipsError(v, 'clips') : mediaPathError(k, v); if (e) errors.push(`${r}.media.${e}`); }
   }
   if (a.evalRun !== undefined) { const e = evalRunError(a.evalRun, 'evalRun'); if (e) errors.push(`${r}.${e}`); }
   if (a.sameAs !== undefined && !ID_RE.test(String(a.sameAs))) errors.push(`${r}.sameAs must be a ticket id`);
@@ -1044,6 +1054,7 @@ export function cleanAsks(task) {
       if (a.media && typeof a.media === 'object' && !Array.isArray(a.media)) {
         const m = {};
         for (const k of MEDIA_KINDS) if (typeof a.media[k] === 'string' && !mediaPathError(k, a.media[k])) m[k] = a.media[k];
+        if (m.audio && a.media.clips !== undefined && !clipsError(a.media.clips)) m.clips = a.media.clips.map(c => ({ label: c.label, audio: c.audio }));
         if (Object.keys(m).length) e.media = m;
       }
       if (a.evalRun && !evalRunError(a.evalRun)) e.evalRun = { label: a.evalRun.label.trim(), url: a.evalRun.url.trim() };

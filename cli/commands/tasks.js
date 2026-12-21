@@ -3450,7 +3450,7 @@ Subcommands:
          an --unverified "needs-tal: taste: <what to judge> | video=<path> project=<path>" line becomes a check
          (folded into an existing check on the same project); one with no media is refused (a taste question is never an ask)
   ask <id> "<question, max 140 chars>" [--option "A: ..."]... [--recommend A] [--details "..."]
-      [--video|--audio|--image|--project <path>] [--board <claude.ai artifact url>] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--build-app <path.app>]] [--json]
+      [--video|--image|--project <path>] [--audio [<label>=]<path>]... [--board <claude.ai artifact url>] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--build-app <path.app>]] [--json]
          leave a decision for Tal and set the ticket's waitingOn; it shows in the "For you" list of Home > Lanes while the
          ticket or its epic is open, with option buttons (Park is always offered), the media and a Details fold;
          --same-as shows it as one card with another ticket's ask; --merge-pr closes it once that PR merges
