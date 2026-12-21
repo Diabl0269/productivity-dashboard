@@ -303,7 +303,10 @@ function mediaBlock(card, state) {
     wrap.appendChild(a);
   }
   // FRO2683: an ask clip the linked check already plays under its name is not shown twice.
-  if (m.audio && !checks.some(c => c.clips?.some(clip => clip.audio === m.audio) || c.audio === m.audio)) wrap.appendChild(audioPlayer({ audio: m.audio }, 1, label));
+  const heard = new Set(checks.flatMap(c => (c.clips?.length ? c.clips.map(x => x.audio) : [c.audio])));
+  const clips = (m.clips || []).filter(x => !heard.has(x.audio));
+  if (clips.length) wrap.appendChild(audioPlayer({ clips }, 1, label));
+  else if (!m.clips && m.audio && !heard.has(m.audio)) wrap.appendChild(audioPlayer({ audio: m.audio }, 1, label));
   const evalLink = evalRunLink(card);
   if (evalLink) {
     const a = el('a', 'rp-btn rp-ask-eval-link', evalLink.text);

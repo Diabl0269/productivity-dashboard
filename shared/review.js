@@ -550,6 +550,16 @@ const OPTION_LIST_RE = /\b[A-H](?:(?:\s*,\s*(?:(?:or|and)\s+)?|\s*\/\s*|\s+(?:or
 const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const namedIn = (text, label) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(label)}(?![\\p{L}\\p{N}])`, 'iu').test(text);
 
+// FRO3073/FRO3074: several recordings glued into one file cannot be judged one by one.
+const JOINED_CLIP_RE = /\bblips?\b|\b\d+ in order\b|\bjoined (?:clip|recording|file|take|wav)s?\b|\b(?:clips|takes|recordings) joined\b|\bA\/B joined\b/i;
+
+/** Why a question or check about ONE attached clip may not describe it as joined from several, or ''. */
+export function joinedClipProblem(text) {
+  return JOINED_CLIP_RE.test(String(text ?? ''))
+    ? 'it describes several sounds joined into one clip: attach each separately under its own name (<label>=<path>, one per sound)'
+    : '';
+}
+
 /**
  * BAC204: every clip of a new listening check has a name the text uses, and there is something to compare it with.
  * Only for checks being filed (never stored ones). `items` are normalized checks; returns the refusal text, or null.
@@ -567,6 +577,7 @@ export function soundCheckNamesClipsProblem(items) {
     const letters = [...new Set((text.match(OPTION_LIST_RE) || []).flatMap(m => m.match(/\b[A-H]\b/g)))];
     if (letters.length > labels.length) why.push(`the text lists options ${letters.join(', ')} but only ${labels.length} labelled clip(s) are attached`);
     if (labels.length < 2 && !c.noRef) why.push('fewer than two labelled clips and no reason there is nothing to compare with');
+    if (clips.length < 2 && joinedClipProblem(text)) why.push(joinedClipProblem(text));
     if (why.length) bad.push(`  - check ${i + 1}: "${text}"\n${why.map(w => `      ${w}`).join('\n')}`);
   });
   if (!bad.length) return null;

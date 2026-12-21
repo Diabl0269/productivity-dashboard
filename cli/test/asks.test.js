@@ -15,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import {
   cleanAsks, openAsks, addAsk, resolveAsk, closeMergedAsks, askErrors, askLines, asksNotice, answerAsk, groupAsks, countAsks, taskAsks,
 } from '../../shared/asks.js';
+import { soundCheckNamesClipsProblem } from '../../shared/review.js';
 import { mergeTasksDocs } from '../../shared/tasks-merge.js';
 import { loadTasksJson, serializeTasksJson } from '../../dashboard/js/tasks-json.js';
 
@@ -735,4 +736,34 @@ test('CLI: a waiting-on line pointing at a question the ticket does not have is 
   assert.equal(runCli(['tasks', 'ask', 'T1', 'Keep it or drop it?', '--details', D], dir).status, 0);
   const r = runCli(['tasks', 'update', 'T1', '--waiting-on', 'Tal: pick A/B on the mark ask'], dir);
   assert.equal(r.status, 0, r.stderr);
+});
+
+test('an ask keeps several named clips through validate and the dashboard loader', () => {
+  const t = { id: 'X1' };
+  const clips = [{ label: 'one', audio: 'X1/one.wav' }, { label: 'two', audio: 'X1/two.wav' }];
+  const ask = addAsk(t, { details: D, text: 'Which recording should we use?', media: { clips } });
+  assert.deepEqual(ask.media, { audio: 'X1/one.wav', clips });
+  assert.deepEqual(askErrors(t, 'X1'), []);
+  assert.deepEqual(cleanAsks(t).asks[0].media, { audio: 'X1/one.wav', clips });
+});
+
+test('one clip described as several joined sounds is refused, as an ask and as a check', () => {
+  const media = { audio: 'X1/pick.wav' };
+  for (const text of ['Which owl recording should we tune against? (8 in order, blip count = number)', 'Listen to the A/B joined clip: better?']) {
+    assert.throws(() => addAsk({ id: 'X1' }, { details: D, text, media }), /attach each separately/);
+    assert.match(soundCheckNamesClipsProblem([{ text, audio: 'X1/pick.wav', noRef: 'nothing to compare' }]), /attach each separately/);
+  }
+  assert.ok(addAsk({ id: 'X1' }, { details: D, text: 'Is this hoot close enough?', media }));
+});
+
+test('CLI: --audio repeats as named clips; several bare ones are refused', () => {
+  const dir = homeWithEvidence(['T1/one.wav', 'T1/two.wav']);
+  let r = runCli(['tasks', 'ask', 'T1', 'Which recording should we use?', '--audio', 'T1/one.wav', '--audio', 'T1/two.wav', '--details', D], dir);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /name each one/);
+  r = runCli(['tasks', 'ask', 'T1', 'Which recording should we use?', '--audio', 'one=T1/one.wav', '--audio', 'two=T1/two.wav', '--details', D], dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readTask(dir, 'T1').asks[0].media.clips.map(c => c.label), ['one', 'two']);
+  assert.match(runCli(['tasks', 'asks'], dir).stdout, /clips: one=T1\/one\.wav, two=T1\/two\.wav/);
+  assert.equal(runCli(['tasks', 'lint'], dir).status, 0);
 });

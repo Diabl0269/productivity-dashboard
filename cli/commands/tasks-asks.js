@@ -2,7 +2,7 @@
  * cli/commands/tasks-asks.js
  * Decisions a session leaves for Tal, shown in the Plan page's "For you" list (PRO73, PRO86):
  *   ask <id> "<question>" [--option "A: ..."]... [--recommend A] --details "<at least 60 chars>"
- *       [--video|--audio|--image|--project <path>] [--board <claude.ai artifact url>] [--link <url>] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--no-media "<why>"] [--build-app <path to the branch's .app>]]
+ *       [--video|--image|--project <path>] [--audio [<label>=]<path>]... (one per recording, each named; never joined) [--board <claude.ai artifact url>] [--link <url>] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--no-media "<why>"] [--build-app <path to the branch's .app>]]
  *       [--same-judgement | --not-same "<why>"] [--link-check <ticket>:<n>]... [--tag <area>] [--read-by <job-slug>] [--json]
  *   ask-eval <id> <n> (--eval-run <url> [--eval-run-label L] | --no-eval "<why>")   add the eval run (or 'no eval ran') to an open ask (AGE244)
  *   answer <id> [<key>] <A|B|"reply"> [--done | --dismiss | --park ["reason"]] [--json]
@@ -27,6 +27,8 @@ import { checkEntries, askOverlapMessage, ticketAndEpic } from '../lib/ask-overl
 import { tagError, tagText } from '../../shared/ask-tags.js';
 import { toEvidenceRel, resolveEvidence, resolveBuildApp, registerReviewApp } from '../lib/evidence.js';
 import { dataRoot } from '../lib/io.js';
+import { wavFileRmsDb, clipLevelProblem } from '../lib/wav-level.js';
+import { splitLabelledAudio } from '../../shared/review.js';
 import { liveEpicsNow } from '../lib/next-start-inputs.js';
 
 /** The ticket's labels plus its epic's (a ui / audio ticket's questions need media). */
@@ -54,12 +56,27 @@ function mediaRelOrDie(value, kind) {
 const checkHasMedia = c => !!(c?.clips?.length || c?.audio || c?.video || c?.image || c?.project);
 
 const ASK_EVAL_USAGE = 'usage: ch tasks ask-eval <id> <ask n> (--eval-run <viewer run url> [--eval-run-label "<what it tested>"] | --no-eval "<why no eval ran>")';
-const ASK_USAGE = 'usage: ch tasks ask <id> "<question, max 140 chars>" [--option "A: ..."]... [--recommend A] --details "<at least 60 chars: which screen or card, what to try, why it matters>" [--video|--audio|--image|--project <path>] [--board <claude.ai artifact url>] [--eval-run <viewer run url> [--eval-run-label "<what it tested>"]] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--no-media "<why>"] [--build-app <path.app>]] [--same-judgement | --not-same "<why>"] [--link-check <ticket>:<n>]... [--tag marketing|design|merge|taste|account|unblocks] [--read-by <job-slug>] [--start-card] [--json]';
+const ASK_USAGE = 'usage: ch tasks ask <id> "<question, max 140 chars>" [--option "A: ..."]... [--recommend A] --details "<at least 60 chars: which screen or card, what to try, why it matters>" [--video|--image|--project <path>] [--audio [<label>=]<path>]... [--board <claude.ai artifact url>] [--eval-run <viewer run url> [--eval-run-label "<what it tested>"]] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--no-media "<why>"] [--build-app <path.app>]] [--same-judgement | --not-same "<why>"] [--link-check <ticket>:<n>]... [--tag marketing|design|merge|taste|account|unblocks] [--read-by <job-slug>] [--start-card] [--json]';
 
 /** The `buildApp` a linked check holds for the same PR, or undefined. */
 function lentBuildApp(refs, mergePr) {
   const key = u => String(u ?? '').trim().replace(/\/+$/, '').toLowerCase();
   return refs.map(r => r.check.heldPr).find(h => h?.buildApp && key(h.pr) === key(mergePr))?.buildApp;
+}
+
+/** `--audio [<label>=]<path>` values: { audio } for one bare clip, { audio, clips } when named (several must be). */
+function audioMedia(list) {
+  const clips = (list || []).map((raw) => {
+    const clip = splitLabelledAudio(raw);
+    return { ...clip, audio: mediaRelOrDie(clip.audio, 'audio') };
+  });
+  if (!clips.length) return {};
+  if (clips.length > 1 && clips.some(c => !c.label)) die('ask: several --audio clips, so name each one: --audio <label>=<path>');
+  if (clips.length === 1 && !clips[0].label) return { audio: clips[0].audio };
+  const home = dataRoot();
+  const level = clipLevelProblem(clips.map(c => ({ label: c.label, db: wavFileRmsDb(resolveEvidence(home, c.audio, 'audio')) })), 'the ask');
+  if (level) die(level);
+  return { audio: clips[0].audio, clips };
 }
 
 /** `ch tasks ask <id> "<question>"`: leave a decision for Tal on the ticket (sets its waitingOn). */
@@ -73,7 +90,7 @@ export async function cmdAsk(argv) {
     'read-by': { type: 'string' },
     details: { type: 'string' },
     video: { type: 'string' },
-    audio: { type: 'string' },
+    audio: { type: 'string', multiple: true },
     image: { type: 'string' },
     project: { type: 'string' },
     board: { type: 'string' },
@@ -102,7 +119,8 @@ export async function cmdAsk(argv) {
     if (!buildApp) die(`ask: --build-app must be an existing .app bundle: ${values['build-app'].trim()}`);
   }
   const media = {};
-  for (const kind of MEDIA_KINDS) if (values[kind]) media[kind] = kind === 'board' ? values[kind].trim() : mediaRelOrDie(values[kind], kind);
+  for (const kind of MEDIA_KINDS) if (kind !== 'audio' && values[kind]) media[kind] = kind === 'board' ? values[kind].trim() : mediaRelOrDie(values[kind], kind);
+  Object.assign(media, audioMedia(values.audio));
   // PRO90: one judgement, one card: a question that repeats an unticked check on the ticket or its epic links to it or says it differs.
   if (values['same-judgement'] && values['not-same'] !== undefined) die('ask: pass --same-judgement or --not-same, not both');
   if (values['not-same'] !== undefined && !values['not-same'].trim()) die('ask: --not-same needs a reason: --not-same "<why these are different judgements>"');
@@ -290,7 +308,7 @@ export async function cmdAsks(argv) {
     const tag = tagText(c.tag);
     print(`  ${c.members.map(m => `${m.id} ${m.key}`).join(' + ')}  ${tag ? `[${tag}] ` : ''}${c.text}${by}${c.mergePr ? ` [${c.mergePr}]` : ''}`);
     for (const o of c.options || []) print(`        ${o.key}: ${o.text}${c.recommend === o.key ? ' (recommended)' : ''}`);
-    for (const [kind, p] of Object.entries(c.media || {})) print(`        ${kind}: ${p}`);
+    for (const [kind, p] of Object.entries(c.media || {})) print(`        ${kind}: ${kind === 'clips' ? p.map(x => `${x.label}=${x.audio}`).join(', ') : p}`);
   }
   print('Answer: ch tasks answer <id> [<key>] <A|B|"reply"> | --done | --dismiss | --park ["reason"]');
 }
