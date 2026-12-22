@@ -350,7 +350,9 @@ renewal date when known; shown in the fold).
 
 A **status source** is `{ "type": ..., ... }`. Paths may start with `~`; a relative path is read from the
 config file's folder. Every reader only reads, gives up after a few seconds, and says in plain words why
-it cannot tell (the chip is then "unknown").
+it cannot tell (the chip is then "unknown"). When `gh` or a status page cannot be read, the running server keeps the
+last good reading and says how old it is ("gh did not answer (...); reading from 4 min ago: ..."); `maxAgeMin` still applies (a reading with no run time, a status page's, is dropped once
+it is older than that).
 
 An opened row (PRO215) lists each status source once: its name, its state and detail, its technical bits (repo and
 workflow, address, late-after) and its own files together. Below that come the row's other facts and "Other files"
@@ -364,15 +366,17 @@ The model is `runSources` in `shared/home-run-details.js`; a row with one source
 | `log-tail` | `path`; `okPattern`, `failPattern` | the last non-empty line of a log and the time it starts with (else the file's time) |
 | `launchctl` | `label` | `launchctl print gui/<uid>/<label>`: loaded or not, last exit code, run interval or calendar times (the next run). The dashboard server must run outside a sandbox for this. |
 | `gh-workflow` | `repo` (`owner/name`), `workflow` (its name); optional `branch` (default `main`) | the last run of that branch through the `gh` command, cached for a minute. A failed run says the branch, commit title, failing job and how long ago, e.g. `failed on main: Fix the oven, job "Build macOS", 3 h ago`. A later green run replaces it. If the branch has moved past the failed commit without starting the workflow (say a paths filter), the row reads **not rebuilt** instead of red. |
-| `http` (services) | `url` | a GET with a 3 s timeout. Only `https://`, or `http://` to localhost; never an address with a user, password, `token`, `key=` or `secret` in it. The tracker never sends credentials: a service that needs a sign-in uses `none` and its console link. |
+| `http` (services) | `url` | a GET with a 4.5 s timeout. Only `https://`, or `http://` to localhost; never an address with a user, password, `token`, `key=` or `secret` in it. The tracker never sends credentials: a service that needs a sign-in uses `none` and its console link. |
+| `statuspage` (services) | `url` (the status page's address, e.g. `https://status.example.com`; same address rules as `http`) | `<url>/api/v2/status.json` of an Atlassian-style public status page, cached a few minutes. `status.indicator` `none` is ok, `minor` and `maintenance` are ok with a note, `major` and `critical` are failed. A page that cannot be read is not an outage: the last good reading, else "unknown". Do not point `http` at a status page: it answers 200 during an outage. |
 | `hook-installed` (automations) | `path` (the hook script); `settings` (default `~/.claude/settings.json`), `logPath`, `logMatch` | the script exists and a hook of the settings file runs it (and that file exists); "last fired" from the log when the hook keeps one, else "not recorded" |
 | `file-exists` (automations) | `path` | the file (say a skill's `SKILL.md`) exists |
-| `none` | `monitored: false`, `reason` | nothing is read. The row says **not monitored** with the reason (a services' "no live status by design"), never "unknown". A test fails on a `none` without `monitored: false` and a `reason`. |
+| `none` | `monitored: false`, `reason` | nothing is read. The row says **link only** with the reason (a services' "no live status by design"), never "unknown". A test fails on a `none` without `monitored: false` and a `reason`. |
 
 Any source can add `maxAgeMin`: a last run older than that many minutes makes the chip "late". Services
-take `gh-workflow`, `http`, `json-file` or `none`. The chip is **ok** (ran, nothing failed), **late**,
+take `gh-workflow`, `http`, `statuspage`, `json-file` or `none`. The chip is **ok** (ran, nothing failed), **late**,
 **failed** (a failed exit, a fail pattern, a red CI run, a service that does not answer), **off**
-(launchd does not know the job), **waiting**, **not rebuilt** (a failed CI run that a later commit did not run again; not a problem), **not monitored** (a stated `none`) or **unknown** (a reader that cannot tell). With several sources, a failure wins and the newest run
+(launchd does not know the job), **waiting**, **not rebuilt** (a failed CI run that a later commit did not run again; not a problem), **never run** (a workflow with no runs, or a LaunchAgent not run since login; not a problem. A missing file is not
+"never run": the path may be wrong), **link only** (a stated `none`) or **unknown** (a reader that cannot tell). With several sources, a failure wins and the newest run
 counts. **Waiting** (AGE207): a source that is on time says the job holds its work for a reason (`reasonField` with
 `waiting: true`), e.g. the autorun tick during a usage limit; the row then reads "waiting: usage limit until 14:00",
 it is not a problem, and the other sources' lateness is ignored (a late heartbeat itself is still late).

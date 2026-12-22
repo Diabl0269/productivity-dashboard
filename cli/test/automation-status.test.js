@@ -137,7 +137,7 @@ esac`,
     assert.equal(restarted.ok, true, 'running now after an old non-zero exit is working, not failed (PRO179)');
     assert.match(restarted.detail, /running now; last exit code 75: EX_TEMPFAIL \(it was restarted since\)/);
     const never = await readStatus({ type: 'launchctl', label: 'com.example.never' });
-    assert.equal(never.ok, null);
+    assert.equal(never.ok, true, 'a first run in progress is working, not unknown (PRO222)');
     assert.equal(never.running, true);
     assert.match(never.detail, /running now/);
     const off = await readStatus({ type: 'launchctl', label: 'com.example.gone' });

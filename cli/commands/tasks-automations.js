@@ -1,7 +1,7 @@
 /**
  * cli/commands/tasks-automations.js (PRO122, PRO123)
  * `ch tasks automations [--project <slug>] [--json]`: every automation and outside service of a project's
- * home.config.json with its state (ok, late, failed, off, waiting, not rebuilt, not monitored, unknown), last run, next run and the detail behind
+ * home.config.json with its state (ok, late, failed, off, waiting, not rebuilt, never run, link only, unknown), last run, next run and the detail behind
  * it. Read-only: the readers live in cli/lib/automation-status.js; the config is found through the tracker
  * config.json "home" map, like GET /api/home. Without --project the first configured project is used.
  */

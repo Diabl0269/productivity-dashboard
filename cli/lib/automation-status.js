@@ -12,29 +12,29 @@
  *   gh-workflow  `gh run list --repo <r> --workflow <w> -L 1` (cached 60 s per workflow, like running-inputs.js). A failed run
  *                (`event`: newest run of that event on any branch, a failure is not red, PRO203)
  *                whose branch head has moved on (PRO195: a later commit did not start the workflow) is `outdated`, not failed
- *   http         GET with a 3 s timeout: https, or http to this computer only; never a user, token or key
+ *   http         GET with a 4.5 s timeout: https, or http to this computer only; never a user, token or key
+ *   statuspage   (PRO222) a provider's public status API (<url>/api/v2/status.json); http and statuspage: status-web-readers.js
  *   hook-installed (AGE196) a Claude Code hook: its script exists (`path`) and some entry of the `hooks` of the settings file
  *                (default ~/.claude/settings.json) runs it; `last fired` from `logPath` (last line, or the last line matching
  *                `logMatch`) when the hook keeps a log
  *   file-exists  (AGE196) a skill or file: `path` exists
- *   none         nothing to read. With `monitored: false` and a `reason` it is a stated choice and shows "not monitored"
+ *   none         nothing to read. With `monitored: false` and a `reason` it is a stated choice and shows "link only"
  *
  * Result: { lastRun: ISO|null, ok: true|false|null, late: bool, nextRun?: ISO, detail: string, off?: true,
- *   outdated?: true,
+ *   outdated?: true, neverRun?: true (nothing has run it yet), sinceLogin?: true (launchd only counts since login),
  *   waiting?: { label, until: ISO|null, text } }.
  * A source may carry a `name` (PRO186, display text): one row can group several sources, each listed by name in its fold.
  * readEntryStatus(entry) reads every source of one automation or service and joins them.
+ * PRO222: when gh or a status page cannot be read, readStatus answers with the last good reading and says how old it is
+ * (kept in memory, so it helps a running server; a one-shot command has none).
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import http from 'node:http';
-import https from 'node:https';
 import { execFile } from 'node:child_process';
-import { httpUrlProblem } from '../../shared/home-config-runs.js';
+import { readHttp, readStatuspage, clearStatuspageCache } from './status-web-readers.js';
 
 export const READER_TIMEOUT_MS = 5000;
-const HTTP_TIMEOUT_MS = 3000;
 const TAIL_BYTES = 64 * 1024;
 const MAX_JSON_BYTES = 1024 * 1024;
 const MAX_DIR_ENTRIES = 5000;
@@ -223,9 +223,12 @@ export async function readLaunchctl(src, { launchctl = 'launchctl', uid = proces
   const interval = Number(/^\trun interval = (\d+) seconds$/m.exec(stdout)?.[1]);
   // PRO179: launchd keeps the exit code of the run BEFORE the current one, so a job that is running now after an old
   // crash or deliberate restart (the tracker server's 75) is working, not failed.
-  const ok = exit === null || /never exited/i.test(exit) ? null : state === 'running' ? true : exit === '0';
-  const out = { lastRun: null, ok, late: false, detail: `${state === 'running' ? 'running now' : 'loaded, not running'}; last exit code ${exit ?? 'unknown'}${state === 'running' && exit !== '0' && ok ? ' (it was restarted since)' : ''}${runs ? `; ${runs} runs since login` : ''}` };
+  // PRO222: "never exited" is a first run in progress (ok) or a job launchd has not run since login (never run).
+  const neverExited = exit !== null && /never exited/i.test(exit);
+  const ok = state === 'running' && exit !== null ? true : exit === null || neverExited ? null : exit === '0';
+  const out = { lastRun: null, ok, late: false, detail: `${neverExited && state !== 'running' ? 'not run since login; ' : ''}${state === 'running' ? 'running now' : 'loaded, not running'}; last exit code ${exit ?? 'unknown'}${state === 'running' && exit !== '0' && ok && !neverExited ? ' (it was restarted since)' : ''}${runs ? `; ${runs} runs since login` : ''}` };
   if (state === 'running') out.running = true;
+  else if (neverExited) Object.assign(out, { neverRun: true, sinceLogin: true });
   if (Number.isFinite(interval) && interval > 0) out.intervalMin = interval / 60;
   const next = nextCalendarRun(calendarTimes(stdout), now);
   if (next !== null) out.nextRun = iso(next);
@@ -233,7 +236,13 @@ export async function readLaunchctl(src, { launchctl = 'launchctl', uid = proces
 }
 
 const ghCache = new Map();
-export function clearGhCache() { ghCache.clear(); }
+// PRO222: the last good reading of a source that reads the network. Apart from ghCache, which drops an entry on an error.
+const lastGood = new Map();
+export function clearGhCache() { ghCache.clear(); lastGood.clear(); clearStatuspageCache(); }
+const LAST_GOOD_KEYS = {
+  'gh-workflow': src => [src.repo, src.workflow, src.branch || '', src.event || ''],
+  statuspage: src => [src.url],
+};
 
 function agoWords(ms, now = Date.now()) {
   const min = Math.max(0, Math.round((now - ms) / 60e3));
@@ -258,14 +267,18 @@ export async function readGhWorkflow(src, { gh = 'gh', ttlMs = 60e3, timeout = R
   const branch = typeof src.branch === 'string' && src.branch ? src.branch : 'main';
   const event = typeof src.event === 'string' && src.event ? src.event : null;
   const key = `${gh}\0${src.repo}\0${src.workflow}\0${event ? `event:${event}` : branch}`;
-  const { err, stdout, stderr } = await ghCached(key, gh, ['run', 'list', '--repo', src.repo, '--workflow', src.workflow, ...(event ? ['--event', event] : ['--branch', branch]), '-L', '1', '--json', 'status,conclusion,createdAt,url,displayTitle,headBranch,headSha,event,databaseId'], ttlMs, timeout);
+  // PRO222: one deadline for the whole reader, just inside readStatus's, so a slow detail call cannot discard the run list.
+  const end = Date.now() + Math.floor(timeout * 0.9);
+  const left = () => Math.max(1, end - Date.now());
+  const { err, stdout, stderr } = await ghCached(key, gh, ['run', 'list', '--repo', src.repo, '--workflow', src.workflow, ...(event ? ['--event', event] : ['--branch', branch]), '-L', '1', '--json', 'status,conclusion,createdAt,url,displayTitle,headBranch,headSha,event,databaseId'], ttlMs, left());
   if (err) {
     ghCache.delete(key);
-    return unknown(err.code === 'ENOENT' ? 'gh (GitHub CLI) is not installed' : `gh did not answer (${clip((stderr || err.message).trim().split('\n')[0], 100)})`);
+    const why = err.killed ? 'no answer in time' : clip((stderr || err.message).trim().split('\n')[0], 100);
+    return { ...unknown(err.code === 'ENOENT' ? 'gh (GitHub CLI) is not installed' : `gh did not answer (${why})`), unread: true };
   }
   let r;
-  try { r = JSON.parse(stdout)[0]; } catch { return unknown('gh gave an answer that is not JSON'); }
-  if (!r) return unknown(`no runs of "${src.workflow}" on ${event || branch} yet`);
+  try { r = JSON.parse(stdout)[0]; } catch { return { ...unknown('gh gave an answer that is not JSON'), unread: true }; }
+  if (!r) return { ...unknown(`no runs of "${src.workflow}" on ${event || branch} yet`), neverRun: true };
   const done = String(r.status).toLowerCase() === 'completed';
   const concl = String(r.conclusion || '').toLowerCase();
   const ok = !done ? null : concl === 'success' ? true : ['skipped', 'neutral'].includes(concl) ? null : false;
@@ -277,8 +290,8 @@ export async function readGhWorkflow(src, { gh = 'gh', ttlMs = 60e3, timeout = R
     const headKey = `${key}\0head`;
     // Together: the whole reader races one timeout.
     const [j, h] = await Promise.all([
-      r.databaseId != null ? ghCached(jobsKey, gh, ['run', 'view', String(r.databaseId), '--repo', src.repo, '--json', 'jobs'], ttlMs, timeout) : null,
-      r.headSha ? ghCached(headKey, gh, ['api', `repos/${src.repo}/commits/${branch}`, '--jq', '.sha'], ttlMs, timeout) : null,
+      r.databaseId != null ? ghCached(jobsKey, gh, ['run', 'view', String(r.databaseId), '--repo', src.repo, '--json', 'jobs'], ttlMs, left()) : null,
+      r.headSha ? ghCached(headKey, gh, ['api', `repos/${src.repo}/commits/${branch}`, '--jq', '.sha'], ttlMs, left()) : null,
     ]);
     let job = '';
     if (j?.err) ghCache.delete(jobsKey);
@@ -299,28 +312,6 @@ export async function readGhWorkflow(src, { gh = 'gh', ttlMs = 60e3, timeout = R
     detail = `${concl || 'failed'} on ${r.headBranch || branch}: ${tail}`;
   }
   return { lastRun: r.createdAt || null, ok, late: false, url: r.url || null, detail };
-}
-
-export function readHttp(src, { timeout = HTTP_TIMEOUT_MS } = {}) {
-  const bad = httpUrlProblem(src.url);
-  if (bad) return Promise.resolve(unknown(`the address ${bad}`));
-  const started = Date.now();
-  return new Promise(resolve => {
-    let u;
-    try { u = new URL(src.url); } catch { resolve(unknown('not a valid web address')); return; }
-    const lib = u.protocol === 'https:' ? https : http;
-    const req = lib.request(u, { method: 'GET', timeout, headers: { 'User-Agent': 'task-tracker-status-check', Accept: '*/*' } }, (res) => {
-      res.resume();
-      res.on('end', () => {});
-      const code = res.statusCode || 0;
-      const ms = Date.now() - started;
-      resolve({ lastRun: null, checkedAt: iso(Date.now()), ok: code > 0 && code < 400, late: false, detail: `answered ${code} in ${ms} ms` });
-      req.destroy();
-    });
-    req.on('timeout', () => { req.destroy(); resolve({ ...unknown(`no answer within ${timeout / 1000} s`), ok: false }); });
-    req.on('error', e => resolve({ ...unknown(`could not connect (${e.code || e.message})`), ok: false }));
-    req.end();
-  });
 }
 
 // ===== AGE196: hooks and files =====
@@ -378,12 +369,12 @@ export async function readFileExists(src, { baseDir } = {}) {
   }
 }
 
-/** A "none" source: a stated choice ("not monitored" with its reason), never "unknown". */
+/** A "none" source: a stated choice ("link only" with its reason), never "unknown". */
 export function readNone(src) {
   const why = typeof src.reason === 'string' && src.reason.trim() ? src.reason.trim() : null;
   return {
     lastRun: null, ok: null, late: false, notMonitored: true,
-    detail: `no live status (not monitored): ${why || 'the config does not say why; add "monitored": false and a "reason"'}`,
+    detail: `no live status (link only): ${why || 'the config does not say why; add "monitored": false and a "reason"'}`,
     reason: why,
   };
 }
@@ -397,8 +388,24 @@ const READERS = {
   launchctl: readLaunchctl,
   'gh-workflow': readGhWorkflow,
   http: readHttp,
+  statuspage: readStatuspage,
   none: async src => readNone(src),
 };
+
+/**
+ * Remember a good reading; answer a failed read (`unread`) with it and its age. maxAgeMin then applies to its lastRun; a
+ * reading with no run time (a status page) is dropped once it is older than that.
+ */
+function withLastGood(src, result, now) {
+  const { unread, ...r } = result;
+  const parts = LAST_GOOD_KEYS[src.type]?.(src);
+  if (!parts) return r;
+  const key = [src.type, ...parts].join('\0');
+  if (!unread) { lastGood.set(key, { at: toMs(r.checkedAt) ?? now, value: { ...r } }); return r; }
+  const kept = lastGood.get(key);
+  const stale = kept && !kept.value.lastRun && src.maxAgeMin && now - kept.at > src.maxAgeMin * 60e3;
+  return kept && !stale ? { ...kept.value, detail: `${r.detail}; reading from ${agoWords(kept.at, now)}: ${kept.value.detail}` } : r;
+}
 
 /** One source with its own timeout; never throws. maxAgeMin decides `late`. */
 export async function readStatus(src, opts = {}) {
@@ -407,9 +414,12 @@ export async function readStatus(src, opts = {}) {
   if (!reader) return unknown(`unknown status type ${JSON.stringify(src?.type)}`);
   const timeout = opts.timeout ?? READER_TIMEOUT_MS;
   let timer;
-  const late = new Promise(resolve => { timer = setTimeout(() => resolve(unknown(`no answer within ${Math.round(timeout / 1000)} s`)), timeout); });
+  const silent = `no answer within ${Math.round(timeout / 1000)} s`;
+  const why = src.type === 'gh-workflow' ? `gh did not answer (${silent})` : silent; // a busy machine can beat gh's own deadline
+  const late = new Promise(resolve => { timer = setTimeout(() => resolve({ ...unknown(why), unread: true }), timeout); });
   let r;
-  try { r = await Promise.race([Promise.resolve().then(() => reader(src, { ...opts, now, timeout })), late]); } catch (e) { r = unknown(`could not be read (${clip(e.message, 80)})`); } finally { clearTimeout(timer); }
+  try { r = await Promise.race([Promise.resolve().then(() => reader(src, { ...opts, now, timeout })), late]); } catch (e) { r = { ...unknown(`could not be read (${clip(e.message, 80)})`), unread: true }; } finally { clearTimeout(timer); }
+  r = withLastGood(src, r, now);
   const last = toMs(r.lastRun);
   if (src.maxAgeMin && last !== null) r.late = now - last > src.maxAgeMin * 60e3;
   if (src.maxAgeMin && last !== null && !r.nextRun && !r.intervalMin) r.dueBy = iso(last + src.maxAgeMin * 60e3);
@@ -427,7 +437,7 @@ export async function readStatus(src, opts = {}) {
  */
 export function joinStatus(parts, now = Date.now()) {
   if (!parts.length) return { lastRun: null, ok: null, late: false, detail: 'no status in the config', sources: [] };
-  // AGE196: "not monitored" sources are a stated choice; they only decide the state when nothing else is read.
+  // AGE196: "link only" sources are a stated choice; they only decide the state when nothing else is read.
   const real = parts.filter(p => !p.notMonitored);
   if (!real.length) return { lastRun: null, ok: null, late: false, notMonitored: true, reason: parts.find(p => p.reason)?.reason || null, detail: parts.map(p => p.detail).filter(Boolean).join(' · '), sources: parts };
   const lastMs = parts.map(p => toMs(p.lastRun)).filter(n => n !== null);
@@ -440,6 +450,11 @@ export function joinStatus(parts, now = Date.now()) {
   else if (ok === null && lastRun && !late) ok = true;
   const out = { lastRun, ok, late, detail: parts.map(p => p.detail).filter(Boolean).join(' · '), sources: parts };
   if (outdated) out.outdated = true;
+  const never = real.filter(p => p.neverRun);
+  if (ok === null && !lastRun && never.length) {
+    out.neverRun = true;
+    if (never.every(p => p.sinceLogin)) out.sinceLogin = true;
+  }
   if (wait) out.waiting = wait.waiting;
   const note = parts.find(p => p.note)?.note;
   if (note) out.note = note;
