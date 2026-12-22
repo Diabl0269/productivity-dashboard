@@ -54,3 +54,10 @@ test('taste questions still pass', () => {
     'In the terminal panel, does the command list read well?',
   ]) assert.equal(checkOwnerProblem(text), null, text);
 });
+
+test('a command only Tal can run, quoted as code, still passes', () => {
+  for (const text of [
+    'Run `gh secret set TOKEN --repo a/b`, paste your token: does it say it saved?',
+    'Run this and paste the secret when asked:\n```\ngh secret set TOKEN --repo a/b\n```',
+  ]) assert.equal(checkOwnerProblem(text), null, text);
+});

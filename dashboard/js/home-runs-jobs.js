@@ -140,7 +140,8 @@ export function buildJobPanel(agent, { ctx, onChange, onGone }) {
       const bar = el('div', 'hae-actions hrj-actions');
       const mk = (text, cls, fn) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b); return b; };
       const save = mk('Save job', 'hp-dlg-btn hae-save', async () => {
-        save.disabled = true; msg.hidden = true;
+        // Delete waits for the save: the repaint that follows it would drop an open delete confirm (PRO223).
+        save.disabled = del.disabled = true; msg.hidden = true;
         try {
           const out = await api('PUT', `/${encodeURIComponent(current.label)}`, editor.collect());
           ctx.toast?.(out.reloadError ? `Saved, but launchd said: ${out.reloadError}` : 'Job saved and reloaded.');
@@ -148,7 +149,7 @@ export function buildJobPanel(agent, { ctx, onChange, onGone }) {
           onChange?.();
           paint();
           root.querySelector('.hrj-actions .hae-save')?.focus({ preventScroll: true });
-        } catch (e) { msg.textContent = e.message; msg.hidden = false; save.disabled = false; }
+        } catch (e) { msg.textContent = e.message; msg.hidden = false; save.disabled = del.disabled = false; }
       });
       save.setAttribute('aria-label', `Save job ${current.label}`);
       const log = logBox(current);
