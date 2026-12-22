@@ -12,6 +12,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
+process.env.CH_NO_CLIP_VERDICT_GATE = '1'; // that rule has its own test (clip-verdict.test.js)
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_SAMPLE = path.join(__dirname, 'fixtures/tasks.sample.json');
 const CH_SCRIPT = path.resolve(__dirname, '../../ch');

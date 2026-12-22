@@ -32,7 +32,7 @@
   (list, route, send, prep and report include free notes; --ticket free limits them to free notes)
   review <id> [--shipped "..."]... [--left "..."]... [--tests "..."]... [--ci "..."]
  *       [--proven "..."]... [--kinds "..."]... [--unverified "..."]... [--risk "..."]... [--fixed "..."]... [--opened "..."]... [--check "..."]...
- *              [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]...   (N = the Nth --check; path under $CH_HOME/evidence)
+ *              [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-measured N=<number>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]...   (N = the Nth --check; path under $CH_HOME/evidence)
  *              [--check-image N=<still>]... [--check-link N=<url>]... [--check-verify N=<how you ran it>]...   (FRO2246: every check carries a clip/still/audio or a no-video reason, and was tried by you unless it is Tal's taste question)
  *              [--build-app <path to the branch's .app>]   (FRO2246: with --held-pr, the branch build Open project opens; registered in config.json reviewProjectApps)
  *              [--no-checks "<reason>"] [--clear-unverified] [--resolve-unverified N] [--force]
@@ -74,9 +74,9 @@
              [--verify-check N --verify-note "<how it was run>" [--verify-result pass|fail] [--verify-by name]] [--unverify-check N]
                  record that an AGENT ran check N (never ticks it; the tick stays Tal's); --unverify-check removes the marker
  *              [--remove-check N] [--clear-checks] [--check-all-checks]
-             [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]...
+             [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-measured N=<number>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]...
                  attach (or replace) evidence on the Nth EXISTING check as `ch tasks get` lists it; same rules as review; text and tick unchanged
- *              [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]...   (N = the Nth existing check; attach or replace)
+ *              [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-measured N=<number>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]...   (N = the Nth existing check; attach or replace)
  *              [--review-of T1] [--clear-review-of] [--clear-result]
  *              [--clear-unverified] [--resolve-unverified N]   (edit result.unverified; an epic's lines are numbered as listed)
  *              [--promote-subtask N [--parent EPIC | --promote-parent EPIC]]   (subtask N becomes its own task in todo; with
@@ -109,6 +109,7 @@ import { print, printErr, jsonOut, ok, die } from '../lib/output.js';
 import { dataRoot } from '../lib/io.js';
 import { reportLinkProblem } from '../lib/report-link.js';
 import { wavFileRmsDb, clipLevelProblem } from '../lib/wav-level.js';
+import { clipVerdict, measuredError } from '../lib/clip-verdict.js';
 import { toEvidenceRel, resolveEvidence, readReviewApps, pickReviewApp, registerReviewApp, resolveBuildApp, readScriptRoots, readAlwaysOnPorts } from '../lib/evidence.js';
 import { harnessNameProblem } from '../lib/harness-names.js';
 import { turnkeyCheckProblem, missingScriptPaths } from '../../shared/turnkey-check.js';
@@ -1074,6 +1075,32 @@ function assertClipsLevelMatched(checks, allow) {
   if (problems.length) die(problems.join('\n'));
 }
 
+/** `--check-measured N=<text>` values as a Map of check number to text. */
+function parseCheckMeasuredFlags(list, count) {
+  return new Map(parseCheckEvidenceFlags(list, '--check-measured', count).map(({ n, value }) => {
+    const err = measuredError(value);
+    if (err) die(err);
+    return [n, value];
+  }));
+}
+
+/**
+ * FRO2979: every clip of a listening check was judged (a passing verdict beside it) or measured before Tal hears it.
+ * `checks`: [{ where, audio, clips, measured }]. Returns the lines that say so, for the result's tests.
+ * (CH_NO_CHECK_PROJECT_GATE / CH_NO_CLIP_VERDICT_GATE switch it off: this repo's own fixture tests, not sessions.)
+ */
+function assertClipsJudged(checks, allow) {
+  if (allow || process.env.CH_NO_CHECK_PROJECT_GATE === '1' || process.env.CH_NO_CLIP_VERDICT_GATE === '1') return [];
+  const home = dataRoot();
+  const rows = checks.map(({ where, audio, clips, measured }) => clipVerdict({
+    where, measured,
+    clips: (clips?.length ? clips : audio ? [{ label: 'the clip', audio }] : []).map(c => ({ label: c.label, file: resolveEvidence(home, c.audio, 'audio') })),
+  }));
+  const problems = rows.map(r => r.problem).filter(Boolean);
+  if (problems.length) die(`listening checks nobody judged yet (${problems.length}):\n${problems.map(p => `  - ${p}`).join('\n')}`);
+  return rows.map(r => r.line).filter(Boolean);
+}
+
 /** BAC204: every clip of a new listening check is named, with something to compare it with. */
 function assertSoundChecksNameClips(items, allow) {
   const problem = allow ? null : soundCheckNamesClipsProblem(items);
@@ -1131,6 +1158,8 @@ function reviewCheckItems(base, values) {
     Object.assign(flagItems[n - 1], { audio, ...(clips ? { clips } : {}) });
   }
   for (const { n, value } of parseCheckNoRefFlags(values['check-no-ref'], flagTexts.length)) flagItems[n - 1].noRef = value;
+  const measured = parseCheckMeasuredFlags(values['check-measured'], flagTexts.length);
+  for (const [n] of measured) if (!flagItems[n - 1].audio) die(`--check-measured ${n}: check ${n} has no --check-audio; put the number in --tests`);
   for (const kind of ['project', 'video', 'image']) {
     const flag = `--check-${kind}`;
     for (const { n, value } of parseCheckEvidenceFlags(values[`check-${kind}`], flag, flagTexts.length)) {
@@ -1191,6 +1220,8 @@ function applyCheckEvidence(task, values) {
     if (a.n === b.n) die(`check ${a.n} has both a project and a no-project reason: give one or the other`);
   }
   assertClipsLevelMatched(audios.map(a => ({ where: `check ${a.n}`, clips: a.clips })), values['allow-check-owner']);
+  const measured = parseCheckMeasuredFlags(values['check-measured'], count);
+  assertClipsJudged(audios.map(a => ({ where: `check ${a.n}`, ...a, measured: measured.get(a.n) })), values['allow-check-owner']);
   for (const { n, audio, clips } of audios) {
     const check = task.checks[n - 1];
     check.audio = audio;
@@ -1233,6 +1264,7 @@ function cmdReview(argv) {
     'check-video': { type: 'string', multiple: true },
     'check-audio': { type: 'string', multiple: true },
     'check-no-ref': { type: 'string', multiple: true },
+    'check-measured': { type: 'string', multiple: true },
     'check-no-video': { type: 'string', multiple: true },
     'check-no-project': { type: 'string', multiple: true },
     'check-image': { type: 'string', multiple: true },
@@ -1310,7 +1342,7 @@ function cmdReview(argv) {
   }
 
   const id = positionals[0];
-  if (!id) die('usage: ch tasks review <id> [--shipped "..."]... [--left "..."]... [--tests "..."]... [--ci "..."] [--unverified/--risk/--fixed/--opened "..."]... (--check "..."... [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]... | --no-checks "<reason>") [--result-json \'<json>\'] [--clear-unverified] [--resolve-unverified N] [--force] [--held-pr "<why>" --try-steps "<steps>"] [--ask "<question>" --ask-details "<at least 60 chars>"]... [--same-judgement | --not-same "<why>"] [--add-link URL]');
+  if (!id) die('usage: ch tasks review <id> [--shipped "..."]... [--left "..."]... [--tests "..."]... [--ci "..."] [--unverified/--risk/--fixed/--opened "..."]... (--check "..."... [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-measured N=<number>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]... | --no-checks "<reason>") [--result-json \'<json>\'] [--clear-unverified] [--resolve-unverified N] [--force] [--held-pr "<why>" --try-steps "<steps>"] [--ask "<question>" --ask-details "<at least 60 chars>"]... [--same-judgement | --not-same "<why>"] [--add-link URL]');
 
   let base = {};
   if (values['result-json'] !== undefined) {
@@ -1375,6 +1407,13 @@ function cmdReview(argv) {
   assertSoundChecksArePlain(checkItems, values['allow-check-owner']);
   assertSoundChecksNameClips(checkItems, values['allow-check-owner']);
   assertClipsLevelMatched(checkItems.map(c => ({ where: `check "${c.text}"`, clips: c.clips })), values['allow-check-owner']);
+  {
+    // --check-measured counts the --check flags, which follow the checks of --result-json in checkItems.
+    const flagCount = (values.check || []).length, before = checkItems.length - flagCount;
+    const measured = parseCheckMeasuredFlags(values['check-measured'], flagCount);
+    const lines = assertClipsJudged(checkItems.map((c, i) => ({ where: `check "${c.text}"`, audio: c.audio, clips: c.clips, measured: measured.get(i - before + 1) })), values['allow-check-owner']);
+    if (result && lines.length) result.tests = [...(result.tests || []), ...lines];
+  }
   // WEB40: website/backend checks have no synth project; fill the reason instead of failing the gate.
   if (NO_SYNTH_PROJECT[task.project]) for (const c of checkItems) if (!c.project && !c.noProject) c.noProject = NO_SYNTH_PROJECT[task.project];
   // PRO100: every --check carries a project to open or says why it has none (taste lines and held-PR checks added later are exempt).
@@ -1846,6 +1885,7 @@ function cmdUpdate(argv) {
     'check-video':   { type: 'string', multiple: true },
     'check-audio':   { type: 'string', multiple: true },
     'check-no-ref':  { type: 'string', multiple: true },
+    'check-measured': { type: 'string', multiple: true },
     'check-no-video': { type: 'string', multiple: true },
     'check-no-project': { type: 'string', multiple: true },
     'check-image':   { type: 'string', multiple: true },
@@ -3423,7 +3463,7 @@ Subcommands:
          [--proven "..."]... [--kinds "..."]... [--unverified "..."]... [--risk "..."]... [--fixed "..."]... [--opened "..."]...
          --proven: how it was proven for real (clicked in the app, frames checked, audio rendered and measured); --kinds (or --kind):
          bug kinds checked. A ui/audio ticket with neither --proven nor --unverified gets a warning and a flag on its card (PRO33).
-         [--check "..."]... [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]...
+         [--check "..."]... [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-measured N=<number>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]...
          [--no-checks "<reason>"] [--clear-unverified] [--resolve-unverified N] [--force]
          [--evidence <path>]...   a saved proof file under $CH_HOME/evidence (screenshot, AX dump, render, run log)
          ui/audio tickets (label on the ticket or its epic): each --unverified line starts with taste: / hardware: /
@@ -3431,7 +3471,7 @@ Subcommands:
          --unverified line; --force "<why>" overrides and records the reason on the ticket
          [--result-json '<json>'] [--file-left] [--design-link URL] [--allow-check-owner] [--allow-parked "<why>"] [--allow-design-no-checks "<why>"] [--allow-no-report "<why>"] [--allow-unanswered-pick "<why>"] [--json]
          --check-project / --check-video / --check-audio attach a saved .agsproj / short .mp4 / .wav (or .mp3 .m4a .ogg .flac) to the Nth --check of this call; every audio clip is named (repeat N=<label>=<path>,
-         e.g. 2=ours=a.wav 2="real tawny owl"=b.wav; FRO2816: two or more WAV clips of one check must be level-matched, RMS within 1 dB, else refused unless --allow-check-owner), the text uses each name, and a lone clip needs --check-no-ref N=<reason> (3-200 chars); --check-no-video N=<reason> (3-200 chars) says why a check has no video (not with a video on the same check) (Open project / Play video / audio player
+         e.g. 2=ours=a.wav 2="real tawny owl"=b.wav; FRO2816: two or more WAV clips of one check must be level-matched, RMS within 1 dB, else refused unless --allow-check-owner), the text uses each name, and a lone clip needs --check-no-ref N=<reason> (3-200 chars); every clip needs a passing <clip>.verdict.json beside it (the project's clip judge) or --check-measured N="<what was measured, with the number>" (FRO2979); --check-no-video N=<reason> (3-200 chars) says why a check has no video (not with a video on the same check) (Open project / Play video / audio player
          in Home > Lanes); the path is absolute or relative to $CH_HOME/evidence, must lie inside it and exist; --result-json checks may be
          {"text","project","video","audio","clips":[{"label","audio"}],"noRef","noVideo","noProject"} objects
          every --check carries a project (--check-project N=<path>) or a reason there is none (--check-no-project N=<reason>, 3-200 chars,
