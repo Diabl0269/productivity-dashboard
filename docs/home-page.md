@@ -33,8 +33,11 @@ a look). A ticket whose epic still has other tickets open carries an "epic still
 hint line: **Group** (Effort, the default, or None), **Sort** (Shortest first, the default, Oldest first, Newest first),
 type buttons (All, Look, Listen, ... with counts) and a **Tag** select (only when a ticket has an area). Each is saved per
 browser (`checks.group`, `checks.sort`, `checks.kind`, `checks.tag`); a saved type or tag no ticket carries any more counts as
-All. The heading still counts every ticket before the type and tag filter. All controls are native, Tab-reachable, in the order
-Hide finished, (Open all, Close all), Group, Sort, types, Tag, then the list. In the top bar layout Up, Down, Home and End move
+All. The heading still counts every ticket before the type and tag filter.
+**Fully done and In progress (PRO227):** under Decisions the checks sit in two areas, Fully done (the ticket's epic, or
+a ticket under no epic, is in review or done) above In progress, each with its own effort groups. The **All epics / Fully
+done / In progress** buttons (`checks.area`, an empty area has no button) keep one area and hide decisions. All controls are native, Tab-reachable, in the order
+Hide finished, (Open all, Close all), Group, Sort, areas, types, Tag, then the list. In the top bar layout Up, Down, Home and End move
 between tickets across groups and Shift+Left / Shift+Right close or open all; in the sidebar layout the arrows step over the group heads.
 
 - **Overview (1)**: one sentence ("In Mixer: 1 thing needs you. 3 running, 2 ready.") and cards: Needs you,

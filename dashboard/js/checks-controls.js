@@ -63,7 +63,8 @@ export function renderControls(rows, tags, redraw) {
     const areaBar = node('div', 'ck-types');
     areaBar.setAttribute('role', 'group');
     areaBar.setAttribute('aria-label', 'Filter by epic progress');
-    for (const [slug, label, count] of [['', 'All epics', rows.length], ...AREAS.map(a => [a.slug, a.label, rows.filter(a.has).length])]) {
+    const chips = AREAS.map(a => [a.slug, a.label, rows.filter(a.has).length]).filter(([, , n]) => n > 0);
+    for (const [slug, label, count] of [['', 'All epics', rows.length], ...chips]) {
       const b = node('button', 'ck-type', `${label} ${count}`);
       b.type = 'button';
       b.dataset.ckArea = slug || 'all';
