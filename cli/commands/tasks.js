@@ -67,6 +67,7 @@
  *              [--blocked] [--unblocked] [--waiting-on "..."] [--clear-waiting-on]
  *              [--add-label L] [--remove-label L] [--clear-labels]
  *              [--add-link URL] [--link-label "..."] [--remove-link N] [--clear-links]
+                 adding (or re-adding) an open PR URL labels the ticket's unticked checks, and its copies on the epic, "not merged"
  *              [--add-blocked-by T1] [--remove-blocked-by T1] [--clear-blocked-by]
  *              [--add-subtask "text"] [--check-subtask N] [--uncheck-subtask N]
  *              [--remove-subtask N] [--clear-subtasks]
@@ -157,6 +158,7 @@ import { loadLaneProjects } from '../lib/lane-projects.js';
 import { proofGateProblem, proofLineMissing, PROOF_LINE_MISSING_TEXT, splitForceReason } from '../../shared/proof-gate.js';
 import { unansweredPickBlock, UNANSWERED_PICK_ALLOWED } from '../../shared/pick-close-guard.js';
 import { openPrGate, inheritHeldCheckEvidence, NO_SYNTH_PROJECT } from '../lib/open-pr-gate.js';
+import { stampLinkedPr } from '../lib/late-held-pr.js';
 import { reviewOverlap, applyLinks, ticketAndEpic } from '../lib/ask-overlap.js';
 import { addAsk, askByError, askLines, countAsks, asksNotice, openAskBlock, bareWaitError } from '../../shared/asks.js';
 import { cmdAsk, cmdAskEval, cmdAnswer, cmdAsks } from './tasks-asks.js';
@@ -2296,9 +2298,10 @@ function cmdUpdate(argv) {
       if (!Array.isArray(task.links)) task.links = [];
       const labels = values['link-label'] || [];
       values['add-link'].forEach((url, i) => {
-        const row = { url };
-        if (labels[i]) row.label = labels[i];
-        task.links.push(row);
+        // A link already there is not added twice; re-adding it still labels checks below.
+        const row = task.links.find(l => l.url === url);
+        if (!row) task.links.push({ url, ...(labels[i] ? { label: labels[i] } : {}) });
+        else if (labels[i]) row.label = labels[i];
       });
       changed = true;
     }
@@ -2483,6 +2486,11 @@ function cmdUpdate(argv) {
 
   const today = todayStr();
   task.updated = today;
+
+  // A PR linked after the review never passed the open-PR gate: label its checks now.
+  for (const url of values['add-link'] || []) {
+    if ((task.links || []).some(l => l.url === url)) stampLinkedPr(doc, task, url, { today });
+  }
 
   let spawned = null;
   if (values.check && !wasChecked && task.checked && task.recurrence?.freq) {
@@ -3497,6 +3505,7 @@ Subcommands:
          ticket or its epic is open, with option buttons (Park is always offered), the media and a Details fold;
          --same-as shows it as one card with another ticket's ask; --merge-pr closes it once that PR merges
          --build-app (with --merge-pr) is the branch build Open project opens; a frontend merge ask with --project needs it
+         an open --merge-pr also labels the ticket's unticked checks "on branch X, not merged"
   answer <id> [<key>] <A|B|"reply"> [--done | --dismiss | --park ["reason"]] [--json]
   answer <id> <key> --reopen [--json]    put a dismissed or answered question back to open (not once its follow-up has started)
          resolve an ask and its same-question twins (keys from ch tasks asks: the ask's number, L<i> for an older Left

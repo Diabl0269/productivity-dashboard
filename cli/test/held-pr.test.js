@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 import { addChecks, rollUpIntoEpic } from '../../shared/review.js';
-import { clearMergedHeldPrs, heldPrError, cleanHeldPr, prNumber } from '../../shared/held-pr.js';
+import { clearMergedHeldPrs, heldPrError, cleanHeldPr, prNumber, stampHeldPr } from '../../shared/held-pr.js';
 import { validateTasksDoc } from '../lib/schema.js';
 import { normalizeChecks } from '../../dashboard/js/tasks-json.js';
 
@@ -217,4 +217,87 @@ test('sweepMergedHeldPrs: a merged PR clears its checks once, an open or unknown
   assert.ok(tasks[1].checks[1].heldPr, 'a failed lookup keeps the label');
   assert.equal(await sweepMergedHeldPrs(tasks, async () => 'MERGED'), 2, 'a later load clears the PRs that merged since');
   assert.ok(tasks.every(t => t.checks.every(c => !c.heldPr)));
+});
+
+// A PR linked after the review: the review gate never saw it, so the link itself labels the checks.
+const BUILD = '/tmp/demo-build/Demo.app';
+const PR2 = 'https://github.com/example/demo/pull/43';
+
+function lateHome(mutate) {
+  return makeHome((doc, t1) => {
+    delete t1.links;
+    t1.parentId = 'T9';
+    t1.checks = [{ text: 'own look', checked: false }, { text: 'seen', checked: true }, { text: 'other PR', checked: false, heldPr: { pr: PR2, branch: 'b2' } }];
+    doc.sections.find(s => s.id === 'todo').tasks.push({ id: 'T9', title: 'Epic', type: 'epic', checked: false, priority: 'medium', subtasks: [], checks: [
+      { text: 'T1: rolled up', checked: false }, { text: 'T10: sibling', checked: false }, { text: 'epic own', checked: false },
+    ] });
+    mutate?.(doc, t1);
+  });
+}
+const labelsOf = (home, id) => Object.fromEntries(taskOf(home, id).checks.map(c => [c.text, c.heldPr]));
+const addLink = (home, bin, url = PR, id = 'T1') => run(['tasks', 'update', id, '--add-link', url], home, bin);
+
+test('update --add-link of an open PR labels own checks and the epic copies, nothing else', () => {
+  const home = lateHome();
+  const r = addLink(home, fakeGh('OPEN'));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(labelsOf(home, 'T1'), { 'own look': HELD, seen: undefined, 'other PR': { pr: PR2, branch: 'b2' } });
+  assert.deepEqual(labelsOf(home, 'T9'), { 'T1: rolled up': HELD, 'T10: sibling': undefined, 'epic own': undefined });
+  assert.equal(taskOf(home, 'T1').heldPr, undefined);
+});
+
+test('update --add-link of a PR on an epic leaves the children\'s copies alone', () => {
+  const home = lateHome();
+  assert.equal(addLink(home, fakeGh('OPEN'), PR, 'T9').status, 0);
+  assert.deepEqual(labelsOf(home, 'T9'), { 'T1: rolled up': undefined, 'T10: sibling': undefined, 'epic own': HELD });
+});
+
+test('re-adding a link labels the checks without adding the link twice', () => {
+  const home = lateHome((doc, t1) => { t1.links = [{ url: PR, label: 'PR #42' }]; });
+  assert.equal(addLink(home, fakeGh('OPEN')).status, 0);
+  assert.deepEqual(taskOf(home, 'T1').links, [{ url: PR, label: 'PR #42' }]);
+  assert.deepEqual(labelsOf(home, 'T1')['own look'], HELD);
+});
+
+test('a merged or closed PR labels nothing; a gh failure warns and still saves the link', () => {
+  for (const state of ['MERGED', 'CLOSED']) {
+    const home = lateHome();
+    assert.equal(addLink(home, fakeGh(state)).status, 0);
+    assert.equal(labelsOf(home, 'T1')['own look'], undefined, state);
+  }
+  const home = lateHome();
+  const broken = fakeGh('OPEN');
+  fs.writeFileSync(path.join(broken, 'gh'), '#!/bin/sh\necho offline >&2\nexit 1\n');
+  const r = addLink(home, broken);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /could not check .*offline/);
+  assert.equal(taskOf(home, 'T1').links[0].url, PR);
+});
+
+test('the build of the PR is borrowed from an answered ask elsewhere', () => {
+  const home = lateHome((doc) => {
+    doc.sections.find(s => s.id === 'todo').tasks.find(t => t.id === 'T9').asks = [{ n: 1, at: '2026-01-01T00:00:00.000Z', text: 'Merge?', state: 'answered', answer: 'A', mergePr: PR, buildApp: BUILD }];
+  });
+  const r = addLink(home, fakeGh('OPEN'));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(labelsOf(home, 'T1')['own look'], { ...HELD, buildApp: BUILD });
+  assert.deepEqual(labelsOf(home, 'T9')['T1: rolled up'], { ...HELD, buildApp: BUILD });
+});
+
+test('ask --merge-pr --build-app labels the checks and is not refused by its own label', () => {
+  const app = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ch-build-')), 'Demo.app');
+  fs.mkdirSync(app);
+  const home = lateHome();
+  const r = run(['tasks', 'ask', 'T1', 'Merge the demo change into main now?', '--option', 'A: Merge', '--option', 'B: Keep held',
+    '--details', 'The demo pull request is ready; merging ships it to the main build for everyone.',
+    '--merge-pr', PR, '--build-app', app, '--no-media', 'nothing to see'], home, fakeGh('OPEN'));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(labelsOf(home, 'T1')['own look'], { ...HELD, buildApp: app });
+  assert.deepEqual(labelsOf(home, 'T9')['T1: rolled up'], { ...HELD, buildApp: app });
+});
+
+test('stampHeldPr fills a missing build of the same PR and never replaces a label', () => {
+  const task = { id: 'T1', checks: [{ text: 'a', heldPr: { ...HELD } }, { text: 'b', heldPr: { pr: PR2, branch: 'b2' } }] };
+  stampHeldPr({ task, pr: PR, branch: 'other', buildApp: BUILD });
+  assert.deepEqual(task.checks.map(c => c.heldPr), [{ ...HELD, buildApp: BUILD }, { pr: PR2, branch: 'b2' }]);
 });
