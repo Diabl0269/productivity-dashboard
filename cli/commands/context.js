@@ -11,7 +11,7 @@
 import { parse } from '../lib/args.js';
 import { print, jsonOut, die } from '../lib/output.js';
 import { memoryPath, readText, listMd, exists, readConfig } from '../lib/io.js';
-import { load, flatTasks, nextId } from '../lib/tasks-store.js';
+import { read, flatTasks, nextId } from '../lib/tasks-store.js';
 import { extractFields } from '../lib/field-extractor.js';
 import { countUnsentNotes } from '../../shared/review-notes.js';
 
@@ -132,7 +132,7 @@ export default function context(argv) {
   // Load tasks
   let doc;
   try {
-    doc = load();
+    doc = read();
   } catch (e) {
     die(`context: failed to load tasks — ${e.message}`, 2);
   }

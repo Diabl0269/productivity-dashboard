@@ -484,7 +484,7 @@ const server = http.createServer(async (req, res) => {
       }
       const content = fs.readFileSync(src, 'utf8');
       const tf = await loadTasksFilesLib();
-      tf.writeTasksDoc(DATA_ROOT, JSON.parse(content), { text: content });
+      tf.withTasksLock(DATA_ROOT, () => tf.writeTasksDoc(DATA_ROOT, JSON.parse(content), { text: content }));
       res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, name, content }));
     } catch (e) {

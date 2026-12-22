@@ -9,7 +9,7 @@
 
 import { parse } from '../lib/args.js';
 import { print, jsonOut } from '../lib/output.js';
-import { load, save, sectionById, todayStr } from '../lib/tasks-store.js';
+import { load, read, save, sectionById, todayStr } from '../lib/tasks-store.js';
 import { pickWithoutBoard } from '../../shared/pick-without-board.js';
 import { unansweredPickBlock } from '../../shared/pick-close-guard.js';
 import { appendHistory } from '../lib/schema.js';
@@ -95,7 +95,7 @@ export default async function cmdReady(argv) {
     if (!lines.length) print('Nothing to promote or label.');
     return;
   }
-  const doc = load();
+  const doc = read();
   // PRO151: a Ready, Auto epic whose blocker will not start by itself says so, the same words as the Plan page.
   let epics = openEpicReadiness(doc).map(e => (e.ready && e.auto ? { ...e, stuckBlockers: unrunnableBlockers(doc, e.id) } : e));
   if (values.auto) epics = epics.filter(e => e.ready && e.auto);
