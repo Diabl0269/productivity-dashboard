@@ -35,6 +35,8 @@ import { execFile } from 'node:child_process';
 import { readHttp, readStatuspage, clearStatuspageCache } from './status-web-readers.js';
 
 export const READER_TIMEOUT_MS = 5000;
+// gh answers in seconds, more with a dozen calls at once on a busy machine; the page shows "checking" meanwhile.
+export const GH_TIMEOUT_MS = 20000;
 const TAIL_BYTES = 64 * 1024;
 const MAX_JSON_BYTES = 1024 * 1024;
 const MAX_DIR_ENTRIES = 5000;
@@ -412,7 +414,7 @@ export async function readStatus(src, opts = {}) {
   const now = opts.now ?? Date.now();
   const reader = READERS[src?.type];
   if (!reader) return unknown(`unknown status type ${JSON.stringify(src?.type)}`);
-  const timeout = opts.timeout ?? READER_TIMEOUT_MS;
+  const timeout = opts.timeout ?? (src.type === 'gh-workflow' ? GH_TIMEOUT_MS : READER_TIMEOUT_MS);
   let timer;
   const silent = `no answer within ${Math.round(timeout / 1000)} s`;
   const why = src.type === 'gh-workflow' ? `gh did not answer (${silent})` : silent; // a busy machine can beat gh's own deadline
