@@ -103,6 +103,15 @@ export function openPrGate({ id, links, heldPr, trySteps, state = ghPrState, che
 export const NO_SYNTH_PROJECT = { website: 'website page, no synth project', backend: 'backend, no synth project' };
 
 /**
+ * PRO224: the held check takes the place of a plain one (absorbIntoHeld), so it also keeps what only that check had:
+ * its still, its link (a design board), the agent's own run and the taste mark.
+ */
+export function keepFoldedEvidence(item, folded) {
+  for (const key of ['image', 'link', 'agentVerified', 'taste']) if (folded?.[key] !== undefined && item[key] === undefined) item[key] = folded[key];
+  return item;
+}
+
+/**
  * FRO1979: the auto-added "Try on branch X" check has no evidence of its own, so it takes the first
  * project (or its noProject reason) and the first video/audio (or its noVideo reason) of the review's
  * other checks: Plan then shows Open project (in the branch's build) and Play video on it too.

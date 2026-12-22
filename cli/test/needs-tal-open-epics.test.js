@@ -22,7 +22,7 @@ function doc({ epicSection = 'in-progress', childSection = 'done', unverified = 
 test('an in-progress epic with a done child carrying a needs-tal line shows it in openChecks', () => {
   const plan = computeRunPlan(doc());
   assert.deepEqual(plan.openChecks.map(r => r.id), ['E1']);
-  assert.deepEqual(plan.openChecks[0].lines, [{ from: 'C1', text: 'hardware: Ctrl+Space opens the palette on a real keyboard' }]);
+  assert.deepEqual(plan.openChecks[0].lines, [{ from: 'C1', text: 'Ctrl+Space opens the palette on a real keyboard' }]);
   assert.deepEqual(plan.openChecks[0].checks, { done: 0, total: 1 });
 });
 

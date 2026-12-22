@@ -79,7 +79,7 @@ test('a measured number is enough and is recorded; words without a number are no
 
 test('clips attached later with update meet the same rule', () => {
   const home = makeHome();
-  assert.equal(run(home, ['tasks', 'update', 'FRO9', '--add-check', 'Listen for the lead: brighter in after than in before?']).status, 0);
+  assert.equal(run(home, ['tasks', 'update', 'FRO9', '--add-check', 'In the Timeline, listen for the lead: brighter in after than in before?']).status, 0);
   assert.match(run(home, ['tasks', 'update', 'FRO9', ...CLIPS]).stderr, /nobody judged yet/);
   assert.equal(run(home, ['tasks', 'update', 'FRO9', ...CLIPS, '--check-measured', '1=brightness 0.9 to 3.4 kHz']).status, 0);
 });

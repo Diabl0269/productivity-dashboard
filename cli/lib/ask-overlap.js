@@ -8,6 +8,8 @@
 import { epicOf } from '../../shared/review.js';
 import { taskAsks } from '../../shared/asks.js';
 import { overlapsForAsk, overlapsForCheck } from '../../shared/ask-check-overlap.js';
+import { epicFamily } from '../../shared/answered-before.js';
+import { sameCheck, samePick, summaryCovers } from '../../shared/check-repeats.js';
 
 export const OVERLAP_HINT = 'One judgement shows once: pass --same-judgement to link them (the check hides while the question is open and ticks itself when answered), or --not-same "<why>" if they are different judgements.';
 
@@ -78,6 +80,64 @@ export function reviewOverlap(doc, task, checkItems, { askTexts = [], sameJudgem
     out.askRefs.push(sameJudgement && hits.length ? hits.map(h => ({ id: h.id, text: h.check.text })) : undefined);
   }
   return out;
+}
+
+const clip = (s) => { const x = String(s ?? '').replace(/\s+/g, ' ').trim(); return x.length > 160 ? `${x.slice(0, 157)}...` : x; };
+const NOT_SAME_HINT = 'Post one of them only. If they really are different judgements, add --not-same "<why>".';
+/** Every open or answered question on the tickets of the epic, as [{ id, ask }] (dismissed and merged ones left out). */
+function familyAsks(doc, task) {
+  return epicFamily(doc, task).flatMap(t => (t.asks || []).filter(a => a && (!a.state || ['open', 'answered', 'done'].includes(a.state))).map(ask => ({ id: t.id, ask })));
+}
+
+/**
+ * PRO224: why these new checks (`items`: { text, audio?, clips? }) repeat something already put to the reviewer, or ''. Compared with
+ * the open checks of the ticket and its epic and with each other: a check that says the same (a held twin from the same review is folded in
+ * by absorbIntoHeld), a summary over things that have their own check; and with the questions of the whole epic: a pick asked on a sibling ticket.
+ * The same text again from the same ticket is a repeated review, not a repeat (addChecks skips it).
+ * `linkable`: the caller runs reviewOverlap next, which refuses or links (--same-judgement) a check that repeats an open
+ * question of the ticket or its epic, so those are left to it.
+ */
+export function checkRepeatMessage(doc, task, items, { linkable = false } = {}) {
+  const own = (text) => String(text).replace(new RegExp(`^${task.id}:\\s*`), '');
+  const list = (items || []).map(i => ({ ...i, text: own(i.text) }));
+  const fresh = list.map(i => i.text);
+  const stored = checkEntries(doc, task)
+    .filter(e => e.check && !e.check.checked && !e.check.handedTo)
+    .filter(e => !((e.id === task.id || own(e.check.text) !== e.check.text) && fresh.includes(own(e.check.text))))
+    .map(e => ({ where: `${e.id} check ${e.n}`, text: e.check.text, audio: e.check.audio, clips: e.check.clips }));
+  const lines = [];
+  fresh.forEach((text, i) => {
+    const hit = stored.find(s => sameCheck(list[i], s));
+    if (hit) lines.push(`"${clip(text)}" repeats ${hit.where}: "${clip(hit.text)}"`);
+    const twin = list.slice(0, i).find(o => o.text !== text && sameCheck(list[i], o));
+    if (twin) lines.push(`"${clip(text)}" repeats another check of this call: "${clip(twin.text)}"`);
+    const linked = linkable ? overlapsForCheck({ text, heldPr: list[i].heldPr }, askEntries(doc, task)).map(r => `${r.id}#${r.ask.key}`) : [];
+    const pick = familyAsks(doc, task).find(r => samePick(text, r.ask) && !(r.ask.state === 'open' && linked.includes(`${r.id}#${r.ask.n}`)) && !(r.ask.checkRefs || []).some(c => own(c.text) === text));
+    if (pick) lines.push(`"${clip(text)}" asks the pick ${pick.id} already asks${pick.ask.answer ? ` (answered: ${clip(pick.ask.answer)})` : ''}: "${clip(pick.ask.text)}"`);
+    const others = [...fresh.filter((_, j) => j !== i), ...stored.map(s => s.text)];
+    const covered = summaryCovers(text, others);
+    if (covered.length) lines.push(`"${clip(text)}" sums up ${covered.length} things that each have their own check: ${covered.slice(0, 4).map(c => `"${clip(c)}"`).join(', ')}`);
+  });
+  for (const s of stored) {
+    if (!fresh.length) break;
+    const covered = summaryCovers(s.text, [...fresh, ...stored.filter(x => x !== s).map(x => x.text)]).filter(c => fresh.includes(c));
+    if (covered.length) lines.push(`${covered.map(c => `"${clip(c)}"`).join(', ')} is already covered by the summary ${s.where}: "${clip(s.text)}"`);
+  }
+  return lines.length ? `asked twice (${lines.length}):\n${lines.map(l => `  - ${l}`).join('\n')}\n${NOT_SAME_HINT}` : '';
+}
+
+/** PRO224: why a new question repeats a pick still open on another ticket of the epic, or ''. (Answered ones: answeredBefore.) */
+export function askRepeatMessage(doc, task, ask) {
+  const hit = familyAsks(doc, task).find(r => r.id !== task.id && r.ask.state === 'open' && samePick(ask.text, r.ask));
+  return hit ? `${hit.id} already asks this pick: "${clip(hit.ask.text)}"\nShow both tickets on that one card with --same-as ${hit.id}, or add --not-same "<why>" if it is a different choice.` : '';
+}
+
+/** PRO224: the same for a `review --ask` question, which has no --same-as and no answeredBefore: open or answered, or ''. */
+export function reviewAskRepeatMessage(doc, task, text) {
+  const hit = familyAsks(doc, task).find(r => (r.id !== task.id || r.ask.text !== text) && samePick(text, r.ask));
+  if (!hit) return '';
+  const answer = hit.ask.answer ? ` (answered: ${clip(hit.ask.answer)})` : '';
+  return `--ask "${clip(text)}" asks the pick ${hit.id} already asks${answer}: "${clip(hit.ask.text)}"\n${answer ? 'Use that answer' : `Leave it out, or show both tickets on that card with ch tasks ask --same-as ${hit.id}`}; --not-same "<why>" if it is a different choice.`;
 }
 
 /** Add the refs of `links` (from reviewOverlap) to the open asks they name. */

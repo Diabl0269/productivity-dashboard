@@ -26,6 +26,15 @@ export function shareKeyWords(a, b) {
   return shared >= Math.min(3, x.size, y.size) && shared / Math.min(x.size, y.size) >= 0.5;
 }
 
+/** The ticket's topmost ancestor and everything under it (the epic and all its tickets). */
+export function epicFamily(doc, task) {
+  const all = (doc.sections || []).flatMap(sec => sec.tasks || []);
+  const byId = new Map(all.map(t => [t.id, t]));
+  const rootOf = (t) => { let a = t; for (const seen = new Set(); byId.has(a.parentId) && !seen.has(a.id); a = byId.get(a.parentId)) seen.add(a.id); return a.id; };
+  const root = rootOf(task);
+  return all.filter(t => rootOf(t) === root);
+}
+
 /** Tickets whose history counts for `task`: itself, its ancestors, their other descendants (the epic) and its lane. */
 function scopeOf(doc, task) {
   const all = [];
