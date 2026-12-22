@@ -10,13 +10,13 @@
 import { parse } from '../lib/args.js';
 import { print, jsonOut, die } from '../lib/output.js';
 import fs from 'node:fs';
-import { load, save, findTask } from '../lib/tasks-store.js';
+import { load, read, save, findTask } from '../lib/tasks-store.js';
 import { fillSkeleton } from '../../shared/notes-skeleton.js';
 import { prepNotes, roundReport, applyAuto, unfilledTickets } from '../../shared/notes-prep.js';
 
 export function cmdNotesPrep(argv) {
   const { values } = parse(argv, { ticket: { type: 'string' }, json: { type: 'boolean', short: 'j' } });
-  const res = prepNotes(load(), { ticket: values.ticket });
+  const res = prepNotes(read(), { ticket: values.ticket });
   if (values.json) { jsonOut(res); return; }
   if (!res.items.length) { print('No new review notes.'); return; }
   for (const i of res.items) {
@@ -30,7 +30,7 @@ export function cmdNotesPrep(argv) {
 
 export function cmdNotesUnfilled(argv) {
   const { values } = parse(argv, { json: { type: 'boolean', short: 'j' } });
-  const open = unfilledTickets(load());
+  const open = unfilledTickets(read());
   if (values.json) { jsonOut(open); return; }
   if (!open.length) { print('No unfilled tickets.'); return; }
   for (const t of open) print(`${t.id} ${t.title}`);

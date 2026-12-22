@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 import { acquireTasksLock, releaseTasksLock, withTasksLock, LOCK_FILE } from '../../shared/tasks-files.js';
 
@@ -35,16 +35,14 @@ test('several CLI writers at once all land (no lost updates, unique ids)', async
   assert.equal(fs.existsSync(path.join(dir, LOCK_FILE)), false, 'lock released');
 });
 
-test('a stale lock is taken over; a fresh one makes acquire time out', () => {
+test('a dead process\'s lock is taken over; a running one\'s makes acquire time out', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ch-lock-test-'));
   const lock = path.join(dir, LOCK_FILE);
-  fs.writeFileSync(lock, '999999');
-  const old = new Date(Date.now() - 60_000);
-  fs.utimesSync(lock, old, old);
+  fs.writeFileSync(lock, String(spawnSync(process.execPath, ['-e', '']).pid)); // exited
   acquireTasksLock(dir);
   releaseTasksLock(dir);
   assert.equal(fs.existsSync(lock), false);
-  fs.writeFileSync(lock, '999999'); // fresh, held by "someone else"
+  fs.writeFileSync(lock, String(process.ppid)); // held by a process that is running
   assert.throws(() => acquireTasksLock(dir, { waitMs: 50 }), /locked by another/);
   fs.rmSync(lock);
 });

@@ -7,7 +7,7 @@
 
 import { parse } from '../lib/args.js';
 import { print, jsonOut, die } from '../lib/output.js';
-import { load } from '../lib/tasks-store.js';
+import { read } from '../lib/tasks-store.js';
 import { rankReadyTickets } from '../../shared/next-ticket.js';
 import { formatRange } from '../../shared/cost-estimate.js';
 import { estimatorForDoc } from '../lib/estimator.js';
@@ -20,7 +20,7 @@ export default async function cmdNext(argv) {
   });
   const n = values.n === undefined ? 5 : Number(values.n);
   if (!Number.isInteger(n) || n < 1) die('usage: ch tasks next [--n 5] [--project P] [--json]');
-  const doc = load();
+  const doc = read();
   const picks = rankReadyTickets(doc, { n, project: values.project, now: new Date() });
   let estimator = null;
   try { estimator = estimatorForDoc(doc, { project: values.project }); } catch { /* no estimate, never an error */ }

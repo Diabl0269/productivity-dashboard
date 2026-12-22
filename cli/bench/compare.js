@@ -34,7 +34,7 @@ process.env.CH_HOME = REPO_ROOT;
 // ---------------------------------------------------------------------------
 
 const { dataRoot, memoryPath, readText, exists, listMd, tasksJsonPath, readConfig } = await import('../lib/io.js');
-const { flatTasks, load: loadTasks, nextId } = await import('../lib/tasks-store.js');
+const { flatTasks, read: loadTasks, nextId } = await import('../lib/tasks-store.js');
 
 // Team slugs come from config.json ("team": [...]) — no real names hardcoded in
 // committed source. Falls back to the first 3 people files for a generic clone.

@@ -126,7 +126,7 @@ import {
   collectKnownPrefixes,
 } from '../../shared/task-ids.js';
 import {
-  load, save, nextId, findTask, findAll, sectionById, flatTasks, todayStr,
+  load, read, save, lockForSave, nextId, findTask, findAll, sectionById, flatTasks, todayStr,
 } from '../lib/tasks-store.js';
 import {
   SECTION_IDS, PRIORITIES, DEFAULT_TICKET_TYPE_ID, normalizeTicketTypes,
@@ -545,7 +545,7 @@ function cmdList(argv) {
     die(`unknown priority "${values.priority}". Valid: ${PRIORITIES.join(', ')}`);
   }
 
-  const doc = load();
+  const doc = read();
   let tasks = flatTasks(doc, { active: values.active || false });
 
   if (values.section) tasks = tasks.filter(t => t.section === values.section);
@@ -574,7 +574,7 @@ function cmdGet(argv) {
   const id = positionals[0];
   if (!id) die('usage: ch tasks get <id> [--json]');
 
-  const doc = load();
+  const doc = read();
   const { task, section } = resolveTask(doc, id, values.section);
 
   const followUps = followUpsOf(doc, task.id);
@@ -987,7 +987,7 @@ function cmdPromote(argv) {
   const { positionals } = parse(argv, {});
   const [epicId] = positionals;
   if (!epicId) die('usage: ch tasks promote <epicId>');
-  const row = openEpicReadiness(load()).find(r => r.id === epicId);
+  const row = openEpicReadiness(read()).find(r => r.id === epicId);
   if (!row) die(`${epicId} is not an open epic`);
   if (!row.promotable.length) die(`${epicId} has no backlog tickets to move (only a backlog or parked epic, never a "later" bucket)`);
   for (const id of row.promotable) cmdMove([id, 'todo']);
@@ -2722,7 +2722,7 @@ function cmdNotes(argv) {
     ticket: { type: 'string' },
     json:   { type: 'boolean', short: 'j' },
   });
-  const doc = load();
+  const doc = read();
   const pending = pendingReviewNotes(doc).filter(t => !values.ticket || t.id === values.ticket);
   // PRO104: answered asks on closed tickets join the list, one entry per ticket (notes first).
   for (const a of pendingAnswers(doc, { ticket: values.ticket })) {
@@ -2813,7 +2813,7 @@ function applyAgentVerification(task, values) {
 /** ch tasks checks [--json]: unticked, not handed-off, agent-unverified checks on open epics and in-progress/review tickets. */
 function cmdChecks(argv) {
   const { values } = parse(argv, { json: { type: 'boolean', short: 'j' }, lint: { type: 'boolean' }, turnkey: { type: 'boolean' } });
-  const doc = load();
+  const doc = read();
   if (values.lint || values.turnkey) { // AGE214 / AGE215: sweeps over every open check; exit 1 when any offends
     // FRO2829: --turnkey runs every filing rule `ch tasks review` applies (shared/open-check-sweep.js), not only the turnkey ones.
     const lines = [...(values.lint ? boardSweepProblems(doc) : []), ...(values.turnkey ? [...openCheckFilingLines(doc, { alwaysOnPorts: readAlwaysOnPorts(dataRoot()) }), ...missingHeldBuildLines(doc, fs.existsSync)] : [])];
@@ -2848,7 +2848,7 @@ function cmdNextId(argv) {
     json: { type: 'boolean', short: 'j' },
   });
 
-  const doc = load();
+  const doc = read();
   const id = nextId(doc, values.project?.trim() || null);
 
   if (values.json) {
@@ -2864,7 +2864,7 @@ function cmdDump(argv) {
     json:   { type: 'boolean', short: 'j' },
   });
 
-  const doc = load();
+  const doc = read();
   const tasks = flatTasks(doc, { active: values.active || false });
 
   // Compact dump: id, title, section, priority, checked, description, due, blocked, labels, links, deps
@@ -2912,7 +2912,7 @@ async function cmdExport(argv) {
     json: { type: 'boolean', short: 'j' },
   });
 
-  const doc = load();
+  const doc = read();
 
   // Import toMarkdown from dashboard (ESM — dynamic import to keep errors clean)
   let toMarkdown;
@@ -2939,9 +2939,10 @@ function cmdLint(argv) {
     json: { type: 'boolean', short: 'j' },
   });
 
-  // Read without load() — lint must work even when validation would throw
+  // Read without load() — lint must work even when validation would throw. --fix saves, so it takes the lock first.
   let doc;
   try {
+    if (values.fix) lockForSave();
     doc = normalizeTasksDoc(readTasksDoc(dataRoot()));
   } catch (e) {
     if (values.json) {
@@ -3165,7 +3166,7 @@ function printReadyState(readiness) {
 /** Run plan: which in-progress, Ready or pinned epics can be launched now, as parallel lanes. */
 function cmdRunPlan(argv) {
   const { values } = parse(argv, { json: { type: 'boolean', short: 'j' } });
-  const plan = computeRunPlan(load());
+  const plan = computeRunPlan(read());
   if (values.json) return jsonOut(plan);
 
   print(totalsLine(plan.totals).text);
@@ -3229,7 +3230,7 @@ function cmdStale(argv) {
   const days = Number(values.days);
   if (!Number.isInteger(days) || days < 0) die(`invalid --days "${values.days}". Must be a whole number`);
 
-  const doc = load();
+  const doc = read();
   const now = Date.now();
   const DAY = 86400000;
   const rows = [];

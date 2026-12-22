@@ -4,7 +4,9 @@
  * see shared/tasks-files.js).
  *
  * Exports:
- *   load(): doc
+ *   load(): doc         — for a command that may save: holds the write lock until save() or exit
+ *   read(): doc         — for a command that only reads: takes no lock, save() refuses it
+ *   lockForSave(): void — the lock alone, for a command that loads another way
  *   save(doc): void
  *   nextId(doc): string
  *   findTask(doc, id): {task, section} | null
@@ -15,17 +17,47 @@
  */
 
 import { dataRoot } from './io.js';
-import { readTasksDoc, writeTasksDoc, acquireTasksLock, releaseTasksLock } from '../../shared/tasks-files.js';
+import { readTasksDoc, writeTasksDoc, acquireTasksLock, assertTasksLock, holdsTasksLock, releaseTasksLock } from '../../shared/tasks-files.js';
 import { validateTasksDoc, normalizeTasksDoc } from './schema.js';
 import { nextTaskId } from '../../shared/task-ids.js';
 
+// How long a command waits for the other writers. Under the 60 s after which the cloud inbox stops a `ch` call.
+const CLI_LOCK_WAIT_MS = 45_000;
+
+/** Take the write lock until save() or exit. load() does it; only a command that reads another way calls it. */
+export function lockForSave() {
+  acquireTasksLock(dataRoot(), { waitMs: CLI_LOCK_WAIT_MS });
+}
+
 /**
- * Load the tasks document, normalize legacy fields, validate, and return the document.
- * Throws if file is missing, invalid JSON, or fails schema validation.
+ * Load the document to change it: normalize legacy fields, validate, return it. Holds the write lock until
+ * save() (or exit), so a concurrent `ch` cannot save between our read and write.
+ * Throws if the file is missing, invalid JSON, or fails schema validation.
  */
 export function load() {
-  // Held until save() (or exit) so a concurrent `ch` cannot save between our read and write.
-  acquireTasksLock(dataRoot());
+  // Read once before taking the lock: under it only files changed since are read again, so the others wait
+  // for a fraction of the time. An error here shows again below.
+  try { readTasksDoc(dataRoot()); } catch { /* reported by read() */ }
+  lockForSave();
+  return read();
+}
+
+/**
+ * Load the document only to read it: takes no lock, and save() refuses to write it back.
+ * A save writes ticket files before the index, so a read in the middle can meet a ticket that already points
+ * at one the index does not list yet. A copy that fails is therefore read once more with the writers held off.
+ */
+export function read() {
+  if (holdsTasksLock(dataRoot())) return readValid();
+  try {
+    return readValid();
+  } catch {
+    lockForSave();
+    try { return readValid(); } finally { releaseTasksLock(dataRoot()); }
+  }
+}
+
+function readValid() {
   const doc = normalizeTasksDoc(readTasksDoc(dataRoot()));
   const result = validateTasksDoc(doc);
   if (!result.valid) {
@@ -36,7 +68,8 @@ export function load() {
 
 /**
  * Normalize, validate, and save doc in the layout on disk (only changed ticket files are
- * rewritten in the split layout). Throws if validation fails.
+ * rewritten in the split layout). Throws, with nothing written, if validation fails or the write lock
+ * from load() is not (or no longer) held.
  * Pretty-printed with 2-space indent (human/dashboard-facing).
  */
 export function save(doc) {
@@ -45,6 +78,7 @@ export function save(doc) {
   if (!result.valid) {
     throw new Error(`tasks.json validation failed:\n${result.errors.join('\n')}`);
   }
+  assertTasksLock(dataRoot());
   try {
     writeTasksDoc(dataRoot(), doc);
   } finally {

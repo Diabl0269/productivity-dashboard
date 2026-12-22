@@ -93,7 +93,10 @@ export function assembleDoc(index, getTicket) {
 }
 
 function readJsonFile(abs) {
-  const text = fs.readFileSync(abs, 'utf8');
+  return parseJson(abs, fs.readFileSync(abs, 'utf8'));
+}
+
+function parseJson(abs, text) {
   try {
     return JSON.parse(text);
   } catch (e) {
@@ -106,7 +109,7 @@ function readJsonFile(abs) {
 // conflict check. Re-opening ~3,000 ticket files each time blocked the server's event loop for
 // seconds, so a save request waited behind polls and never came back. Files are now re-read only
 // when their (mtime, size) changed, and the assembled text is reused while nothing changed.
-const fileCache = new Map(); // abs path -> { sig, value }
+const fileCache = new Map(); // abs path -> { sig, value, text }
 let textCache = null;        // { root, sig, text }
 
 function fileSig(abs) {
@@ -121,9 +124,17 @@ function readJsonCached(abs) {
   if (sig === null) { fileCache.delete(abs); return null; }
   const hit = fileCache.get(abs);
   if (hit && hit.sig === sig) return hit.value;
-  const value = readJsonFile(abs);
-  fileCache.set(abs, { sig, value });
+  const text = fs.readFileSync(abs, 'utf8');
+  const value = parseJson(abs, text);
+  fileCache.set(abs, { sig, value, text });
   return value;
+}
+
+/** A file's stored text, from the read cache while the file is unchanged; null when it is missing. */
+function storedText(abs) {
+  const hit = fileCache.get(abs);
+  if (hit && hit.sig === fileSig(abs)) return hit.text;
+  return readTextOrNull(abs);
 }
 
 /** Cheap change marker for the stored document: stats only, no file reads. null when nothing is stored. */
@@ -140,9 +151,25 @@ export function tasksSignature(root) {
   return parts.join('|');
 }
 
+const SPLIT_READ_TRIES = 5;
+
+/**
+ * Readers take no lock. A writer replaces the index before it removes a ticket's file, so a reader holding
+ * the older index can find a listed file gone; the index read again no longer lists it.
+ */
 function readSplit(root) {
-  const index = readJsonFile(indexPath(root));
-  return assembleDoc(index, (id) => readJsonCached(ticketPath(root, id)));
+  for (let attempt = 1; ; attempt++) {
+    const text = fs.readFileSync(indexPath(root), 'utf8');
+    try {
+      return assembleDoc(JSON.parse(text), (id) => readJsonCached(ticketPath(root, id)));
+    } catch (e) {
+      const moved = fs.readFileSync(indexPath(root), 'utf8') !== text;
+      if (!moved || attempt >= SPLIT_READ_TRIES) {
+        if (e instanceof SyntaxError) throw new Error(`invalid JSON in ${indexPath(root)}: ${e.message}`);
+        throw e;
+      }
+    }
+  }
 }
 
 /** Read the assembled document. Throws when neither layout exists. */
@@ -186,11 +213,12 @@ export function readTasksLiveTextWithSignature(root, { now = Date.now() } = {}) 
   return liveCache;
 }
 
+/** A temp name of this process's own, so two writers can never fill the same one. */
+const tmpName = (abs) => `${abs}.${process.pid}.tmp`;
+
 function writeIfChanged(abs, text) {
-  try {
-    if (fs.readFileSync(abs, 'utf8') === text) return false;
-  } catch { /* missing: write it */ }
-  const tmp = `${abs}.tmp`;
+  if (storedText(abs) === text) return false;
+  const tmp = tmpName(abs);
   fs.writeFileSync(tmp, text, 'utf8');
   fs.renameSync(tmp, abs);
   return true;
@@ -329,7 +357,7 @@ export function bumpTasksRev(root, { ids = [], removed = [], index = false } = {
     else { entry.ids = ids; entry.removed = removed; }
     entry.index = !!index;
     const next = { rev, at: new Date().toISOString(), log: [...cur.log, entry].slice(-REV_LOG_MAX) };
-    const tmp = `${revPath(root)}.tmp`;
+    const tmp = tmpName(revPath(root));
     fs.writeFileSync(tmp, JSON.stringify(next) + '\n', 'utf8');
     fs.renameSync(tmp, revPath(root));
     return rev;
@@ -401,50 +429,109 @@ export function tasksEtag(root, { gzip = false } = {}) {
   return '"' + hash + (gzip ? '-gz' : '') + '"';
 }
 
-// ---- write lock (PRO38) ----------------------------------------------------------------
+// ---- write lock (PRO38, PRO228) --------------------------------------------------------------
 // Two `ch` processes that load, change and save at the same time used to overwrite each other
-// (the later save wrote its older copy back). A writer takes <root>/.tasks.lock (created with
-// O_EXCL, so only one process can) before it loads and drops it after it saves. A lock older
-// than LOCK_STALE_MS belongs to a dead process and is taken over.
+// (the later save wrote its older copy back). A writer takes <root>/.tasks.lock before it loads and
+// drops it after it saves. The file holds "<pid> <token>".
+//
+// The lock belongs to its holder until the holder drops it or dies. It is never taken for being slow:
+// on a busy machine one save can take longer than any limit, and a holder whose lock was taken goes on to
+// write its older copy over everything saved since (new tickets deleted, edits undone).
+// The CLI's save() calls assertTasksLock before it writes, so a lost lock is an error, never a silent overwrite.
 
 export const LOCK_FILE = '.tasks.lock';
-export const LOCK_STALE_MS = 10_000;
+export const TAKEOVER_FILE = '.tasks.lock.takeover';
 export const LOCK_WAIT_MS = 15_000;
-const held = new Set();
+// A crashed holder's pid can be in use again by an unrelated process. No writer lives this long.
+export const LOCK_REUSED_PID_MS = 10 * 60_000;
+const held = new Map(); // lock path -> the text we wrote in it
 
 function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-/** Take the lock (re-entrant within this process); waits up to LOCK_WAIT_MS, then throws. */
-export function acquireTasksLock(root, { staleMs = LOCK_STALE_MS, waitMs = LOCK_WAIT_MS } = {}) {
+function readTextOrNull(abs) {
+  try { return fs.readFileSync(abs, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+}
+
+/** Create `abs` holding `text`, or return false when it exists. Linked in place, so it is never seen empty. */
+function createExclusive(abs, text) {
+  const tmp = `${abs}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(tmp, text, 'utf8');
+  try {
+    fs.linkSync(tmp, abs);
+    return true;
+  } catch (e) {
+    if (e.code === 'EEXIST') return false;
+    throw e;
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+/** True when the process that wrote this lock is gone. EPERM means it runs but we may not signal it (a sandbox). */
+function holderIsGone(abs, text) {
+  let age;
+  try { age = Date.now() - fs.statSync(abs).mtimeMs; } catch { return false; /* released meanwhile */ }
+  if (age > LOCK_REUSED_PID_MS) return true;
+  const pid = parseInt(text, 10);
+  if (!(pid > 0)) return false;
+  try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; }
+}
+
+/** Remove a dead holder's lock. One waiter at a time, and only the lock that was judged dead, never a newer one. */
+function clearDeadLock(root, lock, deadText) {
+  const guard = path.join(root, TAKEOVER_FILE);
+  const mine = `${process.pid} ${crypto.randomUUID()}`;
+  if (!createExclusive(guard, mine)) {
+    const other = readTextOrNull(guard);
+    if (other !== null && holderIsGone(guard, other)) fs.rmSync(guard, { force: true });
+    return;
+  }
+  try {
+    if (readTextOrNull(lock) === deadText) fs.rmSync(lock, { force: true });
+  } finally {
+    if (readTextOrNull(guard) === mine) fs.rmSync(guard, { force: true });
+  }
+}
+
+/** Take the lock (re-entrant within this process); waits up to waitMs for a running holder, then throws. */
+export function acquireTasksLock(root, { waitMs = LOCK_WAIT_MS } = {}) {
   const lock = path.join(root, LOCK_FILE);
   if (held.has(lock)) return;
   fs.mkdirSync(root, { recursive: true });
+  const mine = `${process.pid} ${crypto.randomUUID()}`;
   const deadline = Date.now() + waitMs;
   for (let delay = 2; ; delay = Math.min(delay * 2, 50)) {
-    try {
-      const fd = fs.openSync(lock, 'wx');
-      fs.writeSync(fd, String(process.pid));
-      fs.closeSync(fd);
-      held.add(lock);
-      return;
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-    }
-    try {
-      if (Date.now() - fs.statSync(lock).mtimeMs > staleMs) { fs.rmSync(lock, { force: true }); continue; }
-    } catch { continue; /* released between the two calls */ }
-    if (Date.now() > deadline) throw new Error(`tasks are locked by another ch process (${lock}); try again`);
+    if (createExclusive(lock, mine)) { held.set(lock, mine); return; }
+    const text = readTextOrNull(lock);
+    if (text === null) continue; // released between the two calls
+    if (holderIsGone(lock, text)) clearDeadLock(root, lock, text);
+    if (Date.now() > deadline) throw new Error(`tasks are locked by another ch process (pid ${parseInt(text, 10) || 'unknown'}, ${lock}); nothing was saved, try again`);
     sleepSync(delay);
   }
 }
 
-/** Drop the lock if this process holds it. */
-export function releaseTasksLock(root) {
+/** Whether this process holds the lock right now, by what the file says. */
+export function holdsTasksLock(root) {
   const lock = path.join(root, LOCK_FILE);
-  if (!held.delete(lock)) return;
-  fs.rmSync(lock, { force: true });
+  return held.has(lock) && readTextOrNull(lock) === held.get(lock);
+}
+
+/** Throw unless this process still holds the lock it loaded under: its copy may be older than the stored one. */
+export function assertTasksLock(root) {
+  if (!holdsTasksLock(root)) throw new Error('this copy of the tasks was not loaded under the write lock (or the lock was lost); nothing was saved, run the command again');
+}
+
+function dropLock(lock) {
+  const mine = held.get(lock);
+  held.delete(lock);
+  if (mine !== undefined && readTextOrNull(lock) === mine) fs.rmSync(lock, { force: true });
+}
+
+/** Drop the lock if this process holds it; another process's lock is left alone. */
+export function releaseTasksLock(root) {
+  dropLock(path.join(root, LOCK_FILE));
 }
 
 /** Run fn with the lock held (for read-check-write sequences such as the dashboard server's save). */
@@ -454,7 +541,7 @@ export function withTasksLock(root, fn) {
   try { return fn(); } finally { if (!had) releaseTasksLock(root); }
 }
 
-process.on('exit', () => { for (const lock of held) fs.rmSync(lock, { force: true }); });
+process.on('exit', () => { for (const lock of [...held.keys()]) dropLock(lock); });
 
 /** Problems with the files on disk that don't stop reading (shown by `ch tasks lint`). */
 export function layoutWarnings(root) {
