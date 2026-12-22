@@ -5,6 +5,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checksPageItems, checksPageCount, openCheckTickets } from '../../shared/open-checks.js';
+import { reviewQueue, checksOnOpenWork } from '../../shared/review.js';
+import { applyControls } from '../../dashboard/js/checks-controls.js';
 import { needsYou } from '../../shared/home-needs-you.js';
 
 const AT = '2026-03-01T09:00:00Z';
@@ -85,4 +87,55 @@ test('oldest first, no date last; counts split decisions from open checks', () =
 test('Lanes helpers are unchanged: openCheckTickets lists check tickets only', () => {
   const ids = openCheckTickets(doc(), { now: NOW }).map(r => r.id);
   assert.deepEqual(ids, ['OPEN1']);
+});
+
+// PRO227: Fully done vs In progress goes by the row's epic, not by `epicOpen` (which looks only at the parent).
+const open = (id, extra = {}) => ({ id, type: 'task', title: id, description: PLAIN, subtasks: [], checks: [{ text: 'c', checked: false, addedAt: AT }], ...extra });
+function areaDoc() {
+  return { meta: {}, sections: [
+    { id: 'review', tasks: [open('SOLOR'), open('EPR', { type: 'epic' }), review('ZERO2', { checks: [] })] },
+    { id: 'in-progress', tasks: [
+      open('EPO', { type: 'epic' }), open('KID', { parentId: 'EPO' }), open('MID', { parentId: 'EPO', checks: [] }), open('DEEP', { parentId: 'MID' }),
+      open('SOLOP'), open('KIDR', { parentId: 'EPR' }),
+    ] },
+  ] };
+}
+
+test('a row is fully done when its epic (or itself, outside an epic) is in review or done', () => {
+  const by = Object.fromEntries(checksPageItems(areaDoc(), { now: NOW }).map(i => [i.id, i.fullyDone]));
+  assert.deepEqual(by, { SOLOR: true, EPR: true, ZERO2: true, EPO: false, KID: false, DEEP: false, SOLOP: false, KIDR: true });
+});
+
+test('a child in review under an open epic counts with its epic', () => {
+  const d = { meta: {}, sections: [{ id: 'review', tasks: [open('KID', { parentId: 'EPO' })] }, { id: 'in-progress', tasks: [open('EPO', { type: 'epic' })] }] };
+  assert.equal(checksPageItems(d, { now: NOW }).find(i => i.id === 'KID').fullyDone, false);
+});
+
+test('Checks and Lanes split the same tickets', () => {
+  const d = areaDoc();
+  d.sections[1].tasks = d.sections[1].tasks.filter(t => t.id !== 'KIDR');
+  const rows = openCheckTickets(d, { now: NOW });
+  const ids = list => list.map(r => r.id).filter(id => rows.some(x => x.id === id)).sort();
+  assert.deepEqual(ids(rows.filter(r => r.fullyDone)), ids(reviewQueue(d)));
+  assert.deepEqual(ids(rows.filter(r => !r.fullyDone)), ids(checksOnOpenWork(d).filter(r => !reviewQueue(d).some(x => x.id === r.id))));
+});
+
+test('drawn order: decisions, then fully done, then in progress, with Group on and off', () => {
+  const rows = checksPageItems(doc(), { now: NOW });
+  const store = new Map();
+  globalThis.localStorage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  try {
+    for (const group of ['effort', 'none']) {
+      store.set('checks.group', group);
+      const shown = applyControls(rows, () => ({}));
+      assert.deepEqual(shown.sections.map(s => s.label), [null, 'Fully done']);
+      const rank = r => (r.type !== 'check' ? 0 : r.fullyDone ? 1 : 2);
+      assert.deepEqual(shown.rows.map(rank), shown.rows.map(rank).sort());
+      assert.equal(shown.rows.length, rows.length);
+    }
+    store.set('checks.area', 'done');
+    assert.ok(applyControls(rows, () => ({})).rows.every(r => r.type === 'check' && r.fullyDone));
+    store.set('checks.area', 'partial'); // nothing is in progress here: a stale choice must not hide everything
+    assert.equal(applyControls(rows, () => ({})).rows.length, rows.length);
+  } finally { delete globalThis.localStorage; }
 });

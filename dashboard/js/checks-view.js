@@ -100,11 +100,11 @@ function renderItem(item, allAskCards) {
   return li;
 }
 
-/** Top layout: one closed-accordion list, or one section per group. Rows are in displayed order (no re-sort). */
-function drawTop(root, rows, groups, previous, allAskCards) {
-  for (const g of groups || [{ rows }]) {
+/** Top layout: closed-accordion lists under the area and group headings. Rows are in displayed order (no re-sort). */
+function drawTop(root, sections, previous, allAskCards) {
+  const drawList = (parent, rows, label, headTag) => {
     const list = el('ol', 'rp-review-list');
-    for (const item of g.rows) {
+    for (const item of rows) {
       const li = renderItem(item, allAskCards);
       list.appendChild(li);
       if (previous.size && !previous.has(item.key) && !reducedMotion()) {
@@ -113,10 +113,21 @@ function drawTop(root, rows, groups, previous, allAskCards) {
         requestAnimationFrame(() => li.classList.remove('ck-entering'));
       }
     }
-    if (!groups) { root.appendChild(list); continue; }
+    if (!label) { parent.appendChild(list); return; }
     const sec = el('section', 'ck-group');
-    sec.append(el('h3', 'ck-group-head', `${g.label} (${g.rows.length})`), list);
-    root.appendChild(sec);
+    sec.append(el(headTag, 'ck-group-head', `${label} (${rows.length})`), list);
+    parent.appendChild(sec);
+  };
+  for (const s of sections) {
+    let parent = root;
+    if (s.label) {
+      parent = el('section', 'ck-area');
+      parent.appendChild(el('h3', 'ck-area-head', `${s.label} (${s.rows.length})`));
+      root.appendChild(parent);
+    }
+    // Group headings sit one level below the area heading they are in.
+    if (!s.groups) drawList(parent, s.rows);
+    else for (const g of s.groups) drawList(parent, g.rows, g.label, s.label ? 'h4' : 'h3');
   }
 }
 
@@ -176,12 +187,13 @@ export function renderChecksView(opts = {}) {
     empty.appendChild(all);
     root.appendChild(empty);
   } else if (layout === 'side') {
-    root.appendChild(renderMasterDetail({ page, rows: shown.rows, groups: shown.groups, selectedId, onSelect: (id) => { selectedId = id; }, renderItem: it => renderItem(it, allAskCards) }));
+    root.appendChild(renderMasterDetail({ page, rows: shown.rows, sections: shown.sections, selectedId, onSelect: (id) => { selectedId = id; }, renderItem: it => renderItem(it, allAskCards) }));
     restoreFocus(root, focus);
   } else {
-    drawTop(root, shown.rows, shown.groups, previous, allAskCards);
+    drawTop(root, shown.sections, previous, allAskCards);
   }
   if (opts.focusControl) root.querySelector(`.ck-controls [data-ck-control="${opts.focusControl}"]`)?.focus();
+  if (opts.focusArea) root.querySelector(`.ck-controls [data-ck-area="${opts.focusArea}"]`)?.focus();
   if (opts.focusKind) root.querySelector(`.ck-controls [data-ck-kind="${opts.focusKind}"]`)?.focus();
   if (opts.focusSwitch) root.querySelector('.ck-switch')?.focus();
   if (opts.focusRow) focusTarget(root.querySelector(`li[data-ck-id="${CSS.escape(opts.focusRow)}"]`))?.focus();

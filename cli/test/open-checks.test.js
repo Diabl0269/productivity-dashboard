@@ -14,7 +14,7 @@ test('an unticked check on a review ticket shows with the Plan row shape', () =>
   assert.deepEqual(ids(rows), ['A']);
   assert.deepEqual(rows[0].checks, { done: 1, total: 2 });
   assert.equal(rows[0].finished, false);
-  assert.deepEqual(Object.keys(rows[0]).sort(), ['checks', 'enteredAt', 'epicOpen', 'finished', 'followUps', 'id', 'kind', 'lines', 'minutes', 'notes', 'parentId', 'project', 'result', 'reviewOf', 'title']);
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['checks', 'enteredAt', 'epicOpen', 'finished', 'followUps', 'fullyDone', 'id', 'kind', 'lines', 'minutes', 'notes', 'parentId', 'project', 'result', 'reviewOf', 'title']);
 });
 
 test('all ticked in review: hidden by default, shown as finished when hideAllTicked is false', () => {

@@ -1,11 +1,16 @@
-// checks-controls.js — AGE472: the Checks page's own controls (Group, Sort, type chips, Tag) and the chips each row
+// checks-controls.js — AGE472: the Checks page's own controls (Group, Sort, epic-progress and type chips, Tag) and the chips each row
 // carries (kind, effort, epic still open). AGE489: rows are page items (checks, questions, merges, readings, picks). One setting per browser each (localStorage `checks.*`); the Lanes
 // "For you" tag filter (`forYou.tag`) is a different setting and stays untouched. Rules: shared/check-effort.js.
 
 import { kindCounts, filterByKind, sortRows, groupByKind, effortText, CHECK_KINDS, DECISION_KINDS } from '../../shared/check-effort.js';
 import { tagCounts, filterByTag } from '../../shared/ask-tags.js';
 
-const KEYS = { group: 'checks.group', sort: 'checks.sort', kind: 'checks.kind', tag: 'checks.tag' };
+const KEYS = { group: 'checks.group', sort: 'checks.sort', kind: 'checks.kind', tag: 'checks.tag', area: 'checks.area' };
+// PRO227: the two outer areas under Decisions. `has` picks a check row's area; decisions belong to neither.
+const AREAS = [
+  { slug: 'done', label: 'Fully done', has: r => r.type === 'check' && r.fullyDone },
+  { slug: 'partial', label: 'In progress', has: r => r.type === 'check' && !r.fullyDone },
+];
 const GROUPS = [['effort', 'Effort'], ['none', 'None']];
 const SORT_OPTIONS = [['shortest', 'Shortest first'], ['oldest', 'Oldest first'], ['newest', 'Newest first']];
 
@@ -25,8 +30,11 @@ const sortSetting = () => (SORT_OPTIONS.some(([v]) => v === get(KEYS.sort)) ? ge
 const kindSetting = rows => (rows.some(r => r.kind === get(KEYS.kind)) ? get(KEYS.kind) : '');
 const tagSetting = tags => (tags.some(t => t?.area && t.area === get(KEYS.tag)) ? get(KEYS.tag) : '');
 
-/** Forget the type and tag choices ("Show all" after a filter left nothing). */
-export function resetFilters() { set(KEYS.kind, ''); set(KEYS.tag, ''); }
+/** The saved area, or '' when no row is in it any more. */
+const areaSetting = rows => AREAS.find(a => a.slug === get(KEYS.area) && rows.some(a.has)) || null;
+
+/** Forget the area, type and tag choices ("Show all" after a filter left nothing). */
+export function resetFilters() { set(KEYS.area, ''); set(KEYS.kind, ''); set(KEYS.tag, ''); }
 
 function selectField(label, name, options, current, onChange) {
   const wrap = node('label', 'ck-field');
@@ -50,6 +58,21 @@ export function renderControls(rows, tags, redraw) {
   const save = (key, name) => value => { set(key, value); redraw?.({ focusControl: name }); };
   bar.appendChild(selectField('Group', 'group', GROUPS, groupSetting(), save(KEYS.group, 'group')));
   bar.appendChild(selectField('Sort', 'sort', SORT_OPTIONS, sortSetting(), save(KEYS.sort, 'sort')));
+  if (rows.some(r => r.type === 'check')) {
+    const current = areaSetting(rows)?.slug || '';
+    const areaBar = node('div', 'ck-types');
+    areaBar.setAttribute('role', 'group');
+    areaBar.setAttribute('aria-label', 'Filter by epic progress');
+    for (const [slug, label, count] of [['', 'All epics', rows.length], ...AREAS.map(a => [a.slug, a.label, rows.filter(a.has).length])]) {
+      const b = node('button', 'ck-type', `${label} ${count}`);
+      b.type = 'button';
+      b.dataset.ckArea = slug || 'all';
+      b.setAttribute('aria-pressed', current === slug ? 'true' : 'false');
+      b.addEventListener('click', () => { set(KEYS.area, slug); redraw?.({ focusArea: slug || 'all' }); });
+      areaBar.appendChild(b);
+    }
+    bar.appendChild(areaBar);
+  }
   const types = node('div', 'ck-types');
   types.setAttribute('role', 'group');
   types.setAttribute('aria-label', 'Filter by type');
@@ -73,13 +96,21 @@ export function renderControls(rows, tags, redraw) {
   return bar;
 }
 
-/** { rows (filtered and sorted), groups (by kind, or null when Group is None) }. `tagOf(row)` is the row's tag. */
+/**
+ * { rows (filtered, in drawn order), sections }. Sections are drawn top to bottom: Decisions, then Fully done, then
+ * In progress (empty ones dropped), each { label (null for Decisions), rows, groups (by kind, or null when Group is
+ * None) }. `tagOf(row)` is the row's tag.
+ */
 export function applyControls(rows, tagOf) {
   const tag = tagSetting(rows.map(tagOf));
-  const kept = sortRows(filterByTag(filterByKind(rows, kindSetting(rows)), tag, tagOf), sortSetting());
-  const groups = groupSetting() === 'none' ? null : groupByKind(kept);
-  // AGE489: the Decisions group comes first whatever its minutes, so `rows` follows the groups when there are any (keys and selection use this order).
-  return { rows: groups ? groups.flatMap(g => g.rows) : kept, groups };
+  const area = areaSetting(rows);
+  const filtered = filterByTag(filterByKind(area ? rows.filter(area.has) : rows, kindSetting(rows)), tag, tagOf);
+  const kept = sortRows(filtered, sortSetting());
+  const grouped = groupSetting() !== 'none';
+  const section = (label, list) => ({ label, rows: list, groups: grouped ? groupByKind(list) : null });
+  const sections = [section(null, kept.filter(isDecision)), ...AREAS.map(a => section(a.label, kept.filter(a.has)))].filter(s => s.rows.length);
+  // AGE489: keys and selection use the drawn order.
+  return { rows: sections.flatMap(s => (s.groups ? s.groups.flatMap(g => g.rows) : s.rows)), sections };
 }
 
 const kindOf = row => [...DECISION_KINDS, ...CHECK_KINDS].find(k => k.slug === row.kind) || CHECK_KINDS[0];

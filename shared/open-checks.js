@@ -21,6 +21,19 @@ const isTicked = c => !!c && (!!c.checked || !!c.handedTo);
 const earliest = list => list.map(c => c.addedAt || '').filter(Boolean).sort()[0];
 
 /**
+ * PRO227: does a check row count as "fully done"? Its epic's section decides (an epic is its own; a ticket under no
+ * epic uses its own section). `byId` maps id -> flat() entry. Not `epicOpen`, which looks only at the parent.
+ */
+export function inFinishedEpic(entry, byId) {
+  const seen = new Set();
+  for (let at = entry; at && !seen.has(at.task.id); at = byId.get(at.task.parentId)) {
+    if (at.task.type === 'epic') return EPIC_DONE.has(at.section);
+    seen.add(at.task.id);
+  }
+  return EPIC_DONE.has(entry.section);
+}
+
+/**
  * Tickets with an open check, oldest first. `finished: true` rows (every check ticked, no needs-tal
  * line, its own on a review ticket included) are dropped while `hideAllTicked`; with it off they show, plus tickets done within `finishedDays`.
  */
@@ -63,6 +76,7 @@ export function openCheckTickets(doc, { hideAllTicked = true, now = new Date().t
       finished,
       ...ticketEffort({ checks: unticked, lines: taskLines, finished }), // AGE472: kind + minutes
       epicOpen,
+      fullyDone: inFinishedEpic({ task, section }, sectionOf),
       // PRO159: the chip on a finished row; '' when it waits on Tal after all (open ask or interpretation).
       ...(finished ? { waits: section !== 'review' ? 'All ticked, waits for the notes run' : readings.has(task.id) ? '' : finishedWaitText(task) } : {}),
     });
@@ -97,10 +111,11 @@ export function checksPageItems(doc, { hideAllTicked = true, now = new Date().to
   const p = plan || computeRunPlan(doc);
   const items = openCheckTickets(doc, { hideAllTicked, now }).map(row => ({ ...row, key: row.id, type: 'check', ids: [row.id] }));
   const have = new Set(items.map(i => i.id));
+  const byId = new Map(flat(doc).map(e => [e.task.id, e]));
   for (const r of p.review || []) {
     if (r.finished || have.has(r.id)) continue;
     have.add(r.id);
-    items.push({ ...r, key: r.id, type: 'check', ids: [r.id], lines: [], epicOpen: false, kind: 'look', minutes: 1 });
+    items.push({ ...r, key: r.id, type: 'check', ids: [r.id], lines: [], epicOpen: false, fullyDone: inFinishedEpic(byId.get(r.id), byId), kind: 'look', minutes: 1 });
   }
   const askIds = new Set();
   for (const card of groupAsks(openAsks(doc))) {
