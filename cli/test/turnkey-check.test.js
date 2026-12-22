@@ -73,6 +73,7 @@ const GH = fakeGh();
 function run(args, home) {
   const env = { ...process.env, CH_HOME: home, PATH: `${GH}:${process.env.PATH}` };
   delete env.CH_NO_CHECK_PROJECT_GATE; // every gate on: this is what sessions get
+  env.CH_NO_CLIP_VERDICT_GATE = '1'; // except the clip verdict, which has its own test (clip-verdict.test.js)
   const r = spawnSync(process.execPath, [CH_SCRIPT, ...args], { env, encoding: 'utf8' });
   return { stderr: r.stderr || '', status: r.status ?? 2 };
 }
