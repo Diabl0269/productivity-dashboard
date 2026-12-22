@@ -194,9 +194,9 @@ const CHECK_OWNER_RULES = [
   ['a flow on a test job or ticket is yours: walk it yourself (e2e or throwaway data) and put the result in --tests', new RegExp(String.raw`^(?!.*\b(?:${TASTE_WORDS})\b).*\b(?:on|with|in|using) (?:a|an|the) (?:test|throwaway|scratch|dummy|fake) (?:job|ticket)\b`, 'i')],
   ['what a ch command prints is yours to read: run it on throwaway data and put the result in --tests', new RegExp(String.raw`^(?!.*\b(?:${TASTE_WORDS})\b)(?=.*\bch (?:tasks?|notes?|projects?) [a-z])(?=.*\b(?:does|do)\b[^?]*\b(?:reads?|shows?|says?|prints?|lists?|refuses?)\b)`, 'i')],
   ['what a command lists or refuses is yours to check: run it and put the result in --tests', /\b(?:does|will) the (?:command(?!\s+(?:palette|bar|menu|list\s+(?:read|look|feel|scan)))|CLI)\b[^?]{0,80}\b(?:lists?|refuses?|prints?|posts?|rejects?)\b/i],
+  ['a design pick is a Co-task: pick ticket, so it shows in the Design round lane, not a check', /\b(pick|answer|choose)\b[^.]{0,60}\bboard\b|\bboard\b[^.]{0,30}\b(pick|answer|choose)\b/i],
   // A command quoted as code is one only Tal can run (a secret, an install: MAR64), so only a flag in the prose counts.
   ['a command-line flag in a check is a command to run: run it yourself (quote a command only Tal can run as code)', /(?:^|[\s(])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*\b/i, { outsideCode: true }],
-  ['a design pick is a Co-task: pick ticket, so it shows in the Design round lane, not a check', /\b(pick|answer|choose)\b[^.]{0,60}\bboard\b|\bboard\b[^.]{0,30}\b(pick|answer|choose)\b/i],
 ];
 
 // Rules that depend on what is attached to the check (see checkOwnerProblem's `evidence`).

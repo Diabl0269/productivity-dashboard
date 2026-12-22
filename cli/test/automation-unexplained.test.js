@@ -1,3 +1,4 @@
+import { normAutomations } from '../../shared/home-config-runs.js';
 /**
  * PRO222 (bug kind: unexplained-status): no row reads "unknown" or a bare gap for a reason the config could fix. The
  * network and gh readers keep their last good reading, "never run" is its own state, and a status page is read for what it
@@ -194,4 +195,10 @@ test('guard: a config shaped like a real one has no unknown row; a field that is
     config.automations[0].status.field = 'state';
     assert.deepEqual(await unknownRows(config, dir), ['oven']);
   }));
+});
+
+test('a source that says how its file is written is not a config problem (the suite check reads "writes")', () => {
+  const errors = [];
+  normAutomations([{ id: 'a', name: 'A', what: 'w', trigger: 't', status: [{ type: 'log-tail', path: 'x.log', writes: 'events' }] }], errors);
+  assert.deepEqual(errors.filter(e => e.includes('writes')), []);
 });

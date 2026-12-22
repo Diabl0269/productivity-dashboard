@@ -82,7 +82,7 @@ export function relTime(isoText, now = Date.now()) {
   return diff > 0 ? `in ${span}` : `${span} ago`;
 }
 
-export const STATUS_KEYS = ['type', 'name', 'path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'branch', 'event', 'url', 'okPattern', 'failPattern', 'match', 'maxAgeMin', 'settings', 'logPath', 'logMatch', 'monitored', 'reason'];
+export const STATUS_KEYS = ['type', 'name', 'path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'branch', 'event', 'url', 'okPattern', 'failPattern', 'match', 'maxAgeMin', 'settings', 'logPath', 'logMatch', 'writes', 'monitored', 'reason'];
 /** What each status type needs, beyond `type`. */
 const NEEDS = {
   'json-file': ['path'],
@@ -139,7 +139,7 @@ function normStatus(raw, where, errors, types) {
   }
   unknownKeys(raw, STATUS_KEYS, where, errors);
   const out = { type: raw.type };
-  for (const key of ['name', 'path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'branch', 'event', 'url', 'settings', 'logPath', 'reason']) {
+  for (const key of ['name', 'path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'branch', 'event', 'url', 'settings', 'logPath', 'writes', 'reason']) {
     const v = strOrNull(raw, key, where, errors);
     if (v !== null) out[key] = key === 'name' ? v.trim() : v;
   }
