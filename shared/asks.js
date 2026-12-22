@@ -336,8 +336,9 @@ export function addAsk(task, {
     m.clips = media.clips.map(c => ({ label: c.label.trim(), audio: tidyEvidencePath(c.audio) }));
     m.audio = m.clips[0].audio;
   }
-  if (m.audio && !(m.clips?.length > 1)) {
-    const joined = joinedClipProblem([text, details, ...(options || []).map(o => (typeof o === 'string' ? o : o?.text))].join('\n'));
+  if (m.audio) {
+    const joined = joinedClipProblem([text, details, ...(options || []).map(o => (typeof o === 'string' ? o : o?.text))].join('\n'),
+      { audio: m.clips ? m.clips.map(c => c.audio) : [m.audio] });
     if (joined) throw new Error(joined);
   }
   if (sameAs != null && sameAs !== '' && !ID_RE.test(String(sameAs).trim())) throw new Error(`--same-as must be a ticket id: ${sameAs}`);

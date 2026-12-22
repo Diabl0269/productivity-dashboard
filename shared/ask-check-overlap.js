@@ -18,10 +18,19 @@ const STOP = new Set([
   'right', 'good', 'ok', 'okay', 'fine', 'nice', 'sound', 'sounds', 'feel', 'feels', 'look', 'looks', 'still', 'too', 'also', 'judge',
 ]);
 
-/** Lower case, no rolled-up id prefix, no leading "taste:", no punctuation, single spaces. */
+// PRO224: what `--held-pr` puts around the steps ("Try on branch X: ... Then reply merge or keep held.") is not part of the judgement.
+export const HELD_LEAD = /^\s*Try on branch\s+\S+?:\s+/i;
+export const HELD_TAIL = /[\s.,;]*\b(?:then\s+)?(?:reply|say|answer)(?:\s+with)?\s+merge\s+or\s+(?:keep\s+(?:it\s+)?held|not)\s*[.!]?\s*$/i;
+/** The reason tag of a needs-tal line ("hardware: ..."): for the proof gate, never for the reader (PRO224). */
+export const REASON_TAG_RE = /^\s*(?:needs-tal\s*:\s*)?(?:hardware|outside|consent)\s*:\s*/i;
+
+/** Lower case, no rolled-up id prefix, no held-PR lead or tail, no leading reason tag ("taste:"), no punctuation, single spaces. */
 export function normalizeJudgement(text) {
   return String(text ?? '')
     .replace(ROLLED_PREFIX, '')
+    .replace(HELD_LEAD, '')
+    .replace(HELD_TAIL, '')
+    .replace(REASON_TAG_RE, '')
     .replace(/^\s*taste\s*:\s*/i, '')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')

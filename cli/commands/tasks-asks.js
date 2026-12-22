@@ -24,7 +24,7 @@ import { ghPrState } from '../lib/open-pr-gate.js';
 import { stampLinkedPr } from '../lib/late-held-pr.js';
 import { clearMergedHeldPrs } from '../../shared/held-pr.js';
 import { overlapsForAsk } from '../../shared/ask-check-overlap.js';
-import { checkEntries, askOverlapMessage, ticketAndEpic } from '../lib/ask-overlap.js';
+import { checkEntries, askOverlapMessage, askRepeatMessage, ticketAndEpic } from '../lib/ask-overlap.js';
 import { tagError, tagText } from '../../shared/ask-tags.js';
 import { toEvidenceRel, resolveEvidence, resolveBuildApp, registerReviewApp } from '../lib/evidence.js';
 import { dataRoot } from '../lib/io.js';
@@ -129,6 +129,8 @@ export async function cmdAsk(argv) {
   if (!values['merge-pr'] && values['not-same'] === undefined) {
     const prior = answeredBefore(doc, task, text, values.details);
     if (prior.length) die(`ask: ${answeredBeforeMessage(prior)}`);
+    const sibling = values['same-as'] ? '' : askRepeatMessage(doc, task, { text });
+    if (sibling) die(`ask: ${sibling}`);
   }
   const entries = checkEntries(doc, task);
   const overlaps = overlapsForAsk({ text, details: values.details, mergePr: values['merge-pr'] }, entries);

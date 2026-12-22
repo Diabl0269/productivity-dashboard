@@ -11,7 +11,7 @@
 
 import { isNeedsTalLine } from './proof-gate.js';
 import { openAsks } from './asks.js';
-import { normalizeJudgement, sameJudgement } from './ask-check-overlap.js';
+import { normalizeJudgement, sameJudgement, REASON_TAG_RE } from './ask-check-overlap.js';
 
 // The dashboard moves old done tickets to archive; their unresolved lines still count while the epic is open.
 const DONE_SECTIONS = new Set(['done', 'archive']);
@@ -21,7 +21,10 @@ const BODY = /^\s*(?:[A-Za-z]{1,8}\d+:\s*)?needs-tal\s*:\s*/i;
 
 const MEDIA_RE = /\b(project|video|audio|image)\s*=\s*(\S+)/gi;
 
-/** `FRO1: needs-tal: hardware: x | video=a.mp4` -> { text: 'hardware: x', media: { video: 'a.mp4' } } (media only when present). */
+/**
+ * `FRO1: needs-tal: hardware: x | video=a.mp4` -> { text: 'x', media: { video: 'a.mp4' } } (media only when present).
+ * PRO224: the `hardware:` / `outside:` / `consent:` tag stays on the stored line (the proof gate needs it), not in what Tal reads.
+ */
 export function parseNeedsTalLine(raw) {
   let body = String(raw).replace(ID_PREFIX, '').replace(BODY, '');
   const media = {};
@@ -33,7 +36,7 @@ export function parseNeedsTalLine(raw) {
       body = body.slice(0, bar);
     }
   }
-  return { text: body.trim(), media };
+  return { text: body.replace(REASON_TAG_RE, '').trim(), media };
 }
 
 /** PRO112: the line text the Plan page shows and matches on when a tick resolves the line. */

@@ -11,6 +11,7 @@
  * Pure (no fs, no DOM); used by the CLI, the run plan and the dashboard.
  */
 
+import { REASON_TAG_RE } from './ask-check-overlap.js';
 import { hasUnsentNotes, unsentNotes } from './review-notes.js';
 import { LATER_TITLE } from './epic-ready.js';
 import { isNeedsTalLine } from './proof-gate.js';
@@ -427,6 +428,23 @@ export function listenCheckProblem(check) {
   return null;
 }
 
+// PRO224 (Tal: "not sure what's the check here"): with nothing attached, the text itself must say where to look.
+const PLACE_RE = /\b(?:screens?|windows?|dialogs?|pages?|panels?|cards?|menus?|submenu|buttons?|tabs?|rows?|columns?|list|sidebar|toolbar|strip|header|footer|field|slider|knobs?|faders?|toggle|switch|chips?|icons?|tooltips?|popups?|popover|badge|label|canvas|graph|board|timeline|mixer|piano roll|transport|track|lane|settings|dashboard|storybook|homepage|website|email|inbox|terminal|command|installer|account|microphone|mic|headphones|speakers?|airpods|bluetooth|controller|keyboard|trackpad|mouse|pointer|audio (?:device|interface)|phone|project|minimap|map|modules?|cables?|oscillator|filter|curve|cursor|playhead|box|notes?|dots?|blocks?|grid|editor|viewer|player|preset|theme|marker|epic|ticket|site|app|dock|notification|modal|table|chart|meter|macros?|library|search|status (?:bar|message|line)|pads?|ports?|plugins?|waveform|dropdown|select)\b/i;
+const NAMED_RE = /["'\u201c\u2018`][^"'\u201d\u2019`]{2,}["'\u201d\u2019`]|https?:\/\/|~?\/[\w.-]+\/|[a-z,;:)] (?!I\b)[A-Z][\w+-]+/;
+/** Why nobody could tell what a check (or needs-tal line) is about, or null. `check` = { text, project?, video?, audio?, image?, link? }. */
+export function checkUnclearProblem(check) {
+  if (!check || check.project || check.video || check.audio || check.clips?.length || check.image || check.link) return null;
+  const text = String(check.text ?? '').replace(CHECK_ID_PREFIX_RE, '').replace(REASON_TAG_RE, '');
+  if (PLACE_RE.test(text) || NAMED_RE.test(text)) return null;
+  return 'it names no screen, control or device and nothing is attached, so nobody can tell what to look at: say where ("in the Mixer panel, the Reverb card") or attach the clip, still or project';
+}
+
+/** Does this check or question ask to choose between lettered options, or for a design pick? */
+export function asksForPick(text) {
+  const t = String(text ?? '').replace(CHECK_ID_PREFIX_RE, '');
+  return isPickCheckText(t) || (t.match(OPTION_LIST_RE) || []).length > 0;
+}
+
 /** Does this check text (without the "<id>: " prefix) ask Tal to pick a design option? */
 export function isPickCheckText(text) {
   const t = String(text ?? '');
@@ -565,9 +583,37 @@ const namedIn = (text, label) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(label
 // FRO3073/FRO3074: several recordings glued into one file cannot be judged one by one.
 const JOINED_CLIP_RE = /\bblip count\b|\b\d+ in order\b|\bjoined (?:clip|recording|file|take|wav)s?\b|\b(?:clips|takes|recordings) joined\b|\bA\/B joined\b/i;
 
-/** Why a question or check about ONE attached clip may not describe it as joined from several, or ''. */
-export function joinedClipProblem(text) {
-  return JOINED_CLIP_RE.test(String(text ?? ''))
+// PRO224: said of any number of clips, these mean one file holds several sounds.
+const JOINED_ANY_RE = new RegExp([
+  String.raw`\b(?:first|second|other|last) half of (?:each|every)\b`,
+  String.raw`\b(?:first|second) half\b[^?]*\b(?:first|second) half\b`,
+  String.raw`\b(?:\d+|two|three|four|five|six|seven|eight) (?:parts|sounds|takes|versions) in (?:that|this) order\b`,
+].join('|'), 'i');
+// Said of one clip only: with separate clips, "Play old, then new" and "after a pause" are fine.
+const JOINED_ONE_RE = new RegExp([
+  String.raw`\bafter a (?:short )?(?:pause|gap)\b`,
+  String.raw`\b(?:short )?pause between\b`,
+  String.raw`\b\d+(?:\.\d+)? ?s(?:econds?)? (?:gap|of silence)\b`,
+  String.raw`\b(?:already joined|joined in)\b`,
+  String.raw`\bone (?:recording|clip|file) (?:in|with|of) (?:\d+|two|three|four|five|several) (?:parts|sounds|takes|versions)\b`,
+].join('|'), 'i');
+// "pair.wav", "owl-AB.wav", "x-joined-a-b.wav", "drop-A-old-B-new.wav"; not "pair-1-real.wav" beside "pair-1-ours.wav".
+const JOINED_NAME_RE = /(?:^|[-_ ])joined(?=[-_ ]|$)|(?:^|[-_ ])(?:pair|ab)$/i;
+const JOINED_LETTERS_RE = /[-_ ]AB[-_ ]|[-_ ]A[-_ ].*[-_ ]B(?:[-_ ]|$)/;
+// "a-then-b.wav" can be one sound that changes, so the text must also speak of two things.
+const THEN_NAME_RE = /[-_ ]then[-_ ]/i;
+const TWO_THINGS_RE = /\b(?:first|second)\s+(?:take|one|part|version|sound)\b|\b(?:old|new|before|after|earlier|real|ours)\b/i;
+const stemOf = (p) => String(p ?? '').split('/').pop().replace(/\.[a-z0-9]+$/i, '');
+
+/**
+ * Why a question or check may not hand over a clip that joins several sounds, or ''. `audio` = the attached files' paths
+ * (their names count too), `noRef` = the reason given for having nothing to compare with.
+ */
+export function joinedClipProblem(text, { audio = [], noRef = '' } = {}) {
+  const t = `${text ?? ''}\n${noRef ?? ''}`;
+  const stems = audio.map(stemOf);
+  return JOINED_ANY_RE.test(t) || stems.some(s => JOINED_NAME_RE.test(s) || JOINED_LETTERS_RE.test(s) || (THEN_NAME_RE.test(s) && TWO_THINGS_RE.test(t)))
+    || (audio.length < 2 && (JOINED_CLIP_RE.test(t) || JOINED_ONE_RE.test(t)))
     ? 'it describes several sounds joined into one clip: attach each separately under its own name (<label>=<path>, one per sound)'
     : '';
 }
@@ -589,7 +635,8 @@ export function soundCheckNamesClipsProblem(items) {
     const letters = [...new Set((text.match(OPTION_LIST_RE) || []).flatMap(m => m.match(/\b[A-H]\b/g)))];
     if (letters.length > labels.length) why.push(`the text lists options ${letters.join(', ')} but only ${labels.length} labelled clip(s) are attached`);
     if (labels.length < 2 && !c.noRef) why.push('fewer than two labelled clips and no reason there is nothing to compare with');
-    if (clips.length < 2 && joinedClipProblem(text)) why.push(joinedClipProblem(text));
+    const joined = joinedClipProblem(text, { audio: clips.map(x => x.audio), noRef: c.noRef });
+    if (joined) why.push(joined);
     if (why.length) bad.push(`  - check ${i + 1}: "${text}"\n${why.map(w => `      ${w}`).join('\n')}`);
   });
   if (!bad.length) return null;
@@ -608,7 +655,7 @@ export function normalizeCheckInput(item) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj) || typeof obj.text !== 'string') {
     throw new Error('each check must be a string or an object with a text string');
   }
-  const out = { text: obj.text.trim() };
+  const out = { text: obj.text.replace(REASON_TAG_RE, '').trim() }; // PRO224: the reason tag is for the gate, not for Tal
   for (const [key, check] of [['project', projectPathError], ['video', videoPathError], ['audio', audioPathError], ['image', checkImagePathError]]) {
     if (obj[key] === undefined || obj[key] === null || obj[key] === '') continue;
     const err = check(obj[key], `check ${key}`);

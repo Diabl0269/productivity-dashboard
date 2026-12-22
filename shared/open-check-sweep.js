@@ -13,7 +13,7 @@
  * Pure (no fs, no DOM).
  */
 
-import { checkOwnerProblem, checkWorthReviewerProblems, listenCheckProblem, soundCheckNamesClipsProblem, checkProjectGateProblem } from './review.js';
+import { checkOwnerProblem, checkUnclearProblem, checkWorthReviewerProblems, listenCheckProblem, soundCheckNamesClipsProblem, checkProjectGateProblem } from './review.js';
 import { turnkeyCheckProblems } from './turnkey-check.js';
 import { openCheckEntries } from './check-entries.js';
 import { splitLeadingTicketId } from './leading-ticket-id.js';
@@ -35,6 +35,7 @@ export const FILING_RULES = [
   { name: 'checkOwnerProblem', run: (c) => (c.heldPr && HELD_TRY_RE.test(c.text) ? []
     : [checkOwnerProblem(c.heldPr ? String(c.text).replace(LAUNCHER_RE, 'the branch site') : c.text, c)].filter(Boolean)) },
   { name: 'checkWorthReviewerProblems', run: (c, ctx) => checkWorthReviewerProblems([c], { existing: ctx.existing || [], fixtures: !!ctx.fixtures }).map(l => l.replace(/^check 1 \(".*?"\): /s, '')) },
+  { name: 'checkUnclearProblem', run: (c, ctx) => (ctx.fixtures ? [] : [checkUnclearProblem(c)].filter(Boolean)) },
   { name: 'listenCheckProblem', run: (c) => [listenCheckProblem(c)].filter(Boolean) },
   { name: 'soundCheckNamesClipsProblem', run: (c) => [first(soundCheckNamesClipsProblem([c]))].filter(Boolean) },
   { name: 'checkProjectGateProblem', gate: 'project', run: (c) => (lateJoiner(c) ? [] : [first(checkProjectGateProblem([c]))].filter(Boolean)) },
@@ -91,6 +92,15 @@ function forcedThrough(e, byId) {
 /** One line per problem, `<id>#<n> "<text>": <problem>`, as `ch tasks checks --turnkey` prints them. */
 export function openCheckFilingLines(doc, opts) {
   return openCheckFilingProblems(doc, opts).flatMap(r => r.problems.map(p => `${r.id}#${r.n} ("${r.text.slice(0, 80)}"): ${p}`));
+}
+
+/**
+ * PRO224: open checks about an unmerged PR whose registered build is gone, so their Open project button opens nothing
+ * (a cleaned build folder; found only when the reviewer pressed it). `exists(absPath)` checks the disk.
+ */
+export function missingHeldBuildLines(doc, exists) {
+  return openCheckEntries(doc).filter(e => e.check.heldPr?.buildApp && !exists(e.check.heldPr.buildApp))
+    .map(e => `${e.task.id}#${e.n} ("${String(e.check.text || '').slice(0, 80)}"): the build of branch ${e.check.heldPr.branch || '<branch>'} is gone, so Open project opens nothing: build it again in its worktree (${e.check.heldPr.buildApp})`);
 }
 
 /** The refusal for `ch tasks review` when the card's stored checks break a rule, or null. */

@@ -72,7 +72,7 @@
  *              [--add-subtask "text"] [--check-subtask N] [--uncheck-subtask N]
  *              [--remove-subtask N] [--clear-subtasks]
  *              [--edit-subtask N --subtask-text "..."]
- *              [--add-check "text"] [--check-check N] [--uncheck-check N]
+ *              [--add-check "text" [--not-same "<why it is no repeat>"]] [--check-check N] [--uncheck-check N]
              [--verify-check N --verify-note "<how it was run>" [--verify-result pass|fail] [--verify-by name]] [--unverify-check N]
                  record that an AGENT ran check N (never ticks it; the tick stays Tal's); --unverify-check removes the marker
  *              [--remove-check N] [--clear-checks] [--check-all-checks]
@@ -115,7 +115,7 @@ import { clipVerdict, measuredError } from '../lib/clip-verdict.js';
 import { toEvidenceRel, resolveEvidence, readReviewApps, pickReviewApp, registerReviewApp, resolveBuildApp, readScriptRoots, readAlwaysOnPorts } from '../lib/evidence.js';
 import { harnessNameProblem } from '../lib/harness-names.js';
 import { turnkeyCheckProblem, missingScriptPaths } from '../../shared/turnkey-check.js';
-import { checkFilingProblems, openCheckFilingProblems, openCheckFilingLines, storedChecksProblem } from '../../shared/open-check-sweep.js';
+import { checkFilingProblems, openCheckFilingProblems, openCheckFilingLines, storedChecksProblem, missingHeldBuildLines } from '../../shared/open-check-sweep.js';
 import { boardCheckProblem, boardAnsweredProblem, boardSweepProblems, mentionsBoard } from '../../shared/board-check.js';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -145,7 +145,7 @@ import { totalsLine, computeRunPlan, isLiveCheckedEpic, laneDisplayName, openEpi
 import { resolveCreateProject } from '../../shared/project-required.js';
 import { migrateTaskToProjectInDoc } from '../../shared/task-rename.js';
 import { listenCheckProblem,
-  REVIEW_SECTION, normalizeResult, normalizeCheckInput, noVideoReasonError, noProjectReasonError, noRefReasonError, splitLabelledAudio, soundCheckNamesClipsProblem, checkProjectGateProblem, addChecks, resultLines, followUpsOf, reviewComplete, allChecksTicked, epicOf, rollUpIntoEpic, pruneSupersededChecks, epicsToUnpin,
+  REVIEW_SECTION, normalizeResult, normalizeCheckInput, noVideoReasonError, noProjectReasonError, noRefReasonError, splitLabelledAudio, soundCheckNamesClipsProblem, joinedClipProblem, checkUnclearProblem, checkProjectGateProblem, addChecks, resultLines, followUpsOf, reviewComplete, allChecksTicked, epicOf, rollUpIntoEpic, pruneSupersededChecks, epicsToUnpin,
   rollUpAfterClose, unpinFromPlan, epicNeedsTal, settleMechanicalChecks, resolveUnverified, clearUnverified, checkOwnerProblem, checkWorthReviewerProblems, REVIEW_DONE_FAST_MS, reviewClosedTooFast,
   toCheckLink, DESIGN_BOARD_RE, nothingForTal,
 } from '../../shared/review.js';
@@ -155,11 +155,14 @@ import {
 } from '../../shared/review-notes.js';
 import { planFiling, applyFiling, pendingAnswers } from '../../shared/review-filing.js';
 import { loadLaneProjects } from '../lib/lane-projects.js';
-import { proofGateProblem, proofLineMissing, PROOF_LINE_MISSING_TEXT, splitForceReason } from '../../shared/proof-gate.js';
+import { proofGateProblem, proofLineMissing, PROOF_LINE_MISSING_TEXT, splitForceReason, isNeedsTalLine } from '../../shared/proof-gate.js';
+import { parseNeedsTalLine } from '../../shared/needs-tal-lines.js';
+import { REASON_TAG_RE } from '../../shared/ask-check-overlap.js';
+import { absorbIntoHeld } from '../../shared/check-repeats.js';
 import { unansweredPickBlock, UNANSWERED_PICK_ALLOWED } from '../../shared/pick-close-guard.js';
 import { openPrGate, inheritHeldCheckEvidence, NO_SYNTH_PROJECT } from '../lib/open-pr-gate.js';
 import { stampLinkedPr } from '../lib/late-held-pr.js';
-import { reviewOverlap, applyLinks, ticketAndEpic } from '../lib/ask-overlap.js';
+import { reviewOverlap, applyLinks, ticketAndEpic, checkRepeatMessage } from '../lib/ask-overlap.js';
 import { addAsk, askByError, askLines, countAsks, asksNotice, openAskBlock, bareWaitError } from '../../shared/asks.js';
 import { cmdAsk, cmdAskEval, cmdAnswer, cmdAsks } from './tasks-asks.js';
 import { cmdInterpret } from './tasks-interpret.js';
@@ -1020,6 +1023,20 @@ function assertSoundChecksArePlain(items, allow) {
   if (bad.length) die(`sound checks Tal cannot follow (${bad.length}):\n${bad.map(x => `  - "${x.t}" (${x.why})`).join('\n')}\n(--allow-check-owner overrides.)`);
 }
 
+/** PRO224: a check says where to look; a `needs-tal:` line (shown beside the checks) must too. */
+function assertChecksClear(items, allow) {
+  if (allow || process.env.CH_NO_CHECK_PROJECT_GATE === '1') return;
+  const bad = items.map(c => ({ t: c.text, why: checkUnclearProblem(c) })).filter(x => x.why);
+  if (bad.length) die(`checks nobody can place (${bad.length}):\n${bad.map(x => `  - "${x.t}" (${x.why})`).join('\n')}\n(--allow-check-owner overrides.)`);
+}
+
+/** PRO224: refuse a check that repeats another check, a pick asked elsewhere in the epic, or sums up per-item checks. */
+function assertChecksNotRepeated(doc, task, items, notSame) {
+  if (notSame !== undefined) { if (!notSame.trim()) die('--not-same needs a reason: --not-same "<why these are different judgements>"'); return; }
+  const why = checkRepeatMessage(doc, task, items);
+  if (why) die(why);
+}
+
 /** The path part of a check's project/video, as the relative path stored on the check; dies naming a bad one. */
 function evidenceRelOrDie(value, kind, flag) {
   const home = dataRoot();
@@ -1322,6 +1339,10 @@ function cmdReview(argv) {
       // AGE162: a held "Try on branch" check was gated when it was filed (older ones carry the generic text); skip it here.
       const checkItems = (child.checks || []).filter(c => !c.checked).map(c => ({ text: c.text, project: c.project, video: c.video, audio: c.audio, clips: c.clips, noRef: c.noRef, image: c.image, link: c.link, taste: c.taste, noVideo: c.noVideo, noProject: c.noProject, agentVerified: c.agentVerified, heldPr: c.heldPr }));
       assertChecksAreTals(checkItems.filter(c => !(c.heldPr && /^Try on branch\b/i.test(c.text))), values['allow-check-owner']);
+      // PRO224: one bad child stays behind with its reason; the rest of the tidy goes on.
+      const repeated = values['not-same'] === undefined ? checkRepeatMessage(doc, child, checkItems) : '';
+      const unfit = values['allow-check-owner'] ? '' : (soundCheckNamesClipsProblem(checkItems) || (process.env.CH_NO_CHECK_PROJECT_GATE === '1' ? '' : checkItems.map(c => checkUnclearProblem(c) && `"${c.text}": ${checkUnclearProblem(c)}`).find(Boolean)));
+      if (repeated || unfit) { printErr(`review: left in review: ${child.id}: ${repeated || unfit}`); continue; }
       const rolled = rollUpIntoEpic(doc, child, checkItems);
       reviewSection.tasks = reviewSection.tasks.filter(t => t.id !== child.id);
       appendHistory(child, { event: 'moved', from: REVIEW_SECTION, to: 'done' });
@@ -1499,6 +1520,7 @@ function cmdReview(argv) {
   if (projectProblem && !forceReason) {
     die(values.force && values['force-reason'] !== undefined ? `--force needs a reason: --force "<why>"\n${projectProblem}` : projectProblem);
   }
+  if (!forceReason) assertChecksClear([...checkItems, ...(result?.unverified || []).filter(isNeedsTalLine).map(raw => { const l = parseNeedsTalLine(raw); return { text: l.text, ...l.media }; })], values['allow-check-owner']);
 
   // PRO70: an open PR blocks review unless --held-pr says why (adds the "try on branch" check).
   const newLinks = (values['add-link'] || []).map((url, i) => ({ url, ...((values['link-label'] || [])[i] ? { label: values['link-label'][i] } : {}) }));
@@ -1541,8 +1563,17 @@ function cmdReview(argv) {
     // WEB39: the launch command a website ticket must carry is setup for Tal's look, not a task for Tal, so it is not judged.
     assertChecksAreTals(held.map(h => ({ ...h, text: h.text.replace(/`scripts\/launch-web-branch\.sh[^`]*`/g, 'the branch site') })), values['allow-check-owner']);
     assertChecksWorthReviewer(held.map(h => ({ ...h, heldPr: true })), values['allow-check-owner']);
+    // PRO224: a plain check and its "Try on branch" twin are one judgement: the held one stays, with the plain one's question.
+    for (const [i, h] of values['not-same'] === undefined ? held.entries() : []) {
+      const { text, dropped } = absorbIntoHeld(h.text, checkItems);
+      if (!dropped.length) continue;
+      held[i] = inheritHeldCheckEvidence({ text }, [...dropped, ...own], { project: task.project });
+      for (const d of dropped) checkItems.splice(checkItems.indexOf(d), 1);
+      if (!values.json) print(`review: ${dropped.length} check(s) folded into the "Try on branch" check (same judgement)`);
+    }
     checkItems.push(...held);
   }
+  assertChecksNotRepeated(doc, task, checkItems, values['not-same']);
   if (pr.held) {
     task.heldPr = pr.held;
     // PRO92: every check of this review is about a build of the unmerged PR's branch.
@@ -1876,6 +1907,7 @@ function cmdUpdate(argv) {
     'subtask-text':  { type: 'string' },
     'add-check':     { type: 'string', multiple: true },
     'allow-check-owner': { type: 'boolean' },
+    'not-same':      { type: 'string' },  // PRO224: why an --add-check is not a repeat
     'allow-unanswered-pick': { type: 'string' },
     'check-check':   { type: 'string' },  // N (1-based) as string
     'uncheck-check': { type: 'string' },
@@ -2437,7 +2469,9 @@ function cmdUpdate(argv) {
     if (boardProblem) die(boardProblem);
     assertChecksAreTals(values['add-check'].map(text => ({ text })), values['allow-check-owner']);
     assertChecksWorthReviewer(values['add-check'].map(text => ({ text })), values['allow-check-owner'], openChecksOfTicketAndEpic(doc, task));
-    for (const text of values['add-check']) {
+    assertChecksNotRepeated(doc, task, values['add-check'].map(text => ({ text })), values['not-same']);
+    for (const raw of values['add-check']) {
+      const text = raw.replace(REASON_TAG_RE, '');
       task.checks.push({ text, checked: false, addedAt: new Date().toISOString() });
     }
     changed = true;
@@ -2455,6 +2489,14 @@ function cmdUpdate(argv) {
   }
   if (applyAgentVerification(task, values)) changed = true;
   if (applyCheckEvidence(task, values)) changed = true;
+  if (!values['allow-check-owner']) {
+    // PRO224: judged once the evidence of the same call is on: new checks for clearness, new and re-clipped ones for joined clips.
+    const added = (values['add-check'] || []).length ? task.checks.slice(-values['add-check'].length) : [];
+    assertChecksClear(added, false);
+    const clipped = parseCheckAudioFlags(values['check-audio'], (task.checks || []).length).map(a => task.checks[a.n - 1]);
+    const joined = [...new Set([...added, ...clipped])].filter(c => c?.audio).map(c => ({ t: c.text, why: joinedClipProblem(c.text, { audio: (c.clips || [c]).map(x => x.audio), noRef: c.noRef }) })).find(x => x.why);
+    if (joined) die(`"${joined.t}": ${joined.why} (--allow-check-owner overrides.)`);
+  }
   if (values['check-all-checks']) {
     for (const c of task.checks || []) c.checked = true;
     ticked = true;
@@ -2770,7 +2812,7 @@ function cmdChecks(argv) {
   const doc = load();
   if (values.lint || values.turnkey) { // AGE214 / AGE215: sweeps over every open check; exit 1 when any offends
     // FRO2829: --turnkey runs every filing rule `ch tasks review` applies (shared/open-check-sweep.js), not only the turnkey ones.
-    const lines = [...(values.lint ? boardSweepProblems(doc) : []), ...(values.turnkey ? openCheckFilingLines(doc, { alwaysOnPorts: readAlwaysOnPorts(dataRoot()) }) : [])];
+    const lines = [...(values.lint ? boardSweepProblems(doc) : []), ...(values.turnkey ? [...openCheckFilingLines(doc, { alwaysOnPorts: readAlwaysOnPorts(dataRoot()) }), ...missingHeldBuildLines(doc, fs.existsSync)] : [])];
     if (values.json) jsonOut({ problems: lines });
     else print(lines.length ? lines.join('\n') : 'Every open check passes.');
     if (lines.length) process.exitCode = 1;
@@ -3554,7 +3596,7 @@ Subcommands:
              [--add-blocked-by T1] [--remove-blocked-by T1] [--clear-blocked-by]
              [--add-subtask "text"] [--check-subtask N] [--uncheck-subtask N]
              [--remove-subtask N] [--clear-subtasks]
-             [--add-check "text"] [--check-check N] [--uncheck-check N]
+             [--add-check "text" [--not-same "<why it is no repeat>"]] [--check-check N] [--uncheck-check N]
              [--remove-check N] [--clear-checks] [--check-all-checks]
              [--review-of T1] [--clear-review-of] [--clear-result]
              [--clear-unverified] [--resolve-unverified N]   edit result.unverified (an epic's lines: use the epic's own numbering)
