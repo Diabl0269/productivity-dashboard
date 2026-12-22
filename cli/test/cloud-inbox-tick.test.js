@@ -116,4 +116,6 @@ test('an unreachable remote exits 0, and a live lock is respected', () => {
   fs.writeFileSync(path.join(t.home, 'cloud-inbox.lock'), '999999999');
   t.tick();
   assert.equal(t.titles().filter((x) => x.title === 'Locked out').length, 1, 'stale lock is taken over');
+  assert.match(fs.readFileSync(t.env.CLOUD_INBOX_LOG, 'utf8').trim().split('\n').at(-1), /applied 1|recovered after 1 failed run/);
+  assert.match(fs.readFileSync(t.env.CLOUD_INBOX_LOG, 'utf8'), /recovered after 1 failed run/);
 });

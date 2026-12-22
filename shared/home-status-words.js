@@ -63,6 +63,7 @@ export function reasonFor(res, now = Date.now()) {
     const why = cause(res, s => s.outdated) || 'a later commit did not run it again after it failed';
     return `${why[0].toUpperCase()}${why.slice(1)}.`;
   }
+  if (state === 'ok' && res.kept) return `It could not be read just now; this reading is from ${res.kept}.`;
   if (state === 'neverRun') {
     if (res.sinceLogin) return 'It has not run since login.';
     const scope = cause(res, s => s.neverRun); // a workflow is only asked about one branch or event, so say which

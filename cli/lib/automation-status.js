@@ -241,6 +241,8 @@ const ghCache = new Map();
 // PRO222: the last good reading of a source that reads the network. Apart from ghCache, which drops an entry on an error.
 const lastGood = new Map();
 export function clearGhCache() { ghCache.clear(); lastGood.clear(); clearStatuspageCache(); }
+// A kept reading older than this says nothing about now (a broken `gh` sign-in would else stay green for ever).
+export const KEPT_MAX_MS = 60 * 60e3;
 const LAST_GOOD_KEYS = {
   'gh-workflow': src => [src.repo, src.workflow, src.branch || '', src.event || ''],
   statuspage: src => [src.url],
@@ -405,8 +407,10 @@ function withLastGood(src, result, now) {
   const key = [src.type, ...parts].join('\0');
   if (!unread) { lastGood.set(key, { at: toMs(r.checkedAt) ?? now, value: { ...r } }); return r; }
   const kept = lastGood.get(key);
-  const stale = kept && !kept.value.lastRun && src.maxAgeMin && now - kept.at > src.maxAgeMin * 60e3;
-  return kept && !stale ? { ...kept.value, detail: `${r.detail}; reading from ${agoWords(kept.at, now)}: ${kept.value.detail}` } : r;
+  const stale = kept && (now - kept.at > KEPT_MAX_MS || (!kept.value.lastRun && src.maxAgeMin && now - kept.at > src.maxAgeMin * 60e3));
+  if (!kept || stale) return r;
+  const age = agoWords(kept.at, now);
+  return { ...kept.value, kept: age, detail: `${r.detail}; reading from ${age}: ${kept.value.detail}` };
 }
 
 /** One source with its own timeout; never throws. maxAgeMin decides `late`. */
@@ -458,6 +462,8 @@ export function joinStatus(parts, now = Date.now()) {
     if (never.every(p => p.sinceLogin)) out.sinceLogin = true;
   }
   if (wait) out.waiting = wait.waiting;
+  const kept = parts.find(p => p.kept)?.kept;
+  if (kept) out.kept = kept;
   const note = parts.find(p => p.note)?.note;
   if (note) out.note = note;
   if (parts.some(p => p.running)) out.running = true;

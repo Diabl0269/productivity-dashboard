@@ -1,3 +1,4 @@
+import { reasonFor } from '../../shared/home-status-words.js';
 import { normAutomations } from '../../shared/home-config-runs.js';
 /**
  * PRO222 (bug kind: unexplained-status): no row reads "unknown" or a bare gap for a reason the config could fix. The
@@ -201,4 +202,18 @@ test('a source that says how its file is written is not a config problem (the su
   const errors = [];
   normAutomations([{ id: 'a', name: 'A', what: 'w', trigger: 't', status: [{ type: 'log-tail', path: 'x.log', writes: 'events' }] }], errors);
   assert.deepEqual(errors.filter(e => e.includes('writes')), []);
+});
+
+test('a kept reading expires after an hour, and its age is said on the row while it shows', async () => {
+  const now = Date.now();
+  await withFakeBin({ gh: `echo '${run('success', new Date(now - 30 * MIN).toISOString())}'` }, async (set) => {
+    await readStatus(GH, { ttlMs: 0, now });
+    set('gh', 'echo "HTTP 401" >&2; exit 1');
+    const kept = await readStatus(GH, { ttlMs: 0, now: now + 59 * MIN });
+    assert.equal(kept.ok, true);
+    assert.match(reasonFor(joinStatus([kept], now), now), /could not be read just now; this reading is from 59 min ago/);
+    const old = await readStatus(GH, { ttlMs: 0, now: now + 61 * MIN });
+    assert.equal(old.ok, null);
+    assert.match(old.detail, /gh did not answer/);
+  });
 });

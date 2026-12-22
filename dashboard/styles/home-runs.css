@@ -168,7 +168,7 @@
 .hr-state-outdated { color: var(--text-secondary); background: var(--surface-3); }
 .hr-state-off { color: var(--text-secondary); background: var(--surface-3); }
 .hr-state-neverRun { color: var(--text-secondary); background: var(--surface-3); }
-.hr-state-unmonitored { color: var(--text-secondary); background: var(--surface-3); border-style: dashed; min-width: 92px; }
+.hr-state-unmonitored { color: var(--text-secondary); background: var(--surface-3); border-style: dashed; white-space: nowrap; }
 .hr-state-unknown { color: var(--text-tertiary); border-style: dashed; }
 .hr-state-checking { color: var(--hr-checking); animation: hr-pulse 1.2s ease-in-out infinite; }
 @keyframes hr-pulse { 50% { opacity: .45; } }
