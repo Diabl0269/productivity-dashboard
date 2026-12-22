@@ -195,8 +195,6 @@ const CHECK_OWNER_RULES = [
   ['what a ch command prints is yours to read: run it on throwaway data and put the result in --tests', new RegExp(String.raw`^(?!.*\b(?:${TASTE_WORDS})\b)(?=.*\bch (?:tasks?|notes?|projects?) [a-z])(?=.*\b(?:does|do)\b[^?]*\b(?:reads?|shows?|says?|prints?|lists?|refuses?)\b)`, 'i')],
   ['what a command lists or refuses is yours to check: run it and put the result in --tests', /\b(?:does|will) the (?:command(?!\s+(?:palette|bar|menu|list\s+(?:read|look|feel|scan)))|CLI)\b[^?]{0,80}\b(?:lists?|refuses?|prints?|posts?|rejects?)\b/i],
   ['a design pick is a Co-task: pick ticket, so it shows in the Design round lane, not a check', /\b(pick|answer|choose)\b[^.]{0,60}\bboard\b|\bboard\b[^.]{0,30}\b(pick|answer|choose)\b/i],
-  // A command quoted as code is one only Tal can run (a secret, an install: MAR64), so only a flag in the prose counts.
-  ['a command-line flag in a check is a command to run: run it yourself (quote a command only Tal can run as code)', /(?:^|[\s(])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*\b/i, { outsideCode: true }],
 ];
 
 // Rules that depend on what is attached to the check (see checkOwnerProblem's `evidence`).
@@ -324,8 +322,7 @@ const CHECK_EVIDENCE_RULES = [
  */
 export function checkOwnerProblem(text, evidence = {}) {
   const t = String(text ?? '');
-  const prose = t.replace(/```[\s\S]*?```|`[^`]*`/g, ' ');
-  for (const [reason, re, opts] of CHECK_OWNER_RULES) if (re.test(opts?.outsideCode ? prose : t)) return reason;
+  for (const [reason, re] of CHECK_OWNER_RULES) if (re.test(t)) return reason;
   const ev = evidence || {};
   const attached = !!(ev.project || ev.video || ev.audio || ev.image);
   for (const { reason, re, needs } of CHECK_EVIDENCE_RULES) {
@@ -337,6 +334,10 @@ export function checkOwnerProblem(text, evidence = {}) {
     if (needs === 'link' && ev.link) continue;
     return reason;
   }
+  // Last, so a more specific refusal speaks first. A command quoted as code is one only Tal can run (a secret, an
+  // install: MAR64), so only a flag in the prose counts (PRO223).
+  const prose = t.replace(/```[\s\S]*?```|`[^`]*`/g, ' ');
+  if (/(?:^|[\s(])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*\b/i.test(prose)) return 'a command-line flag in a check is a command to run: run it yourself (quote a command only Tal can run as code)';
   return null;
 }
 
