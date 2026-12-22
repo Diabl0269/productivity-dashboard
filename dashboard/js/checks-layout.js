@@ -79,19 +79,19 @@ export function restoreFocus(root, cap) {
   else if (cap.detail >= 0) [...(root.querySelector('.ck-detail')?.querySelectorAll(FOCUSABLE) || [])][cap.detail]?.focus({ preventScroll: true });
 }
 
-/** A group's heading in the card list: not focusable, not an option. */
-function groupHeader(group) {
-  const li = el('li', 'ck-card-group', `${group.label} (${group.rows.length})`);
+/** An area's or group's heading in the card list: not focusable, not an option. */
+function listHeader(className, { label, rows }) {
+  const li = el('li', className, `${label} (${rows.length})`);
   li.setAttribute('role', 'presentation');
   return li;
 }
 
 /**
- * The master-detail block. `rows` are in displayed order; `groups` (or null) put headers between the cards.
+ * The master-detail block. `rows` are in displayed order; `sections` (checks-controls.js applyControls) put headers between the cards.
  * `selectedId` is already valid (checks-view.js picks it with layout.js nextSelection);
  * `onSelect(id)` lets the page remember a new choice.
  */
-export function renderMasterDetail({ page, rows, groups, selectedId, onSelect, renderItem }) {
+export function renderMasterDetail({ page, rows, sections, selectedId, onSelect, renderItem }) {
   const wrap = el('div', 'ck-split');
   const list = el('ul', 'ck-cards');
   list.setAttribute('role', 'listbox');
@@ -140,7 +140,11 @@ export function renderMasterDetail({ page, rows, groups, selectedId, onSelect, r
     c.addEventListener('click', () => select(row.key, true));
     list.appendChild(c);
   };
-  if (groups) for (const g of groups) { list.appendChild(groupHeader(g)); g.rows.forEach(addCard); } else rows.forEach(addCard);
+  for (const s of sections) {
+    if (s.label) list.appendChild(listHeader('ck-card-area', s));
+    if (!s.groups) s.rows.forEach(addCard);
+    else for (const g of s.groups) { list.appendChild(listHeader('ck-card-group', g)); g.rows.forEach(addCard); }
+  }
   list.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const ids = rows.map(r => r.key);

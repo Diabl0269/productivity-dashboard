@@ -90,6 +90,10 @@
 .ck-group + .ck-group { margin-top: 10px; }
 .ck-group-head, .ck-card-group { margin: 0; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
 .ck-card-group { list-style: none; padding: 6px 4px 0; }
+.ck-area { display: flex; flex-direction: column; gap: 10px; }
+.ck-group + .ck-area, .ck-area + .ck-area, .rp-review-list + .ck-area { margin-top: 16px; }
+.ck-area-head, .ck-card-area { margin: 0; padding-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 700; color: var(--text-primary); }
+.ck-card-area { list-style: none; padding: 10px 4px 4px; }
 .ck-card-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .ck-kind-look { color: var(--rp-c-running); }
 .ck-kind-listen { color: var(--rp-c-ready); }

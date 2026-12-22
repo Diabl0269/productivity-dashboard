@@ -114,6 +114,8 @@ async (page) => {
   await page.locator('#checksMain .ck-card').first().waitFor({ timeout: 10000 });
   ok((await page.locator('#checksMain .ck-card').count()) >= 25, 'a card per ticket');
   ok((await page.locator('#checksMain li[data-ck-id]').count()) === 1, 'only the selected ticket shows its checks');
+  // AGE489: the first item can be a decision, which has no check grid: select a ticket's card.
+  await page.locator('#checksMain .ck-card:has(.rp-chip-review)').first().click();
   ok((await page.locator('#checksMain .rp-checks').count()) === 1, 'one check grid');
   await page.screenshot({ path: `${shots}/toggle-checks-side.png` });
 
