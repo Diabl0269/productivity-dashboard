@@ -48,9 +48,9 @@ const base = ['tasks', 'review', 'T1', '--shipped', 's'];
 
 test('gate refuses a check with neither project nor reason and names its number', () => {
   const home = makeHome();
-  const r = run([...base, '--check', 'first?', '--check', 'second?', '--check-project', `1=${P}`], home);
+  const r = run([...base, '--check', 'first panel?', '--check', 'second panel?', '--check-project', `1=${P}`], home);
   assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /check 2: "second\?"/);
+  assert.match(r.stderr, /check 2: "second panel\?"/);
   assert.doesNotMatch(r.stderr, /check 1:/);
   assert.match(r.stderr, /--check-no-project N=<reason>/);
   assert.equal((taskOf(home, 'T1').checks || []).length, 0, 'nothing written');
@@ -58,7 +58,7 @@ test('gate refuses a check with neither project nor reason and names its number'
 
 test('gate accepts a project, or a reason, per check; the reason is stored', () => {
   const home = makeHome();
-  const r = run([...base, '--check', 'first?', '--check', 'second?', '--check-project', `1=${P}`,
+  const r = run([...base, '--check', 'first panel?', '--check', 'second panel?', '--check-project', `1=${P}`,
     '--check-no-project', '2=reads a setting, no project involved'], home);
   assert.equal(r.status, 0, r.stderr);
   const checks = taskOf(home, 'T1').checks;
@@ -91,7 +91,7 @@ test('gate: --no-checks needs no project, --force "<why>" overrides and is recor
 
 test('--result-json check objects carry noProject; update attaches or replaces it on an existing check', () => {
   const home = makeHome();
-  const json = JSON.stringify({ checks: [{ text: 'a?', noProject: 'pure logic, nothing to open' }] });
+  const json = JSON.stringify({ checks: [{ text: 'a panel?', noProject: 'pure logic, nothing to open' }] });
   assert.equal(run([...base, '--result-json', json], home).status, 0);
   assert.equal(taskOf(home, 'T1').checks[0].noProject, 'pure logic, nothing to open');
   const r = run(['tasks', 'update', 'T1', '--check-project', `1=${P}`], home);
@@ -158,11 +158,11 @@ test('WEB40: a bare check on a website ticket passes the project gate with an au
   const doc = JSON.parse(fs.readFileSync(f, 'utf8'));
   doc.sections.flatMap(s => s.tasks).find(t => t.id === 'T1').project = 'website';
   fs.writeFileSync(f, JSON.stringify(doc));
-  const r = run([...base, '--check', 'bare?'], home);
+  const r = run([...base, '--check', 'bare page?'], home);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(taskOf(home, 'T1').checks[0].noProject, 'website page, no synth project');
   const other = makeHome();
-  assert.notEqual(run([...base, '--check', 'bare?'], other).status, 0);
+  assert.notEqual(run([...base, '--check', 'bare page?'], other).status, 0);
 });
 
 test('FRO2259 (check-tal-should-not-get): a sound check with no project is refused even with audio attached', () => {
