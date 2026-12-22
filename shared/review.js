@@ -551,7 +551,7 @@ const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const namedIn = (text, label) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(label)}(?![\\p{L}\\p{N}])`, 'iu').test(text);
 
 // FRO3073/FRO3074: several recordings glued into one file cannot be judged one by one.
-const JOINED_CLIP_RE = /\bblips?\b|\b\d+ in order\b|\bjoined (?:clip|recording|file|take|wav)s?\b|\b(?:clips|takes|recordings) joined\b|\bA\/B joined\b/i;
+const JOINED_CLIP_RE = /\bblip count\b|\b\d+ in order\b|\bjoined (?:clip|recording|file|take|wav)s?\b|\b(?:clips|takes|recordings) joined\b|\bA\/B joined\b/i;
 
 /** Why a question or check about ONE attached clip may not describe it as joined from several, or ''. */
 export function joinedClipProblem(text) {
