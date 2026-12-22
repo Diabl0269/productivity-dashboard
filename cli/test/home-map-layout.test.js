@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeHomeConfig } from '../../shared/home-config.js';
 import {
-  layoutLevel, zoomFor, treemap, grid, nearestBox, rectsFor, PAD, CHIP_H, systemGap,
+  layoutLevel, zoomFor, treemap, grid, nearestBox, stepBox, rectsFor, PAD, CHIP_H, systemGap,
 } from '../../dashboard/js/home-map-layout.js';
 
 const parts = (prefix, n) => Array.from({ length: n }, (_, i) => ({ id: `${prefix}-p${i}`, name: `${prefix} part ${i}` }));
@@ -225,4 +225,90 @@ test('the config keeps `chip`, `fold` and a cable `summary` through normalisatio
   });
   assert.deepEqual(errors, []);
   assert.deepEqual(c.cables[0], { from: 'a', to: 'b', path: null, label: 'asks', summary: 'asks it' });
+});
+
+// PRO225: a group whose areas have a `slot` is laid out like the app's window. A made-up drawing program.
+const windowGroup = (change = a => a) => ({
+  version: 1,
+  groups: [{ id: 'app', name: 'Your app', areas: [
+    { id: 'tablet', name: 'Drawing tablet', slot: 'off', parts: parts('tablet', 6) },
+    { id: 'helper', name: 'Helper chat', what: 'Ask for a drawing.', slot: [15, 1, 5, 3], panel: 'chat', parts: parts('helper', 6) },
+    { id: 'frames', name: 'Frames', what: 'Pictures over time.', slot: [0, 4, 15, 2], panel: 'tracks', parts: parts('frames', 8) },
+    { id: 'levels', name: 'Levels', slot: [15, 4, 5, 2], panel: 'faders' },
+    { id: 'brushes', name: 'Brushes', slot: [0, 1, 4, 3], panel: 'list', parts: parts('brushes', 2) },
+    { id: 'paper', name: 'Paper', what: 'Where you draw.', slot: [4, 1, 11, 3], panel: 'canvas', parts: parts('paper', 7) },
+    { id: 'motor', name: 'Paint engine', slot: 'off', parts: parts('motor', 8) },
+    { id: 'export', name: 'Export', parts: parts('export', 4) },
+    { id: 'bar', name: 'Toolbar', slot: [0, 0, 20, 1], panel: 'toolbar', parts: parts('bar', 6) },
+    { id: 'other', name: 'Everything else', fold: true, slot: [0, 6, 20, 1], parts: parts('other', 8) },
+  ].map(change) }],
+});
+const win = normalizeHomeConfig(windowGroup());
+const VIEWS = [[750, 380], [750, 418], [750, 498], [910, 598], [1100, 600], [1500, 760]];
+
+test('window layout: each slotted area sits where the app window has it, at every size that fits', () => {
+  assert.deepEqual(win.errors, []);
+  for (const [W, H] of VIEWS) {
+    const l = layoutLevel(win.config, 'app', W, H);
+    assert.ok(l.window, `${W}x${H} draws the window`);
+    sane(l, W, H);
+    const r = Object.fromEntries(l.boxes.map(b => [b.id, b.rect]));
+    const below = (a, b) => assert.ok(r[a].y >= r[b].y + r[b].h, `${a} below ${b}`);
+    const rightOf = (a, b) => assert.ok(r[a].x >= r[b].x + r[b].w, `${a} right of ${b}`);
+    below('frames', 'paper'); below('levels', 'helper'); below('paper', 'bar'); below('other', 'frames');
+    rightOf('helper', 'paper'); rightOf('paper', 'brushes'); rightOf('levels', 'frames');
+    assert.ok(r.paper.w > r.helper.w && r.helper.w > r.brushes.w, 'the canvas is the widest, as on screen');
+    for (const id of ['tablet', 'motor', 'export']) {
+      assert.ok(r[id].y > l.window.rule.y, `${id} is under the line`);
+      assert.equal(l.boxes.find(b => b.id === id).form, 'strip', 'no slot, or "off": off screen, never lost');
+    }
+    const other = l.boxes.find(b => b.id === 'other');
+    assert.equal(other.form, 'flat', 'a slot beats `fold`');
+    assert.ok(!other.chip);
+    for (const b of l.boxes) {
+      assert.equal(b.minis.length + b.more, b.box.parts.length, `${b.id}: every part is drawn or counted`);
+      if (b.more && !(b.compact && b.form === 'strip')) assert.ok(b.moreRect, `${b.id} has a place for "+N more"`);
+      if (b.room) assert.ok(b.minis.every(m => m.rect.y + m.rect.h <= b.room.y), `${b.id}: the drawing starts under the parts`);
+    }
+  }
+});
+
+test('window layout: a small view, or slots that overlap, draw the plain grid', () => {
+  const plain = normalizeHomeConfig(windowGroup(({ slot, panel, ...a }) => a)).config;
+  const strip = l => l.boxes.map(({ box, minis, ...b }) => ({ ...b, minis: minis.map(m => [m.id, m.rect]) }));
+  for (const [W, H] of [[690, 420], [640, 700]]) {
+    const small = layoutLevel(win.config, 'app', W, H);
+    assert.equal(small.window, undefined);
+    assert.deepEqual(strip(small), strip(layoutLevel(plain, 'app', W, H)));
+    sane(small, W, H);
+  }
+  const clash = normalizeHomeConfig(windowGroup(a => (a.id === 'levels' ? { ...a, slot: [14, 4, 6, 2] } : a)));
+  assert.equal(clash.errors.length, 1);
+  assert.match(clash.errors[0], /"slot" of "frames" and "levels" overlap/);
+  assert.equal(layoutLevel(clash.config, 'app', 1100, 600).window, undefined);
+});
+
+test('window layout: arrow keys follow the window, and every box is reachable from every other', () => {
+  const moves = [
+    ['frames', 'right', 'levels'], ['frames', 'up', 'paper'], ['frames', 'left', null], ['frames', 'down', 'other'],
+    ['paper', 'right', 'helper'], ['paper', 'left', 'brushes'], ['paper', 'down', 'frames'], ['paper', 'up', 'bar'],
+    ['levels', 'up', 'helper'], ['levels', 'left', 'frames'], ['helper', 'down', 'levels'], ['bar', 'down', 'paper'],
+    ['other', 'up', 'frames'], ['tablet', 'right', 'motor'], ['motor', 'right', 'export'], ['motor', 'up', 'other'],
+  ];
+  for (const [W, H] of VIEWS) {
+    const { boxes } = layoutLevel(win.config, 'app', W, H);
+    for (const [from, dir, to] of moves) assert.equal(stepBox(boxes, from, dir, []), to, `${from} ${dir} at ${W}x${H}`);
+    for (const start of boxes) {
+      const seen = new Set([start.id]);
+      const queue = [start.id];
+      while (queue.length) {
+        const at = queue.pop();
+        for (const dir of ['left', 'right', 'up', 'down']) {
+          const next = stepBox(boxes, at, dir, []);
+          if (next && !seen.has(next)) { seen.add(next); queue.push(next); }
+        }
+      }
+      assert.equal(seen.size, boxes.length, `all boxes from ${start.id} at ${W}x${H}`);
+    }
+  }
 });

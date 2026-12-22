@@ -4,7 +4,8 @@
 // the selected box's epics. The map follows the page's one selection (ctx.selection, ?where=): selecting a box with
 // children zooms into it, Esc/Backspace zooms out a level, Home goes to the top.
 //
-// Files: home-map-layout.js (where boxes go, pure), home-map-draw.js (one level's DOM), home-map-zoom.js (the move),
+// Files: home-map-layout.js (where boxes go, pure; home-map-grid.js fills a rectangle, home-map-window.js lays a group
+// out like the app's window), home-map-draw.js (one level's DOM; home-map-panels.js the drawing in a window panel), home-map-zoom.js (the move),
 // home-map-keys.js (keys, tooltip), home-map-data.js (numbers), home-map-offmap.js ("Not on the map"),
 // home-map-work.js (inspector tab). Styles: styles/home-map.css.
 
@@ -119,7 +120,8 @@ function build(root, ctx) {
 
   installMapKeys(stage, {
     layout: () => inst.layout,
-    linked: id => inst.refs?.boxes.get(id)?.talkIds || [],
+    // PRO225: in the window layout a box's place is what you know it by, so arrow keys go by place alone.
+    linked: id => (inst.layout?.window ? [] : inst.refs?.boxes.get(id)?.talkIds || []),
     focusBox: id => focusBox(inst, id),
     stepArrow: (id, by) => stepArrow(inst, id, by),
     followArrow: id => followArrow(inst, id),

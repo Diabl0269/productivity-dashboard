@@ -10,12 +10,16 @@
 //                     `chip` is one small chip under them. Areas show when you click a group.
 //      kind 'group':  a group's areas, large, each with its parts as minis; an area with `fold` is a chip (AGE406)
 //      kind 'area':   an area's parts, large (leaves: their body lists open epics)
+//                  When its areas have a `slot` and the view is big enough, they are laid out as the parts of an app
+//                  window instead (home-map-window.js, PRO225); `window` then holds { frame, rule }.
 //   nearestBox(boxes, fromId, dir)        -> id of the nearest box in that direction ('left'|'right'|'up'|'down')
 //   rectsFor(layout)                      -> Map(id -> rect) for main boxes and minis (cables, zoom anchors)
 
+import { GAP, treemap, grid } from './home-map-grid.js';
+import { windowBoxes } from './home-map-window.js';
+
+export { treemap, grid };
 export const PAD = 8; // room for the focus ring at the edges
-export const GAP = 14; // between main boxes
-const MINI_GAP = 6;
 const HEAD = 62; // name row + stats row
 const WHAT = 20; // the one-line `what`
 const INSET = 12;
@@ -45,74 +49,6 @@ export function zoomFor(config, boxId) {
   return chain.length > 1 ? chain[chain.length - 2].id : null;
 }
 
-/** Ordered binary treemap: keeps the config's order, cuts along the longer side at the weight's middle. */
-export function treemap(weights, rect, gap = GAP) {
-  const out = new Array(weights.length);
-  const place = (from, to, r) => {
-    if (to - from === 1) { out[from] = r; return; }
-    const total = weights.slice(from, to).reduce((a, b) => a + b, 0);
-    let acc = 0;
-    let cut = from + 1;
-    let best = Infinity;
-    for (let i = from; i < to - 1; i++) {
-      acc += weights[i];
-      const d = Math.abs(acc - total / 2);
-      if (d < best) { best = d; cut = i + 1; }
-    }
-    const share = weights.slice(from, cut).reduce((a, b) => a + b, 0) / total;
-    if (r.w >= r.h) {
-      const w1 = Math.round((r.w - gap) * share);
-      place(from, cut, { x: r.x, y: r.y, w: w1, h: r.h });
-      place(cut, to, { x: r.x + w1 + gap, y: r.y, w: r.w - w1 - gap, h: r.h });
-    } else {
-      const h1 = Math.round((r.h - gap) * share);
-      place(from, cut, { x: r.x, y: r.y, w: r.w, h: h1 });
-      place(cut, to, { x: r.x, y: r.y + h1 + gap, w: r.w, h: r.h - h1 - gap });
-    }
-  };
-  if (weights.length) place(0, weights.length, rect);
-  return out;
-}
-
-/**
- * A tidy grid of n equal tiles in rect, filled row by row from the top left. Picks the column count whose tiles
- * come closest to `aspect` (width / height) without going under minW x minH. When n tiles cannot fit, it shows
- * as many as fit, the last place being kept for a "+k more" tile.
- * @returns {{ rects: object[], more: number, moreRect: object|null }}
- */
-export function grid(n, rect, { gap = MINI_GAP, minW = 92, minH = 26, maxH = Infinity, aspect = 3 } = {}) {
-  if (n <= 0 || rect.w < minW || rect.h < minH) return { rects: [], more: Math.max(0, n), moreRect: null };
-  let best = null;
-  for (let cols = 1; cols <= n; cols++) {
-    const rows = Math.ceil(n / cols);
-    const tw = (rect.w - (cols - 1) * gap) / cols;
-    const th = Math.min(maxH, (rect.h - (rows - 1) * gap) / rows);
-    if (tw < minW || th < minH) continue;
-    const score = Math.abs(Math.log((tw / th) / aspect));
-    if (!best || score < best.score - 1e-9) best = { cols, rows, tw, th, score };
-  }
-  let shown = n;
-  let more = 0;
-  if (!best) {
-    const cols = Math.max(1, Math.floor((rect.w + gap) / (minW + gap)));
-    const rows = Math.max(1, Math.floor((rect.h + gap) / (minH + gap)));
-    const tw = (rect.w - (cols - 1) * gap) / cols;
-    const th = Math.min(maxH, (rect.h - (rows - 1) * gap) / rows);
-    best = { cols, rows, tw, th };
-    shown = Math.max(0, cols * rows - 1);
-    more = n - shown;
-  }
-  const at = i => ({
-    x: Math.round(rect.x + (i % best.cols) * (best.tw + gap)),
-    y: Math.round(rect.y + Math.floor(i / best.cols) * (best.th + gap)),
-    w: Math.floor(best.tw),
-    h: Math.floor(best.th),
-  });
-  const rects = [];
-  for (let i = 0; i < shown; i++) rects.push(at(i));
-  return { rects, more, moreRect: more ? at(shown) : null };
-}
-
 const KIND = ['system', 'group', 'area'];
 
 /** The gap between top-level boxes: wide enough for an arrow and its label. */
@@ -134,12 +70,15 @@ export function layoutLevel(config, zoomId, W, H, { rest = null } = {}) {
   const kind = KIND[chain.length] || 'area';
   // At the area level, `rest` ({ id, name, what }) adds one more leaf for the area's own epics (on none of its parts).
   const all = [...(zoom ? kidsOf(zoom) : (config?.groups || [])), ...(kind === 'area' && rest ? [{ ...rest, rest: true }] : [])];
+  const view = { x: PAD, y: PAD, w: Math.max(0, W - 2 * PAD), h: Math.max(0, H - 2 * PAD) };
+  const win = kind === 'group' ? windowBoxes(all, view) : null;
+  if (win) return { zoom: zoom.id, kind, W, H, boxes: win.boxes, window: { frame: win.frame, rule: win.rule } };
   // Chips (a group with `chip` at the top, an area with `fold` inside a group) leave the main grid for a strip
   // along the bottom; when nothing else would be left, they stay in the grid.
   const isChip = b => (kind === 'system' && b.chip) || (kind === 'group' && b.fold);
   const chips = all.some(b => !isChip(b)) ? all.filter(isChip) : [];
   const list = all.filter(b => !chips.includes(b));
-  const full = { x: PAD, y: PAD, w: Math.max(0, W - 2 * PAD), h: Math.max(0, H - 2 * PAD) };
+  const full = view;
   const strip = chips.length > 0 && full.h > CHIP_H + 200;
   const stage = strip ? { ...full, h: full.h - CHIP_H - GAP } : full;
   const rects = mainRects(kind, list, stage);
@@ -190,7 +129,11 @@ export function rectsFor(layout) {
 
 const centre = r => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
-/** The nearest box whose centre lies in `dir` from the box `fromId`; boxes in line with it count first. */
+/**
+ * The nearest box whose centre lies in `dir` from the box `fromId`. Boxes in line with it (they share some of its
+ * height for left/right, of its width for up/down) win over any other; among equally near ones the one that shares
+ * most does, then the one whose centre is closest to its own (PRO225). null when nothing lies that way.
+ */
 export function nearestBox(boxes, fromId, dir) {
   const from = boxes.find(b => b.id === fromId);
   if (!from) return boxes[0]?.id ?? null;
@@ -198,7 +141,7 @@ export function nearestBox(boxes, fromId, dir) {
   const ca = centre(a);
   const horiz = dir === 'left' || dir === 'right';
   const sign = dir === 'right' || dir === 'down' ? 1 : -1;
-  let best = null;
+  const found = [];
   for (const b of boxes) {
     if (b.id === fromId) continue;
     const r = b.rect;
@@ -208,11 +151,19 @@ export function nearestBox(boxes, fromId, dir) {
     const overlap = horiz
       ? Math.min(a.y + a.h, r.y + r.h) - Math.max(a.y, r.y)
       : Math.min(a.x + a.w, r.x + r.w) - Math.max(a.x, r.x);
-    const secondary = overlap > 0 ? 0 : Math.abs(horiz ? cb.y - ca.y : cb.x - ca.x);
-    const score = primary + 3 * secondary;
-    if (!best || score < best.score) best = { id: b.id, score };
+    // Not in line: it counts only when all of it lies past this box's edge, so Left at the window's left side stays put.
+    const past = horiz ? (sign > 0 ? r.x - (a.x + a.w) : a.x - (r.x + r.w)) : (sign > 0 ? r.y - (a.y + a.h) : a.y - (r.y + r.h));
+    if (overlap <= 0 && past < 0) continue;
+    const off = Math.abs(horiz ? cb.y - ca.y : cb.x - ca.x);
+    found.push({ id: b.id, overlap, off, score: overlap > 0 ? primary : primary + 3 * off });
   }
-  return best ? best.id : null;
+  const inLine = found.filter(f => f.overlap > 0);
+  const pool = inLine.length ? inLine : found;
+  if (!pool.length) return null;
+  const near = Math.min(...pool.map(f => f.score));
+  const same = pool.filter(f => f.score <= near + 2); // rounded rects: 2 px apart is the same distance
+  const most = Math.max(...same.map(f => f.overlap));
+  return same.filter(f => f.overlap >= most - 2).sort((x, y) => x.off - y.off)[0].id;
 }
 
 /**

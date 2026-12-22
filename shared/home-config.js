@@ -10,7 +10,7 @@
  */
 
 import {
-  isPlainObject, shown, str, strOrNull, strList, regex, rect, id as checkId, unknownKeys, objList,
+  isPlainObject, shown, str, strOrNull, strList, regex, rect, id as checkId, unknownKeys, objList, slot, oneOf,
 } from './home-config-check.js';
 import { normAutomations, normServices, normLifecycle, normCouldMerge } from './home-config-runs.js';
 import { normQueues } from './home-config-queues.js';
@@ -23,7 +23,7 @@ export const HOME_CONFIG_VERSION = 1;
 const TOP_KEYS = ['version', 'title', 'repos', 'groups', 'cables', 'decorations', 'services', 'automations', 'automationDefaults', 'couldMerge', 'lifecycle', 'fallback', 'pages', 'page', 'queues'];
 const LEGACY_KEYS = ['repos', 'groups', 'keywordProjects', 'areas', 'cables', 'fallback', 'pages', 'page'];
 const GROUP_KEYS = ['id', 'name', 'what', 'brief', 'areas', 'keywordProjects', 'box', 'page', 'covers', 'chip'];
-const BOX_KEYS = ['id', 'name', 'what', 'brief', 'lanes', 'match', 'projects', 'box', 'page', 'covers', 'parts', 'fold'];
+const BOX_KEYS = ['id', 'name', 'what', 'brief', 'lanes', 'match', 'projects', 'box', 'page', 'covers', 'parts', 'fold', 'slot', 'panel'];
 
 /** The optional one-line `what` of a group, area or part: { what } when given, else nothing (the shape stays as before). */
 function whatOf(raw, where, errors) {
@@ -48,6 +48,8 @@ function briefOf(raw, where, errors) {
   }
   return { brief: lines };
 }
+/** What a slotted area can look like (dashboard/js/home-map-panels.js draws each). */
+export const PANELS = ['toolbar', 'list', 'canvas', 'chat', 'tracks', 'faders'];
 const LEGACY_AREA_KEYS = [...BOX_KEYS, 'group'];
 const CABLE_KEYS = ['from', 'to', 'path', 'label', 'summary'];
 
@@ -55,6 +57,34 @@ const CABLE_KEYS = ['from', 'to', 'path', 'label', 'summary'];
 export function isLegacyShape(raw) {
   return isPlainObject(raw) && raw.version === undefined
     && (isPlainObject(raw.groups) || Array.isArray(raw.areas) || raw.keywordProjects !== undefined);
+}
+
+/** Optional `slot` and `panel` of an area (PRO225): { slot, panel }, each only when given and usable. */
+function slotOf(raw, here, errors, level) {
+  const out = {};
+  for (const key of ['slot', 'panel']) {
+    if (raw[key] === undefined || raw[key] === null) continue;
+    if (level === 'part') { errors.push(`${here}: "${key}" only works on an area, not on a part; ignored.`); continue; }
+    const v = key === 'slot' ? slot(raw, key, here, errors) : oneOf(raw, key, PANELS, here, errors);
+    if (v !== null) out[key] = v;
+  }
+  return out;
+}
+
+/** Two areas of a group in the same place cannot be drawn: say so and drop the group's slots (it draws the plain grid). */
+function checkSlots(areas, here, errors) {
+  const placed = areas.filter(a => Array.isArray(a.slot));
+  for (const [i, a] of placed.entries()) {
+    for (const b of placed.slice(i + 1)) {
+      const [ax, ay, aw, ah] = a.slot;
+      const [bx, by, bw, bh] = b.slot;
+      if (ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah) {
+        errors.push(`${here}: the "slot" of "${a.id}" and "${b.id}" overlap, so every "slot" of this group is ignored.`);
+        for (const area of areas) delete area.slot;
+        return;
+      }
+    }
+  }
 }
 
 /** An area or a part: { id, name, lanes, match, projects, box, page, covers, parts }. */
@@ -80,6 +110,7 @@ function normBox(raw, where, errors, ctx, { level, known = BOX_KEYS }) {
     page: strOrNull(raw, 'page', here, errors),
     covers: strList(raw, 'covers', here, errors),
     ...(raw.fold === true ? { fold: true } : {}), // AGE406: drawn as a small chip, not a box
+    ...slotOf(raw, here, errors, level), // PRO225: its place in the app window, and what that part of it looks like
     parts: [],
   };
   const parts = objList(raw, 'parts', here, errors);
@@ -126,6 +157,10 @@ function normGroup(raw, i, errors, ctx, legacyAreas = null) {
   const sub = { ...ctx, parent: `${here} > ` };
   const areaList = legacyAreas
     || objList(raw, 'areas', here, errors).map((a, j) => ({ raw: a, label: `areas[${j}]`, legacy: false }));
+  const areas = areaList.map(a => normBox(a.raw, `${here} > ${a.label}`, errors, sub, {
+    level: 'area', known: a.legacy ? LEGACY_AREA_KEYS : BOX_KEYS,
+  })).filter(Boolean);
+  checkSlots(areas, here, errors);
   return {
     id: gid,
     name: nameOf(raw, here, errors, gid),
@@ -136,9 +171,7 @@ function normGroup(raw, i, errors, ctx, legacyAreas = null) {
     page: strOrNull(raw, 'page', here, errors),
     covers: strList(raw, 'covers', here, errors),
     ...(raw.chip === true ? { chip: true } : {}), // AGE408: drawn as one chip under the boxes
-    areas: areaList.map(a => normBox(a.raw, `${here} > ${a.label}`, errors, sub, {
-      level: 'area', known: a.legacy ? LEGACY_AREA_KEYS : BOX_KEYS,
-    })).filter(Boolean),
+    areas,
   };
 }
 

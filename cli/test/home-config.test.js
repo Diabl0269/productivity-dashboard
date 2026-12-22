@@ -151,3 +151,23 @@ test('findWhere and boxOfWhere resolve a box id at every level', () => {
   assert.equal(boxOfWhere(config, findWhere(config, 'deck-oven')).name, 'Deck oven');
   assert.equal(boxOfWhere(config, { group: 'shop' }).name, 'Shop floor');
 });
+
+test('PRO225: an area keeps a usable `slot` and `panel`; wrong ones, and both on a part, are named and ignored', () => {
+  const area = (id, extra) => ({ id, name: id, ...extra });
+  const { config, errors } = normalizeHomeConfig({ version: 1, groups: [{ id: 'app', name: 'App', areas: [
+    area('bar', { slot: [0, 0, 10, 1], panel: 'toolbar' }),
+    area('motor', { slot: 'off' }),
+    area('plain'),
+    area('half', { slot: [0, 1, 2.5, 1] }),
+    area('flat', { slot: [0, 1, 0, 1] }),
+    area('words', { slot: 'left', panel: 'window' }),
+    area('deep', { parts: [area('inner', { slot: [0, 1, 1, 1], panel: 'list' })] }),
+  ] }] });
+  const [bar, motor, plain, half, flat, words, deep] = config.groups[0].areas;
+  assert.deepEqual([bar.slot, bar.panel, motor.slot], [[0, 0, 10, 1], 'toolbar', 'off']);
+  for (const a of [plain, half, flat, words, deep.parts[0]]) assert.ok(!('slot' in a) && !('panel' in a), `${a.id} has neither key`);
+  assert.equal(errors.length, 6, errors.join('\n'));
+  assert.equal(errors.filter(e => e.includes('four whole numbers [column, row, columns, rows], or "off"')).length, 3);
+  assert.ok(errors.some(e => e.includes('"words"') && e.includes('one of toolbar, list, canvas, chat, tracks, faders')));
+  assert.equal(errors.filter(e => e.includes('only works on an area')).length, 2);
+});
