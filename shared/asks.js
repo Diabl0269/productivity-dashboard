@@ -129,9 +129,16 @@ export function checkPointerWaitError(text) {
   return 'this waiting-on line points Tal at a check (his card shows only the text, nothing to play or open): if the check is enough, set no waiting-on; if the ticket must wait for the answer, file ch tasks ask <id> "<question>" --option "A: ..." --link-check <ticket>:<n> --tag unblocks --details "<...>", whose card plays the check\'s clips';
 }
 
+/** FRO2792: error for a waitingOn that sends Tal to a design board without its link, else ''. */
+export function bareBoardWaitError(text) {
+  const t = String(text ?? '');
+  if (!TAL_RE.test(t) || !/\bboards?\b|\bdesign (page|canvas)\b/i.test(t) || ANY_URL_RE.test(t)) return '';
+  return 'this waiting-on line names a design board with no link (Tal cannot find it): put the board\'s claude.ai/artifact URL in the line, or ask with ch tasks ask <id> "<question>" --board <url> --details "<...>"';
+}
+
 /** Why this hand-set waitingOn would make a text-only card for Tal, else ''. `task` holds the asks it may point at. */
 export function bareWaitError(text, task) {
-  return bareMergeWaitError(text) || bareListenWaitError(text) || danglingAskWaitError(text, task) || checkPointerWaitError(text);
+  return bareMergeWaitError(text) || bareListenWaitError(text) || danglingAskWaitError(text, task) || checkPointerWaitError(text) || bareBoardWaitError(text);
 }
 
 // A question about something seen or heard needs the thing to judge (PRO91).
