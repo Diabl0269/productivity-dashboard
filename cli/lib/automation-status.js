@@ -10,6 +10,7 @@
  *   launchctl    `launchctl print gui/<uid>/<label>`: loaded, last exit code, run interval or calendar times.
  *                Note: on a sandboxed shell launchctl answers "Operation not permitted"; the server must run outside it.
  *   gh-workflow  `gh run list --repo <r> --workflow <w> -L 1` (cached 60 s per workflow, like running-inputs.js). A failed run
+ *                (`event`: newest run of that event on any branch, a failure is not red, PRO203)
  *                whose branch head has moved on (PRO195: a later commit did not start the workflow) is `outdated`, not failed
  *   http         GET with a 3 s timeout: https, or http to this computer only; never a user, token or key
  *   hook-installed (AGE196) a Claude Code hook: its script exists (`path`) and some entry of the `hooks` of the settings file
@@ -251,22 +252,26 @@ function ghCached(key, gh, args, ttlMs, timeout) {
 // PRO191: asks the default branch (`src.branch`, else main) so a PR branch or a re-run does not decide the row, and
 // names the failing job of a failed run. A later green run of the workflow is the newest run, so it clears an old failure.
 // PRO195: when the branch head is no longer the failed run's commit, the row is `outdated` (ok null), not red.
+// PRO203: `src.event` (e.g. pull_request) is for workflows that never run on the default branch: any branch, and a failed
+// run is one PR's verdict, not a broken workflow, so it reads `ok: null` with the failure in the detail.
 export async function readGhWorkflow(src, { gh = 'gh', ttlMs = 60e3, timeout = READER_TIMEOUT_MS } = {}) {
   const branch = typeof src.branch === 'string' && src.branch ? src.branch : 'main';
-  const key = `${gh}\0${src.repo}\0${src.workflow}\0${branch}`;
-  const { err, stdout, stderr } = await ghCached(key, gh, ['run', 'list', '--repo', src.repo, '--workflow', src.workflow, '--branch', branch, '-L', '1', '--json', 'status,conclusion,createdAt,url,displayTitle,headBranch,headSha,event,databaseId'], ttlMs, timeout);
+  const event = typeof src.event === 'string' && src.event ? src.event : null;
+  const key = `${gh}\0${src.repo}\0${src.workflow}\0${event ? `event:${event}` : branch}`;
+  const { err, stdout, stderr } = await ghCached(key, gh, ['run', 'list', '--repo', src.repo, '--workflow', src.workflow, ...(event ? ['--event', event] : ['--branch', branch]), '-L', '1', '--json', 'status,conclusion,createdAt,url,displayTitle,headBranch,headSha,event,databaseId'], ttlMs, timeout);
   if (err) {
     ghCache.delete(key);
     return unknown(err.code === 'ENOENT' ? 'gh (GitHub CLI) is not installed' : `gh did not answer (${clip((stderr || err.message).trim().split('\n')[0], 100)})`);
   }
   let r;
   try { r = JSON.parse(stdout)[0]; } catch { return unknown('gh gave an answer that is not JSON'); }
-  if (!r) return unknown(`no runs of "${src.workflow}" on ${branch} yet`);
+  if (!r) return unknown(`no runs of "${src.workflow}" on ${event || branch} yet`);
   const done = String(r.status).toLowerCase() === 'completed';
   const concl = String(r.conclusion || '').toLowerCase();
   const ok = !done ? null : concl === 'success' ? true : ['skipped', 'neutral'].includes(concl) ? null : false;
   const title = clip(r.displayTitle || src.workflow, 120);
   let detail = `${done ? concl || 'finished' : 'running now'}: ${title}`;
+  if (event && ok === false) return { lastRun: r.createdAt || null, ok: null, late: false, url: r.url || null, detail: `${concl} on ${r.headBranch}: ${title}` };
   if (ok === false) {
     const jobsKey = `${key}\0jobs\0${r.databaseId}`;
     const headKey = `${key}\0head`;

@@ -186,6 +186,10 @@ esac`,
     assert.doesNotMatch(calls.split('\n').filter(l => /--workflow CI/.test(l)).join(), /run view/, 'jobs only fetched for failed runs');
     await readStatus({ type: 'gh-workflow', repo: 'o/r', workflow: 'Deploy', branch: 'release' });
     assert.match(fs.readFileSync(path.join(dir, 'calls'), 'utf8'), /--workflow Deploy --branch release /, 'branch is configurable');
+    const pr = await readStatus({ type: 'gh-workflow', repo: 'o/r', workflow: 'Deploy', event: 'pull_request' });
+    assert.equal(pr.ok, null, 'a failed pull-request run is that PR\'s verdict, not a red row (PRO203)');
+    assert.match(pr.detail, /^failure on main: Ship/);
+    assert.match(fs.readFileSync(path.join(dir, 'calls'), 'utf8'), /--workflow Deploy --event pull_request -L/, 'no branch filter');
     assert.equal((await readStatus({ type: 'gh-workflow', repo: 'o/r', workflow: 'Nightly' })).ok, null);
     assert.match((await readStatus({ type: 'gh-workflow', repo: 'o/r', workflow: 'Empty' })).detail, /no runs/);
     const missing = await readStatus({ type: 'gh-workflow', repo: 'o/r', workflow: 'Nope' });

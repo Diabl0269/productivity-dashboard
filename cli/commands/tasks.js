@@ -24,6 +24,7 @@
  *   notes send [--ticket ID] [--json]  file them (File review): one ticket per note or answer, under its area's epic
  *   notes prep [--ticket ID] [--json]  route + flags (spike epic, no area, over-full epic) + duplicate hints, before send (PRO105)
  *   notes fill <id> --json <file>       fill the empty slots of a filed ticket's skeleton (title, notice, why, check, technical); a JSON array fills several (PRO185)
+ *   notes unfilled [--json]             open tickets whose skeleton is still empty (PRO194)
  *   notes report --since <ISO> [--apply-auto] [--json]  after send: note -> ticket lines, raw titles, 5d verified/skipped, not investigated, epics Ready for `auto`
   notes add <id> "<text>" [--kind fix|idea|design] [--check N] [--area <lane>]
   notes add --free "<text>" --project <slug> [--kind K] [--area <lane>] [--where <box>] [--image <file>]   a note with no ticket (free#n, PRO121)
@@ -95,7 +96,7 @@ import { parse } from '../lib/args.js';
 import cmdNext from './tasks-next.js';
 import cmdReady, { epicIsOpenForWork, moveTicketToTodo } from './tasks-ready.js';
 import cmdPages from './tasks-pages.js';
-import { cmdNotesPrep, cmdNotesReport, cmdNotesFill } from './tasks-notes-prep.js';
+import { cmdNotesPrep, cmdNotesReport, cmdNotesFill, cmdNotesUnfilled } from './tasks-notes-prep.js';
 import { prepNotes } from '../../shared/notes-prep.js';
 import { isFreeAdd, isFreeHandleArg, cmdFreeNoteAdd, cmdFreeNoteChange, freeEntryLine } from './tasks-free-notes.js';
 import cmdNextStart from './tasks-next-start.js';
@@ -2622,6 +2623,7 @@ function cmdNotes(argv) {
   if (sub === 'prep') { cmdNotesPrep(argv.slice(1)); return; }
   if (sub === 'report') { cmdNotesReport(argv.slice(1)); return; }
   if (sub === 'fill') { cmdNotesFill(argv.slice(1)); return; }
+  if (sub === 'unfilled') { cmdNotesUnfilled(argv.slice(1)); return; }
 
   if (sub === 'route' || sub === 'send') {
     const { values } = parse(argv.slice(1), {

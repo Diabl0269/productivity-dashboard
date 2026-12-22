@@ -44,6 +44,13 @@ function rows(doc) {
   return out;
 }
 
+/** Open tickets (not done or archived) whose skeleton still has an empty slot, whenever they were filed (PRO194). */
+export function unfilledTickets(doc) {
+  return rows(doc)
+    .filter(({ task, section }) => !task.checked && section !== 'done' && section !== 'archive' && unfilledSlots(task.description).length > 0)
+    .map(({ task }) => ({ id: task.id, title: task.title || '' }));
+}
+
 const labelsOf = (t) => (Array.isArray(t?.labels) ? t.labels.map(l => String(l).toLowerCase()) : []);
 const modelOf = (t) => (labelsOf(t).find(l => l.startsWith('model:')) || 'model:?').slice(6);
 

@@ -79,7 +79,7 @@ export function relTime(isoText, now = Date.now()) {
   return diff > 0 ? `in ${span}` : `${span} ago`;
 }
 
-export const STATUS_KEYS = ['type', 'name', 'path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'branch', 'url', 'okPattern', 'failPattern', 'match', 'maxAgeMin', 'settings', 'logPath', 'logMatch', 'monitored', 'reason'];
+export const STATUS_KEYS = ['type', 'name', 'path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'branch', 'event', 'url', 'okPattern', 'failPattern', 'match', 'maxAgeMin', 'settings', 'logPath', 'logMatch', 'monitored', 'reason'];
 /** What each status type needs, beyond `type`. */
 const NEEDS = {
   'json-file': ['path'],

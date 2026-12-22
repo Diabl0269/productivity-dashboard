@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { applyFiling, planFiling } from '../../shared/review-filing.js';
 import { addFreeNote } from '../../shared/review-notes.js';
-import { prepNotes, roundReport } from '../../shared/notes-prep.js';
+import { prepNotes, roundReport, unfilledTickets } from '../../shared/notes-prep.js';
 import { unfilledSlots, fillSkeleton } from '../../shared/notes-skeleton.js';
 import { isStubEpic } from '../../shared/epic-ready.js';
 
@@ -156,4 +156,13 @@ test('CLI: send then notes fill (single file, batch file), report, refusals; on 
   assert.equal(run('notes', 'fill', '--json', f2).status, 0);
   assert.deepEqual(rep().notInvestigated, []);
   assert.match(run('notes', 'fill', ids[0], '--json', f1).stderr, /no empty slot/);
+});
+
+test('unfilledTickets lists open skeletons whenever filed, not done or filled ones (PRO194)', () => {
+  const slot = '**What you\'ll notice:** [[notice]]';
+  const d = { sections: [
+    { id: 'todo', tasks: [task('A1', { description: slot }), task('A2', { description: 'filled' }), task('A3', { description: slot, checked: true })] },
+    { id: 'archive', tasks: [task('A4', { description: slot })] },
+  ] };
+  assert.deepEqual(unfilledTickets(d).map(t => t.id), ['A1']);
 });

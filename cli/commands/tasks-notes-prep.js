@@ -3,6 +3,7 @@
  * `ch tasks notes prep [--ticket ID] [--json]`: routing, flags and duplicate hints for every unsent note (run before `notes send`).
  * `ch tasks notes report --since <ISO> [--apply-auto] [--json]`: after `notes send`, one line per filed note, the tickets still
  * carrying a raw title, the 5d verified/skipped check counts, and which epics are Ready and could take `auto` (--apply-auto adds the label).
+ * `ch tasks notes unfilled [--json]`: open tickets whose skeleton is still empty, e.g. filed from the dashboard (PRO194).
  * Rules: shared/notes-prep.js (PRO105).
  */
 
@@ -11,7 +12,7 @@ import { print, jsonOut, die } from '../lib/output.js';
 import fs from 'node:fs';
 import { load, save, findTask } from '../lib/tasks-store.js';
 import { fillSkeleton } from '../../shared/notes-skeleton.js';
-import { prepNotes, roundReport, applyAuto } from '../../shared/notes-prep.js';
+import { prepNotes, roundReport, applyAuto, unfilledTickets } from '../../shared/notes-prep.js';
 
 export function cmdNotesPrep(argv) {
   const { values } = parse(argv, { ticket: { type: 'string' }, json: { type: 'boolean', short: 'j' } });
@@ -25,6 +26,14 @@ export function cmdNotesPrep(argv) {
     for (const d of i.dupes) print(`  maybe duplicate of ${d.kind === 'ticket' ? d.id : d.handle} (${d.score}): ${d.title}`);
   }
   print(`${res.counts.notes} note(s), ${res.counts.flagged} flagged, ${res.counts.withDupes} with duplicate hints`);
+}
+
+export function cmdNotesUnfilled(argv) {
+  const { values } = parse(argv, { json: { type: 'boolean', short: 'j' } });
+  const open = unfilledTickets(load());
+  if (values.json) { jsonOut(open); return; }
+  if (!open.length) { print('No unfilled tickets.'); return; }
+  for (const t of open) print(`${t.id} ${t.title}`);
 }
 
 export function cmdNotesReport(argv) {
