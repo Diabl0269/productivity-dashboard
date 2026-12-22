@@ -754,6 +754,7 @@ test('one clip described as several joined sounds is refused, as an ask and as a
     assert.match(soundCheckNamesClipsProblem([{ text, audio: 'X1/pick.wav', noRef: 'nothing to compare' }]), /attach each separately/);
   }
   assert.ok(addAsk({ id: 'X1' }, { details: D, text: 'Is this hoot close enough?', media }));
+  assert.ok(addAsk({ id: 'X1' }, { details: D, text: 'Is the blip at bar 2 a click?', media }));
 });
 
 test('CLI: --audio repeats as named clips; several bare ones are refused', () => {

@@ -75,7 +75,7 @@ function audioMedia(list) {
   if (clips.length === 1 && !clips[0].label) return { audio: clips[0].audio };
   const home = dataRoot();
   const level = clipLevelProblem(clips.map(c => ({ label: c.label, db: wavFileRmsDb(resolveEvidence(home, c.audio, 'audio')) })), 'the ask');
-  if (level) die(level);
+  if (level) die(level.replace(' (--allow-check-owner overrides.)', '')); // ask has no override flag
   return { audio: clips[0].audio, clips };
 }
 
