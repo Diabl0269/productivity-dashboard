@@ -21,6 +21,7 @@ import {
   addAsk, setAskEvalRun, reopenAsk, reopenHint, openAsks, groupAsks, answerAsk, liveOwnerOf, closeMergedAsks, asksNotice, countAsks, taskAsks, onlyAskKey, MEDIA_KINDS,
 } from '../../shared/asks.js';
 import { ghPrState } from '../lib/open-pr-gate.js';
+import { stampLinkedPr } from '../lib/late-held-pr.js';
 import { clearMergedHeldPrs } from '../../shared/held-pr.js';
 import { overlapsForAsk } from '../../shared/ask-check-overlap.js';
 import { checkEntries, askOverlapMessage, ticketAndEpic } from '../lib/ask-overlap.js';
@@ -160,6 +161,8 @@ export async function cmdAsk(argv) {
     });
   } catch (e) { die(`ask: ${e.message}`); }
   if (buildApp) registerReviewApp(dataRoot(), buildApp);
+  // After addAsk: a label stamped earlier would make this ask overlap its own checks.
+  if (values['merge-pr']) stampLinkedPr(doc, task, ask.mergePr, { buildApp: buildApp || lent, today: todayStr() });
   task.updated = todayStr();
   save(doc);
   if (values.json) { jsonOut({ id: task.id, ask, asksForTal: countAsks(doc) }); return; }

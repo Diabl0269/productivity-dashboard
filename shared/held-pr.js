@@ -9,6 +9,8 @@
  * `sweepMergedHeldPrs` is the same clearing for the Plan page, which runs it on every load (WEB54) so a
  * merged check stops offering a branch launcher without anyone running `--refresh`.
  *
+ * A PR linked after the review is stamped by `stampHeldPr` (`ch tasks update --add-link`, `ask --merge-pr`).
+ *
  * Pure (no fs, no DOM); used by the CLI, the schema and the dashboard.
  */
 
@@ -78,4 +80,53 @@ export async function sweepMergedHeldPrs(tasks, lookup, onCleared) {
     if (cleared.length) { changed += 1; onCleared?.(t, cleared); }
   }
   return changed;
+}
+
+const OTHER_TICKET_PREFIX = /^([A-Za-z]{1,8}\d+):\s/;
+const prKey = (url) => String(url ?? '').trim().replace(/\/+$/, '').toLowerCase();
+
+/** The unticked checks a PR of `task` is about: its own, plus its "<id>: " copies on `epic`. */
+export function heldPrCandidates(task, epic) {
+  const open = (c) => c && !c.checked && !c.handedTo;
+  // On an epic, a check prefixed with another ticket's id belongs to that child's PR, not the epic's.
+  const own = (task?.checks || []).filter(open).filter(c => {
+    const m = OTHER_TICKET_PREFIX.exec(String(c.text));
+    return !(task.type === 'epic' && m && m[1] !== task.id);
+  });
+  const rolled = (epic?.checks || []).filter(c => open(c) && String(c.text).startsWith(`${task?.id}: `));
+  return { own, rolled };
+}
+
+/** The first `buildApp` any check, ticket or ask of `doc` holds for this PR, or undefined. */
+export function buildAppForPr(doc, pr) {
+  const key = prKey(pr);
+  for (const s of doc?.sections || []) {
+    for (const t of s.tasks || []) {
+      const holders = [...(t.checks || []).map(c => c?.heldPr), t.heldPr, ...(t.asks || []).map(a => ({ pr: a?.mergePr, buildApp: a?.buildApp }))];
+      const hit = holders.find(h => h?.buildApp && prKey(h.pr) === key);
+      if (hit) return hit.buildApp;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Label the candidate checks of `task` (see heldPrCandidates) with `{ pr, branch, buildApp? }`.
+ * A check that already has a `heldPr` keeps it; only a missing `buildApp` of this same PR is filled in.
+ * Mutates the checks; returns { own, rolled }: how many changed on the ticket and on the epic.
+ */
+export function stampHeldPr({ task, epic, pr, branch, buildApp }) {
+  const stamp = (checks) => checks.filter((c) => {
+    if (!c.heldPr) {
+      c.heldPr = { pr, branch: branch || '', ...(buildApp ? { buildApp } : {}) };
+      return true;
+    }
+    if (buildApp && !c.heldPr.buildApp && prKey(c.heldPr.pr) === prKey(pr)) {
+      c.heldPr.buildApp = buildApp;
+      return true;
+    }
+    return false;
+  }).length;
+  const { own, rolled } = heldPrCandidates(task, epic);
+  return { own: stamp(own), rolled: stamp(rolled) };
 }
