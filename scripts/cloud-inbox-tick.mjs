@@ -207,6 +207,8 @@ function main() {
   const state = readState();
   try {
     tick(state);
+    // A quiet good run writes no line, so without this the Automations row would stay failed on the old one.
+    if (state.failures) log(`recovered after ${state.failures} failed run(s)`);
     state.failures = 0;
   } catch (e) {
     state.failures = (state.failures || 0) + 1;

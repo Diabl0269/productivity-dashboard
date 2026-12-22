@@ -117,8 +117,20 @@ async (page) => {
     await page.waitForFunction(async (l) => (await fetch('/api/automations').then((r) => r.json())).automations.find((a) => a.label === l)?.scheduleText?.includes('07:15'), NEW, { timeout: 10000 });
     ok(true, 'the schedule was changed to 07:15');
     // Esc on the delete confirm cancels the confirm and leaves the dialog open
+    // Delete is held while a save is running (PRO223): slow the save down, then open the confirm once it is back.
+    await page.route('**/api/automations/**', async (route) => {
+      if (route.request().method() === 'PUT') await page.waitForTimeout(2000);
+      await route.continue();
+    });
+    await press('dialog[open] .hrj-actions .hae-save');
+    await page.waitForSelector('dialog[open] .hrj-actions .hrj-danger[disabled]');
+    ok(true, 'Delete job is held while the save runs');
+    await page.waitForSelector('dialog[open] .hrj-actions .hrj-danger:not([disabled])');
+    await page.unroute('**/api/automations/**');
     await press('dialog[open] .hrj-actions .hrj-danger');
     await page.waitForSelector('dialog[open] .hrj-confirm');
+    await page.waitForTimeout(1000);
+    ok((await page.locator('dialog[open] .hrj-confirm').count()) === 1, 'the delete confirm stays');
     ok(await page.evaluate(() => document.activeElement?.textContent === 'Cancel'), 'the confirm puts the cursor on Cancel');
     await page.keyboard.press('Escape');
     await page.waitForSelector('dialog[open] .hrj-confirm', { state: 'detached' });
