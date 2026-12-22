@@ -45,5 +45,6 @@ test('an agent claimed by two entries is claimed once; matchAgent takes the firs
 test('state words', () => {
   assert.equal(jobStateWord({ state: 'running' }), 'running');
   assert.equal(jobStateWord({ error: 'bad', state: 'unreadable' }), 'unreadable');
-  assert.equal(jobStateWord(null), 'unknown');
+  assert.equal(jobStateWord(null), 'not loaded');
+  assert.equal(jobStateWord({}), 'unreadable');
 });

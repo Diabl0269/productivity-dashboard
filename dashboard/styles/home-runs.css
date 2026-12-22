@@ -167,6 +167,7 @@
 .hr-state-waiting { color: var(--text-secondary); background: var(--surface-3); }
 .hr-state-outdated { color: var(--text-secondary); background: var(--surface-3); }
 .hr-state-off { color: var(--text-secondary); background: var(--surface-3); }
+.hr-state-neverRun { color: var(--text-secondary); background: var(--surface-3); }
 .hr-state-unmonitored { color: var(--text-secondary); background: var(--surface-3); border-style: dashed; min-width: 92px; }
 .hr-state-unknown { color: var(--text-tertiary); border-style: dashed; }
 .hr-state-checking { color: var(--hr-checking); animation: hr-pulse 1.2s ease-in-out infinite; }
@@ -268,7 +269,7 @@
 .hr-ai-label-end { transform: translate(-100%, -150%); }
 @media (max-width: 1100px) { .hr-ai { gap: 14px 40px; } }
 
-/* ── AGE196: sections fold, one collapse-all button, "not monitored" reasons ── */
+/* ── AGE196: sections fold, one collapse-all button, "link only" reasons ── */
 .hr-title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .hr-fold-all { margin-left: auto; }
 .hr-fold-row { display: flex; align-items: center; gap: 8px; }

@@ -14,7 +14,7 @@ export function sourceLine(s) {
 }
 
 /** The states that need a reason on the row (everything except ok and checking). */
-export const REASON_STATES = ['failed', 'off', 'late', 'unknown', 'waiting', 'outdated', 'unmonitored'];
+export const REASON_STATES = ['failed', 'off', 'late', 'unknown', 'waiting', 'outdated', 'neverRun', 'unmonitored'];
 
 const clip = (text, n = 140) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
 
@@ -33,8 +33,8 @@ function lastRan(res, now) {
 /**
  * One plain sentence for a non-ok state, '' for ok/checking.
  * failed: the last error and when; off: why it is not loaded and since when; late: how long it has been quiet;
- * unknown: what the tracker could not read; outdated: the later commit that did not rebuild it; waiting / unmonitored:
- * the stated reason.
+ * unknown: what the tracker could not read; outdated: the later commit that did not rebuild it; neverRun: that nothing
+ * has run it yet; waiting / unmonitored: the stated reason.
  */
 export function reasonFor(res, now = Date.now()) {
   const state = healthState(res);
@@ -63,7 +63,12 @@ export function reasonFor(res, now = Date.now()) {
     const why = cause(res, s => s.outdated) || 'a later commit did not run it again after it failed';
     return `${why[0].toUpperCase()}${why.slice(1)}.`;
   }
-  if (state === 'unmonitored') return `Not monitored: ${res.reason || 'the config does not say why'}.`;
+  if (state === 'neverRun') {
+    if (res.sinceLogin) return 'It has not run since login.';
+    const scope = cause(res, s => s.neverRun); // a workflow is only asked about one branch or event, so say which
+    return `It has never run${scope ? `: ${scope}` : ''}.`;
+  }
+  if (state === 'unmonitored') return `Link only: ${res.reason || 'the config does not say why'}.`;
   return '';
 }
 
@@ -80,7 +85,8 @@ export function problemList(rows = [], now = Date.now()) {
 /** The "last run" cell when there is no time: plain words, never "never seen". */
 export function noRunWords(res, state) {
   if (state === 'checking') return 'checking…';
-  if (state === 'unmonitored') return 'not monitored';
+  if (state === 'unmonitored') return 'link only';
+  if (state === 'neverRun') return res.sinceLogin ? 'not run since login' : 'never run';
   if (!res.sources?.length) return 'no live status';
   if (res.note) return res.note;
   if (res.ok === true) return 'answering now';

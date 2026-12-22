@@ -170,6 +170,9 @@ export function resultErrors(result, ref) {
   }
 }
 
+// PRO223: a question with one of these asks for Tal's eye, whatever screen or command it names.
+const TASTE_WORDS = String.raw`clear(?:ly)?|calm|readable|feels?|looks?|natural|easy|smooth|well|at a glance`;
+
 const CHECK_OWNER_RULES = [
   // FRO2776 (kind check-tal-should-not-get, "padded check"; PRO93's check-text lint): a check is the action Tal takes and what he
   // should see. Reaching the screen is one short clause: never "run/open the app/site/project" and never the project name in brackets
@@ -186,6 +189,11 @@ const CHECK_OWNER_RULES = [
   ['a rule-check result is yours to read: read it yourself and put it in --tests', /\b(?:read|open|look at|review|check|confirm|see|verify)\b[^.]{0,80}\brule[- ]checks?\b|\brule[- ]checks?\b[^.]{0,40}\b(?:pass(?:es|ed)?|fail(?:s|ed)?|says?|results?|n\/a)\b/i],
   ['a check that waits on a merge is yours: merge the PR (when the gate allows), run what it needs yourself and attach the result; while the merge is held, use --held-pr "<why>" --try-steps "<steps>"', /\b(?:after|once|when)\s+(?:the\s+)?(?:PR|pull request)\b[^.]{0,20}\b(?:merges?|merged|lands?|landed)\b|^\s*(?:[A-Za-z]{2,6}\d+:\s*)?After\b[^.:]{0,60}\bmerges?\b/i],
   ['a "Try on branch" check needs exact steps: pass --held-pr "<why>" --try-steps "<steps and what to see>"', /^\s*(?:[A-Za-z]{2,6}\d+:\s*)?Try on branch\s+\S+?\s*(?:,?\s*then say merge or not)?\s*\.?\s*$/i],
+  // PRO223 (kind check-tal-should-not-get): a flow walked on test data, what a `ch` command prints and what a command lists or
+  // refuses are all things the session can run. Narrow on purpose: taste questions about the same screens still pass.
+  ['a flow on a test job or ticket is yours: walk it yourself (e2e or throwaway data) and put the result in --tests', new RegExp(String.raw`^(?!.*\b(?:${TASTE_WORDS})\b).*\b(?:on|with|in|using) (?:a|an|the) (?:test|throwaway|scratch|dummy|fake) (?:job|ticket)\b`, 'i')],
+  ['what a ch command prints is yours to read: run it on throwaway data and put the result in --tests', new RegExp(String.raw`^(?!.*\b(?:${TASTE_WORDS})\b)(?=.*\bch (?:tasks?|notes?|projects?) [a-z])(?=.*\b(?:does|do)\b[^?]*\b(?:reads?|shows?|says?|prints?|lists?|refuses?)\b)`, 'i')],
+  ['what a command lists or refuses is yours to check: run it and put the result in --tests', /\b(?:does|will) the (?:command(?!\s+(?:palette|bar|menu|list\s+(?:read|look|feel|scan)))|CLI)\b[^?]{0,80}\b(?:lists?|refuses?|prints?|posts?|rejects?)\b/i],
   ['a design pick is a Co-task: pick ticket, so it shows in the Design round lane, not a check', /\b(pick|answer|choose)\b[^.]{0,60}\bboard\b|\bboard\b[^.]{0,30}\b(pick|answer|choose)\b/i],
 ];
 
@@ -326,6 +334,10 @@ export function checkOwnerProblem(text, evidence = {}) {
     if (needs === 'link' && ev.link) continue;
     return reason;
   }
+  // Last, so a more specific refusal speaks first. A command quoted as code is one only Tal can run (a secret, an
+  // install: MAR64), so only a flag in the prose counts (PRO223).
+  const prose = t.replace(/```[\s\S]*?```|`[^`]*`/g, ' ');
+  if (/(?:^|[\s(])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*\b/i.test(prose)) return 'a command-line flag in a check is a command to run: run it yourself (quote a command only Tal can run as code)';
   return null;
 }
 

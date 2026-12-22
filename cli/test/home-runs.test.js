@@ -103,7 +103,7 @@ test('services: usedBy names known boxes, console must be a web address, never a
   has('service "leaky"', '"console" should be a web address');
   has('service "plain" > status', 'should start with https://');
   assert.equal(s.ci.status.length, 1);
-  has('service "log" > status', '"type" should be one of gh-workflow, http, json-file, none');
+  has('service "log" > status', '"type" should be one of gh-workflow, http, statuspage, json-file, none');
 });
 
 test('lifecycle (AGE199): stage links to a job, skill and page, checked against the automations', () => {
@@ -256,7 +256,7 @@ test('ch tasks automations prints every row with its state, and --json gives the
   assert.match(text.stdout, /Inside another job:\n {2}ok +Oven tick/);
   assert.match(text.stdout, /failed +Oven log/);
   assert.match(text.stdout, /unknown +Stock count/);
-  assert.match(text.stdout, /Services:\n {2}not monitored +Payments/);
+  assert.match(text.stdout, /Services:\n {2}link only +Payments/);
   const json = JSON.parse(run('--json').stdout);
   assert.equal(json.project, 'bakery');
   assert.deepEqual(json.automations.map(a => a.state), ['ok', 'failed', 'unknown']);

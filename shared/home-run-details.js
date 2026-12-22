@@ -47,9 +47,9 @@ function sourceFiles(s) {
   return out.filter(f => f.path);
 }
 
-/** The technical bits of one status source (repo / workflow, address, late-after, why it is not monitored). */
+/** The technical bits of one status source (repo / workflow, address, late-after, why it is link only). */
 function sourceBits(s) {
-  return [s.label && `label ${s.label}`, s.repo && s.workflow && `${s.repo} / ${s.workflow}`, s.url, s.maxAgeMin && `late after ${s.maxAgeMin} min`, s.monitored === false && `not monitored: ${s.reason || 'no reason given'}`].filter(Boolean);
+  return [s.label && `label ${s.label}`, s.repo && s.workflow && `${s.repo} / ${s.workflow}`, s.url, s.maxAgeMin && `late after ${s.maxAgeMin} min`, s.monitored === false && `link only: ${s.reason || 'no reason given'}`].filter(Boolean);
 }
 
 /**

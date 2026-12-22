@@ -79,7 +79,7 @@ function makeJobRow(agent, ctx, { onGone }) {
   function paint(a) {
     cur = a;
     const word = jobStateWord(a);
-    chip.className = `rp-chip hr-state hr-state-${CHIP[word] || 'unknown'}`;
+    chip.className = `rp-chip hr-state hr-state-${CHIP[word] || 'off'}`;
     setText(chip, word);
     setText(what, a.error || scriptWord(a));
     setText(sched, a.scheduleText || 'no schedule');

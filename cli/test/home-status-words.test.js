@@ -1,6 +1,6 @@
 /**
  * PRO179 guard for the bug kind "unexplained-status": every non-ok state Home shows (failed, off, late, unknown,
- * waiting, not monitored, and each running-strip state) must come with a plain reason string, and every strip count
+ * waiting, never run, link only, and each running-strip state) must come with a plain reason string, and every strip count
  * must name its unit. Synthetic bakery data only.
  */
 import { test } from 'node:test';
@@ -23,6 +23,7 @@ const SAMPLES = {
   unknown: { ok: null, late: false, lastRun: null, detail: 'oven.json has no time in "state"', sources: [{ type: 'json-file', ok: null, detail: 'oven.json has no time in "state"' }] },
   waiting: { ok: true, late: false, lastRun: ago(5), waiting: { text: 'flour limit until 14:00' }, detail: 'x', sources: [] },
   outdated: { ok: null, outdated: true, late: false, lastRun: ago(180), detail: 'x', sources: [{ type: 'gh-workflow', ok: null, outdated: true, detail: 'a later commit to main did not rebuild this (it failed on abc1234: Proof the dough)' }] },
+  neverRun: { ok: null, late: false, lastRun: null, neverRun: true, detail: 'no runs of "Bake" on main yet', sources: [] },
   unmonitored: { ok: null, late: false, notMonitored: true, reason: 'runs by hand', detail: 'x', sources: [] },
 };
 
@@ -54,6 +55,12 @@ test('"never seen" is replaced by plain words', () => {
   assert.equal(noRunWords(SAMPLES.off, 'off'), 'never ran');
   assert.equal(noRunWords(SAMPLES.unknown, 'unknown'), 'no run recorded yet');
   assert.equal(noRunWords({ sources: [] }, 'unknown'), 'no live status');
+  assert.equal(noRunWords(SAMPLES.neverRun, 'neverRun'), 'never run');
+  assert.equal(noRunWords({ ...SAMPLES.neverRun, sinceLogin: true }, 'neverRun'), 'not run since login');
+  assert.equal(noRunWords(SAMPLES.unmonitored, 'unmonitored'), 'link only');
+  assert.equal(reasonFor(SAMPLES.neverRun, NOW), 'It has never run: no runs of "Bake" on main yet.');
+  assert.equal(reasonFor({ ...SAMPLES.neverRun, sinceLogin: true }, NOW), 'It has not run since login.');
+  assert.equal(reasonFor(SAMPLES.unmonitored, NOW), 'Link only: runs by hand.');
 });
 
 test('the health line names the jobs, failed first, and caps at two', () => {

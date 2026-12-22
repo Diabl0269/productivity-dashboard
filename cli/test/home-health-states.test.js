@@ -1,5 +1,5 @@
 /**
- * AGE196: status readers for hooks and skills (hook-installed, file-exists), "not monitored" with a reason instead of
+ * AGE196: status readers for hooks and skills (hook-installed, file-exists), "link only" with a reason instead of
  * "unknown", the per-box health rollup of the map, the fold set behind "collapse all", and the guard that no `status`
  * of type none goes without `monitored: false` and a reason. Synthetic bakery data only.
  */
@@ -73,13 +73,13 @@ test('file-exists: a present skill file is ok, a missing one fails', async () =>
   assert.match(gone.detail, /does not exist/);
 });
 
-test('none with a reason is "not monitored" in words, never "unknown"; a real source beside it still decides', async () => {
+test('none with a reason is "link only" in words, never "unknown"; a real source beside it still decides', async () => {
   const r = await readStatus({ type: 'none', monitored: false, reason: 'no live status by design: console link only' });
   assert.equal(r.notMonitored, true);
-  assert.match(r.detail, /no live status \(not monitored\): no live status by design/);
+  assert.match(r.detail, /no live status \(link only\): no live status by design/);
   const joined = joinStatus([r]);
   assert.equal(healthState(joined), 'unmonitored');
-  assert.equal(HEALTH_STATES.unmonitored.label, 'not monitored');
+  assert.equal(HEALTH_STATES.unmonitored.label, 'link only');
   assert.equal(HEALTH_STATES.unmonitored.problem, false);
   assert.equal(joined.reason, 'no live status by design: console link only');
   // a "none" without a reason is still not "unknown": it says the config does not give one

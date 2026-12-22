@@ -35,7 +35,7 @@ export function partitionJobs(entries = [], agents = []) {
 }
 
 export function jobStateWord(agent) {
-  if (!agent) return 'unknown';
+  if (!agent) return 'not loaded';
   if (agent.error) return 'unreadable';
-  return agent.state || 'unknown';
+  return agent.state || 'unreadable';
 }

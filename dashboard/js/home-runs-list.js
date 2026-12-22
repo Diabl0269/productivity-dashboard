@@ -30,7 +30,8 @@ const STATE_HELP = {
   outdated: 'Its last run failed, but a later commit to the branch did not run it again, so it is neither red nor green.',
   failed: 'Its last run failed.',
   off: 'It is not loaded, so it will not run.',
-  unmonitored: 'Deliberately not watched: the reason is shown on the row. This is a choice in the config, not a missing reading.',
+  neverRun: 'Nothing has run it yet, so there is no result to show.',
+  unmonitored: 'Link only, no live status: the reason is shown on the row. This is a choice in the config, not a missing reading.',
   unknown: 'The tracker cannot tell from what the config points at.',
   checking: 'Still being read; it fills in by itself.',
 };

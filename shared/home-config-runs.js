@@ -11,7 +11,7 @@ import { normRun } from './automation-run.js';
 
 export const AUTOMATION_KINDS = ['launchd', 'cron', 'hook', 'ci', 'skill', 'file', 'inside'];
 export const AUTOMATION_STATUS_TYPES = ['json-file', 'log-tail', 'launchctl', 'gh-workflow', 'mtime', 'hook-installed', 'file-exists', 'none'];
-export const SERVICE_STATUS_TYPES = ['gh-workflow', 'http', 'json-file', 'none'];
+export const SERVICE_STATUS_TYPES = ['gh-workflow', 'http', 'statuspage', 'json-file', 'none'];
 
 /** The group a row lands in when the config names none. */
 export const KIND_GROUPS = {
@@ -33,14 +33,16 @@ export const HEALTH_STATES = {
   outdated: { label: 'not rebuilt', problem: false },
   failed: { label: 'failed', problem: true },
   off: { label: 'off', problem: true },
-  unmonitored: { label: 'not monitored', problem: false },
+  neverRun: { label: 'never run', problem: false },
+  unmonitored: { label: 'link only', problem: false },
   unknown: { label: 'unknown', problem: false },
   checking: { label: 'checking', problem: false },
 };
 
-/** 'ok' | 'waiting' | 'outdated' | 'late' | 'failed' | 'off' | 'unmonitored' | 'unknown' | 'checking' for one result (cli/lib/automation-status.js).
+/** 'ok' | 'waiting' | 'outdated' | 'late' | 'failed' | 'off' | 'neverRun' | 'unmonitored' | 'unknown' | 'checking' for one result (cli/lib/automation-status.js).
  * 'waiting' (AGE207): it runs on time but holds its work for a stated reason (a usage limit), so it is not a problem.
- * 'outdated' (PRO195): its last run failed, but the branch has moved on without rebuilding it; not a problem either. */
+ * 'outdated' (PRO195): its last run failed, but the branch has moved on without rebuilding it; not a problem either.
+ * 'neverRun' (PRO222): nothing has run it yet (a workflow with no runs, a LaunchAgent not run since login); not a problem. */
 export function healthState(result) {
   if (!result || result.checking) return 'checking';
   if (result.notMonitored) return 'unmonitored'; // AGE196: a deliberate state with a reason, not "unknown"
@@ -50,6 +52,7 @@ export function healthState(result) {
   if (result.late) return 'late';
   if (result.outdated) return 'outdated';
   if (result.ok === true) return 'ok';
+  if (result.neverRun) return 'neverRun';
   return 'unknown';
 }
 
@@ -79,7 +82,7 @@ export function relTime(isoText, now = Date.now()) {
   return diff > 0 ? `in ${span}` : `${span} ago`;
 }
 
-export const STATUS_KEYS = ['type', 'name', 'path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'branch', 'event', 'url', 'okPattern', 'failPattern', 'match', 'maxAgeMin', 'settings', 'logPath', 'logMatch', 'monitored', 'reason'];
+export const STATUS_KEYS = ['type', 'name', 'path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'branch', 'event', 'url', 'okPattern', 'failPattern', 'match', 'maxAgeMin', 'settings', 'logPath', 'logMatch', 'writes', 'monitored', 'reason'];
 /** What each status type needs, beyond `type`. */
 const NEEDS = {
   'json-file': ['path'],
@@ -90,6 +93,7 @@ const NEEDS = {
   'hook-installed': ['path'],
   'file-exists': ['path'],
   http: ['url'],
+  statuspage: ['url'],
   none: [],
 };
 const LABEL_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -135,7 +139,7 @@ function normStatus(raw, where, errors, types) {
   }
   unknownKeys(raw, STATUS_KEYS, where, errors);
   const out = { type: raw.type };
-  for (const key of ['name', 'path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'url', 'settings', 'logPath', 'reason']) {
+  for (const key of ['name', 'path', 'field', 'okField', 'reasonField', 'label', 'repo', 'workflow', 'branch', 'event', 'url', 'settings', 'logPath', 'writes', 'reason']) {
     const v = strOrNull(raw, key, where, errors);
     if (v !== null) out[key] = key === 'name' ? v.trim() : v;
   }
