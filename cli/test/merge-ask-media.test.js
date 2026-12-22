@@ -93,6 +93,12 @@ test('a waiting-on line pointing Tal at a check is refused (FRO2683)', () => {
   assert.equal(bareWaitError('Claude: run check 2 on AB1'), '');
 });
 
+test('a waiting-on line naming a design board needs the board link (FRO2792)', () => {
+  assert.match(bareWaitError("Tal: pick on AB1's design board (where the lanes go)"), /claude\.ai\/artifact/);
+  assert.equal(bareWaitError('Tal: pick on the design board https://claude.ai/artifact/Synthetic1'), '');
+  assert.equal(bareWaitError('Claude: redraw the design board'), '');
+});
+
 test('a linked check with something to play counts as the thing a heard question judges (FRO2683)', () => {
   const ask = extra => addAsk({ id: 'A1' }, {
     text: 'Which sounds most like a frog?', options: ['A: low', 'B: lower'],
