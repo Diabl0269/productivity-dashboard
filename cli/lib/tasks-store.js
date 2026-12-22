@@ -17,7 +17,7 @@
  */
 
 import { dataRoot } from './io.js';
-import { readTasksDoc, writeTasksDoc, acquireTasksLock, assertTasksLock, releaseTasksLock } from '../../shared/tasks-files.js';
+import { readTasksDoc, writeTasksDoc, acquireTasksLock, assertTasksLock, holdsTasksLock, releaseTasksLock } from '../../shared/tasks-files.js';
 import { validateTasksDoc, normalizeTasksDoc } from './schema.js';
 import { nextTaskId } from '../../shared/task-ids.js';
 
@@ -42,8 +42,22 @@ export function load() {
   return read();
 }
 
-/** Load the document only to read it. Never waits for a writer, and save() refuses to write it back. */
+/**
+ * Load the document only to read it: takes no lock, and save() refuses to write it back.
+ * A save writes ticket files before the index, so a read in the middle can meet a ticket that already points
+ * at one the index does not list yet. A copy that fails is therefore read once more with the writers held off.
+ */
 export function read() {
+  if (holdsTasksLock(dataRoot())) return readValid();
+  try {
+    return readValid();
+  } catch {
+    lockForSave();
+    try { return readValid(); } finally { releaseTasksLock(dataRoot()); }
+  }
+}
+
+function readValid() {
   const doc = normalizeTasksDoc(readTasksDoc(dataRoot()));
   const result = validateTasksDoc(doc);
   if (!result.valid) {

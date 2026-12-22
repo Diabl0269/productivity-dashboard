@@ -150,6 +150,40 @@ test('reading never waits for a writer', async () => {
   await slow.finish();
 });
 
+test('a read in the middle of a save waits for it instead of calling the tracker broken', async () => {
+  const dir = splitHome();
+  // The first half of a save that adds a parent and links a ticket to it: the ticket file is written, the index is not.
+  const indexFile = path.join(dir, 'tasks.d', 'index.json');
+  const index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
+  const id = index.sections.flatMap((s) => s.tasks)[0];
+  const file = (t) => path.join(dir, 'tasks.d', 'tickets', `${t}.json`);
+  const ticket = JSON.parse(fs.readFileSync(file(id), 'utf8'));
+  acquireTasksLock(dir);
+  fs.writeFileSync(file('T9001'), JSON.stringify({ id: 'T9001', title: 'New blocker', checked: false, priority: 'medium', created: '2026-01-12', updated: null, subtasks: [] }));
+  fs.writeFileSync(file(id), JSON.stringify({ ...ticket, blockedBy: ['T9001'] }));
+  const reader = ch(dir, 'get', id, '--json');
+  await sleep(1500);
+  index.sections[0].tasks.push('T9001');
+  fs.writeFileSync(indexFile, JSON.stringify(index));
+  releaseTasksLock(dir);
+  const res = await reader.done;
+  assert.equal(res.code, 0, res.err);
+  assert.deepEqual(JSON.parse(res.out).blockedBy, ['T9001']);
+});
+
+test('restore waits for a writer', async () => {
+  const dir = splitHome();
+  const made = JSON.parse((await ch(dir, 'backup', '--json').done).out);
+  const slow = slowWriter(dir, 'Edited, then restored over');
+  await slow.loaded;
+  const restore = ch(dir, 'restore', made.name);
+  await sleep(1500);
+  assert.equal(restore.p.exitCode, null, 'restore waits');
+  assert.equal((await slow.finish()).code, 0);
+  assert.equal((await restore.done).code, 0, restore.err);
+  assert.equal(titles(dir).includes('Edited, then restored over'), false);
+});
+
 test('lint --fix waits for a writer instead of saving over it', async () => {
   const dir = splitHome();
   const slow = slowWriter(dir, 'Edited before lint');

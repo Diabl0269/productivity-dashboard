@@ -7,7 +7,7 @@
 import fs from 'fs';
 import path from 'path';
 import { dataRoot } from './io.js';
-import { readTasksText, writeTasksDoc, tasksLayout, singlePath, splitDir } from '../../shared/tasks-files.js';
+import { readTasksText, withTasksLock, writeTasksDoc, tasksLayout, singlePath, splitDir } from '../../shared/tasks-files.js';
 
 export function backupDir() {
   return path.join(dataRoot(), '.backup', 'tasks');
@@ -83,7 +83,7 @@ export function restoreTasksBackup(name) {
   }
   const text = fs.readFileSync(src, 'utf8');
   const root = dataRoot();
-  writeTasksDoc(root, JSON.parse(text), { text });
+  withTasksLock(root, () => writeTasksDoc(root, JSON.parse(text), { text }));
   return { name: base, path: tasksLayout(root) === 'split' ? splitDir(root) : singlePath(root) };
 }
 
