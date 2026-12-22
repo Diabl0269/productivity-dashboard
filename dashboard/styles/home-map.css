@@ -238,3 +238,63 @@
 .hmm-work-switch[aria-checked="true"] .hmm-work-track { background: var(--accent); }
 .hmm-work-switch[aria-checked="true"] .hmm-work-track i { transform: translateX(12px); }
 @media (prefers-reduced-motion: reduce) { .hmm-work-track, .hmm-work-track i { transition: none; } }
+
+/* PRO225: a group drawn as the app's window (home-map-window.js) and the faint drawing in each panel (home-map-panels.js) */
+.hmm-window { position: absolute; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); pointer-events: none; }
+.hmm-rule { position: absolute; padding: 5px 2px 0; border-top: 1px dashed var(--border); font-size: 12px; line-height: 14px; color: var(--text-secondary); pointer-events: none; }
+.hmm-f-panel { border-radius: 7px; }
+.hmm-f-panel .hmm-head { top: 7px; }
+.hmm-f-panel .hmm-what { top: 28px; }
+.hmm-f-panel .hmm-stats { top: auto; bottom: 5px; }
+.hmm-head .hmm-stats-side { position: static; flex: 1 1 0; min-width: 0; justify-content: flex-end; }
+/* An empty first item: a lone count that does not fit then wraps out of sight too, never half a word. */
+.hmm-head .hmm-stats-side::before { content: ""; width: 0; height: 18px; }
+.hmm-head:has(.hmm-stats-side) .hmm-name { flex: 0 1 auto; }
+.hmm-head:has(.hmm-stats-side) .hmm-run { margin-left: 0; }
+.hmm-window ~ .hmm-box .hmm-stats-side + .hmm-run:not(.hmm-on) { display: none; }
+.hmm-f-strip .hmm-head { top: 7px; }
+.hmm-f-flat { border-radius: 7px; }
+.hmm-f-flat .hmm-head { right: auto; width: 158px; top: 50%; margin-top: -10px; }
+.hmm-f-flat .hmm-stats { top: 50%; right: auto; width: 158px; margin-top: 2px; }
+.hmm:not(.hmm-nowork) .hmm-f-flat:not(.hmm-compact) .hmm-head { margin-top: -20px; }
+.hmm-f-flat.hmm-compact .hmm-head { width: 194px; }
+.hmm-f-strip.hmm-compact .hmm-head { top: 50%; margin-top: -10px; }
+.hmm-f-flat .hmm-what { top: 50%; left: 190px; margin-top: -9px; }
+.hmm-window ~ .hmm-box .hmm-mini { font-size: 12px; padding: 0 7px !important; }
+
+.hmp { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; border-radius: inherit; }
+.hmp-fill { transition: opacity var(--hm-motion) ease; }
+.hmm:not(.hmm-nowork) .hmp-fill { opacity: 0; }
+.hmp-soft { fill: var(--text-tertiary); opacity: .22; }
+.hmp-solid { fill: var(--text-tertiary); opacity: .6; }
+.hmp-edge { fill: none; stroke: var(--text-tertiary); stroke-width: 1; opacity: .5; }
+.hmp-line { stroke: var(--text-tertiary); stroke-width: 1; opacity: .35; }
+.hmp-wire { fill: none; stroke: var(--text-tertiary); stroke-width: 2; opacity: .55; }
+.hmp-accent { fill: var(--accent); opacity: .7; }
+.hmp-accent-edge { fill: none; stroke: var(--accent); opacity: .7; }
+.hmp-play { stroke: var(--accent); stroke-width: 1.5; opacity: .7; }
+
+/* The parts look like what the panel holds: toolbar buttons, wired modules, messages, clips */
+.hmm-p-toolbar .hmm-mini { background: transparent; border-color: transparent; }
+.hmm-p-toolbar .hmm-mini:hover { background: var(--surface-4); }
+.hmm-p-toolbar .hmm-mini::before { content: ""; flex: none; width: 13px; height: 13px; border-radius: 4px; background: var(--surface-4); border: 1px solid var(--text-tertiary); }
+.hmm-p-list .hmm-mini { background: transparent; border-color: transparent; }
+.hmm-p-list .hmm-mini:hover { background: var(--surface-4); }
+.hmm-p-list .hmm-mini::before { content: ""; flex: none; border: 4px solid transparent; border-top: 5px solid var(--text-tertiary); border-bottom: 0; }
+.hmm-p-canvas::before {
+  content: ""; position: absolute; inset: 48px 6px 6px; pointer-events: none;
+  background: radial-gradient(circle, var(--border) 1px, transparent 1.2px) 0 0 / 16px 16px;
+  transition: opacity var(--hm-motion) ease;
+}
+.hmm:not(.hmm-nowork) .hmm-p-canvas::before { opacity: .35; } /* epic lines are read there */
+.hmm-p-canvas .hmm-mini::before, .hmm-p-canvas .hmm-mini::after {
+  content: ""; position: absolute; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--surface-2); border: 1.5px solid var(--text-tertiary);
+}
+.hmm-p-canvas .hmm-mini::before { left: -4px; }
+.hmm-p-canvas .hmm-mini::after { right: -4px; }
+.hmm-p-canvas .hmm-more { background: var(--surface-2); }
+.hmm-p-chat .hmm-mini { border-radius: 10px 10px 10px 2px; }
+.hmm-p-chat .hmm-mini:nth-of-type(odd) { border-radius: 10px 10px 2px 10px; }
+.hmm-p-tracks .hmm-mini { border-left: 3px solid var(--text-tertiary); border-radius: 3px; }
+.hmm-p-toolbar .hmm-mini.hmm-sel, .hmm-p-list .hmm-mini.hmm-sel { border-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .hmp-fill, .hmm-p-canvas::before { transition: none; } }

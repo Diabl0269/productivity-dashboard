@@ -103,7 +103,12 @@ export function buildCables(layout, config) {
       span.dataset.b = l.b;
       span.dataset.dir = Math.abs(route.x2 - route.x1) >= Math.abs(route.y2 - route.y1) ? 'h' : 'v'; // beside the line, never on it
       const len = Math.hypot(route.x2 - route.x1, route.y2 - route.y1);
-      const t = behind ? Math.min(0.5, 30 / Math.max(len, 1)) : 0.5;
+      let t = behind ? Math.min(0.5, 30 / Math.max(len, 1)) : 0.5;
+      const band = layout.window?.rule ? layout.window.rule.y + 9 : 0; // PRO225: an arrow out of the strip says its verb in the free row above it
+      if (band > Math.min(route.y1, route.y2) && band < Math.max(route.y1, route.y2)) {
+        t = (band - route.y1) / (route.y2 - route.y1);
+        span.dataset.dir = 'v';
+      }
       span.style.left = `${Math.round(route.x1 + (route.x2 - route.x1) * t)}px`;
       span.style.top = `${Math.round(route.y1 + (route.y2 - route.y1) * t)}px`;
       span.style.maxWidth = `${Math.round(Math.max(96, Math.min(220, len)))}px`;

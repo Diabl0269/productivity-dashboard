@@ -8,6 +8,7 @@
 
 import { LINE as EPIC_LINE } from './home-map-layout.js';
 import { buildCables } from './home-map-cables.js';
+import { panelArt } from './home-map-panels.js';
 import { getBoxHealth } from './home-health-data.js';
 import { boxHealthWords } from '../../shared/home-box-health.js';
 import { mapStats, boxEpics, readinessById, epicRun, pageState } from './home-map-data.js';
@@ -79,8 +80,28 @@ function px(node, r, origin = { x: 0, y: 0 }) {
   node.style.height = `${r.h}px`;
 }
 
+/** PRO225: the shape of a box in the window layout, and the panel it stands for. */
+function formClasses(b) {
+  if (!b.form) return '';
+  return ` hmm-f-${b.form}${b.compact ? ' hmm-compact' : ''}${b.panel ? ` hmm-p-${b.panel}` : ''}`;
+}
+
+/** PRO225: the outline of the app's window, and the line above what is never on screen in it. Decoration only. */
+function windowFrame(win) {
+  const frame = el('div', 'hmm-window');
+  px(frame, win.frame);
+  const out = [frame];
+  if (win.rule) {
+    const rule = el('div', 'hmm-rule', win.rule.w < 860 ? 'Not on screen' : 'Not on screen in the app');
+    px(rule, { ...win.rule, h: 18 });
+    out.push(rule);
+  }
+  for (const node of out) node.setAttribute('aria-hidden', 'true');
+  return out;
+}
+
 function buildBox(b, kind, handlers) {
-  const box = el('div', `hmm-box hmm-k-${kind}${kind === 'area' || !b.kids ? ' hmm-leaf' : ''}${b.box.rest ? ' hmm-rest' : ''}${b.chip ? ' hmm-chip' : ''}`);
+  const box = el('div', `hmm-box hmm-k-${kind}${kind === 'area' || !b.kids ? ' hmm-leaf' : ''}${b.box.rest ? ' hmm-rest' : ''}${b.chip ? ' hmm-chip' : ''}${formClasses(b)}`);
   box.dataset.id = b.id;
   px(box, b.rect);
   const hit = el('button', 'hmm-hit');
@@ -99,10 +120,12 @@ function buildBox(b, kind, handlers) {
   const health = el('i', 'hmm-health'); // AGE196: automations and services of this box (green, amber, red)
   health.hidden = true;
   head.append(name, health, book, run);
-  box.append(hit, head);
+  const art = panelArt(b);
+  box.append(hit, ...(art ? [art] : []), head);
   const refs = { el: box, hit, name, book, health, run, runN: run.lastChild, b, minis: new Map(), stats: null, what: null, lines: null };
   if (b.showWhat) box.appendChild(refs.what = el('div', 'hmm-what', b.box.what));
-  box.appendChild(refs.stats = el('div', 'hmm-stats'));
+  refs.stats = el('div', `hmm-stats${b.side ? ' hmm-stats-side' : ''}`);
+  if (b.side) head.insertBefore(refs.stats, run); else box.appendChild(refs.stats); // beside the name: it takes the room the name leaves
   if (kind === 'system' && b.kids) {
     box.appendChild(el('div', b.chip ? 'hmm-foot hmm-foot-chip' : 'hmm-foot', b.chip ? 'click to open' : `${plural(b.kids, 'area')} inside · click to open`));
   }
@@ -123,8 +146,8 @@ function buildBox(b, kind, handlers) {
     refs.minis.set(m.id, { el: mini, dot, n, m, health: mHealth });
   }
   for (const r of refs.minis.values()) box.appendChild(r.el);
-  if (b.more) {
-    const more = el('span', 'hmm-more', `+${b.more} more`);
+  if (b.more && b.moreRect) { // no place for it in a very low box: its label still says how many are inside
+    const more = el('span', 'hmm-more', b.minis.length ? `+${b.more} more` : plural(b.more, 'part'));
     px(more, b.moreRect, b.rect);
     box.appendChild(more);
   }
@@ -174,6 +197,7 @@ export function buildLayer(layout, config, handlers) {
   const layer = el('div', 'hmm-layer');
   layer.dataset.kind = layout.kind;
   const { svg, labels, arrows, talks } = buildCables(layout, config);
+  if (layout.window) layer.append(...windowFrame(layout.window));
   layer.appendChild(svg);
   const boxes = new Map();
   for (const b of layout.boxes) {

@@ -89,6 +89,23 @@ export function rect(obj, key, where, errors) {
   return v.slice();
 }
 
+/** Optional place in a window (PRO225): [column, row, columns, rows] in whole numbers, or "off" (not on screen). */
+export function slot(obj, key, where, errors) {
+  const v = obj[key];
+  if (v === 'off') return v;
+  const ok = Array.isArray(v) && v.length === 4 && v.every(n => Number.isInteger(n) && n >= 0 && n <= 40) && v[2] > 0 && v[3] > 0;
+  if (ok) return v.slice();
+  problem(errors, where, key, 'should be four whole numbers [column, row, columns, rows], or "off"', v);
+  return null;
+}
+
+/** Optional choice from a fixed list. */
+export function oneOf(obj, key, choices, where, errors) {
+  if (choices.includes(obj[key])) return obj[key];
+  problem(errors, where, key, `should be one of ${choices.join(', ')}`, obj[key]);
+  return null;
+}
+
 /** Required id: text that is safe in a URL. Returns null (and a problem) when unusable. */
 export function id(obj, where, errors) {
   const v = obj.id;
