@@ -94,13 +94,16 @@ test('case 1: a plain check and its "Try on branch" twin of one review become th
   const app = path.join(home, 'wt', 'demo-branch', 'build', 'Demo.app');
   fs.mkdirSync(path.join(app, 'Contents', 'MacOS'), { recursive: true });
   fs.writeFileSync(path.join(app, 'Contents', 'MacOS', 'x'), 'x');
-  const args = [PLAIN, ...TWO(home), '--held-pr', 'the reviewer decides by ear', '--try-steps', STEPS, '--build-app', app];
+  fs.writeFileSync(ev(home, 'still.png'), 'x');
+  const args = [PLAIN, ...TWO(home), '--check-image', `1=${ev(home, 'still.png')}`, '--check-link', '1=https://example.com/board', '--held-pr', 'the reviewer decides by ear', '--try-steps', STEPS, '--build-app', app];
   const r = review(home, ...args);
   assert.equal(r.status, 0, r.out);
   const { checks } = taskOf(home, 'FRO9');
   assert.equal(checks.length, 1, JSON.stringify(checks));
   assert.match(checks[0].text, /^FRO1: Try on branch feat\/demo-branch: .*Which take has the clearer bass: old, new or same\? Then reply merge or keep held\.$/);
   assert.equal(checks[0].clips.length, 2);
+  assert.match(checks[0].image, /still\.png$/);
+  assert.ok(checks[0].link, 'the plain check\'s board stays');
   assert.equal(checks[0].heldPr.branch, 'feat/demo-branch');
   const again = review(home, ...args);
   assert.equal(again.status, 0, `the same review again is no repeat: ${again.out}`);
@@ -118,7 +121,22 @@ test('case 2: a pick asked on a sibling, open or answered, is refused as a check
     const r = run(home, 'ask', 'FRO1', PICK_CHECK, '--option', 'A: x', '--option', 'B: y', '--details', 'On the Shape card, click a dot label and try each of the three ways to remove it.', '--video', ev(home, 'clip.mp4'));
     assert.notEqual(r.status, 0);
     assert.match(r.out, state.state ? /already have answered/ : /--same-as FRO2/);
+    home = makeHome(parts);
+    refused(home, review(home, 'In the Mixer panel, is the meter readable at a glance?', '--ask', PICK_CHECK, '--ask-details', 'On the Shape card, click a dot label and try each of the three ways to remove it.'), /--ask .*FRO2 already asks/);
   }
+});
+
+test('case 2: a pick check that repeats an open question of the epic can still be linked with --same-judgement', () => {
+  const text = PICK_CHECK.replace('looks clearest', 'looks the clearest');
+  const parts = { FRO9: { asks: [ask(PICK_CHECK)] } };
+  let home = makeHome(parts);
+  refused(home, review(home, text), /pass --same-judgement/);
+  home = makeHome(parts);
+  const r = review(home, text, '--same-judgement');
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(taskOf(home, 'FRO9').asks[0].checkRefs, [{ id: 'FRO9', text: `FRO1: ${text}` }]);
+  home = makeHome(parts);
+  refused(home, addCheck(home, text), /FRO9 already asks/);
 });
 
 test('case 2 allowed: another pick in the epic, and a look at the built pick', () => {
@@ -191,6 +209,9 @@ test('the same words about another thing are not a repeat', () => {
   assert.equal(sameCheck(c('In Theme One, every number on the strips sits centred in its field'), c('In Theme Two, every number on the strips sits centred in its field')), false);
   assert.equal(sameCheck(c('Listen to the clip: does ours read as a drone?', 'T/a.wav'), c('Listen to the clip: does ours read as a gong?', 'T/b.wav')), false);
   assert.equal(samePick('Which R9 bell is closer to the real one: A, B or none?', { text: 'Which R6 bell is closer to the real one: A, B or none?' }), false);
+  const heldQ = absorbIntoHeld(`Try on branch x: ${STEPS.replace(' Then reply', ' Is the kick still loud? Then reply')}`, [{ text: PLAIN }, { text: PLAIN }]);
+  assert.match(heldQ.text, /Is the kick still loud\? Which take has the clearer bass: old, new or same\? Then reply/, 'a held check with its own question gets the other one too');
+  assert.equal(heldQ.dropped.length, 1);
   assert.deepEqual(absorbIntoHeld(`Try on branch x: ${STEPS}`, [{ text: 'In the Mixer panel, is the meter readable?' }]).dropped, []);
 });
 

@@ -428,7 +428,7 @@ export function listenCheckProblem(check) {
   return null;
 }
 
-// PRO224 (Tal: "not sure what's the check here"): with nothing attached, the text itself must say where to look.
+// PRO224: with nothing attached, the text itself must say where to look.
 const PLACE_RE = /\b(?:screens?|windows?|dialogs?|pages?|panels?|cards?|menus?|submenu|buttons?|tabs?|rows?|columns?|list|sidebar|toolbar|strip|header|footer|field|slider|knobs?|faders?|toggle|switch|chips?|icons?|tooltips?|popups?|popover|badge|label|canvas|graph|board|timeline|mixer|piano roll|transport|track|lane|settings|dashboard|storybook|homepage|website|email|inbox|terminal|command|installer|account|microphone|mic|headphones|speakers?|airpods|bluetooth|controller|keyboard|trackpad|mouse|pointer|audio (?:device|interface)|phone|project|minimap|map|modules?|cables?|oscillator|filter|curve|cursor|playhead|box|notes?|dots?|blocks?|grid|editor|viewer|player|preset|theme|marker|epic|ticket|site|app|dock|notification|modal|table|chart|meter|macros?|library|search|status (?:bar|message|line)|pads?|ports?|plugins?|waveform|dropdown|select)\b/i;
 const NAMED_RE = /["'\u201c\u2018`][^"'\u201d\u2019`]{2,}["'\u201d\u2019`]|https?:\/\/|~?\/[\w.-]+\/|[a-z,;:)] (?!I\b)[A-Z][\w+-]+/;
 /** Why nobody could tell what a check (or needs-tal line) is about, or null. `check` = { text, project?, video?, audio?, image?, link? }. */
@@ -597,7 +597,7 @@ const JOINED_ONE_RE = new RegExp([
   String.raw`\b(?:already joined|joined in)\b`,
   String.raw`\bone (?:recording|clip|file) (?:in|with|of) (?:\d+|two|three|four|five|several) (?:parts|sounds|takes|versions)\b`,
 ].join('|'), 'i');
-// "pair.wav", "owl-AB.wav", "x-joined-a-b.wav", "drop-A-old-B-new.wav"; not "pair-1-real.wav" beside "pair-1-ours.wav".
+// "pair.wav", "demo-AB.wav", "x-joined-a-b.wav", "part-A-old-B-new.wav"; not "pair-1-real.wav" beside "pair-1-ours.wav".
 const JOINED_NAME_RE = /(?:^|[-_ ])joined(?=[-_ ]|$)|(?:^|[-_ ])(?:pair|ab)$/i;
 const JOINED_LETTERS_RE = /[-_ ]AB[-_ ]|[-_ ]A[-_ ].*[-_ ]B(?:[-_ ]|$)/;
 // "a-then-b.wav" can be one sound that changes, so the text must also speak of two things.
@@ -655,7 +655,7 @@ export function normalizeCheckInput(item) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj) || typeof obj.text !== 'string') {
     throw new Error('each check must be a string or an object with a text string');
   }
-  const out = { text: obj.text.replace(REASON_TAG_RE, '').trim() }; // PRO224: the reason tag is for the gate, not for Tal
+  const out = { text: obj.text.replace(REASON_TAG_RE, '').trim() }; // PRO224: the reason tag is for the gate, not for the reader
   for (const [key, check] of [['project', projectPathError], ['video', videoPathError], ['audio', audioPathError], ['image', checkImagePathError]]) {
     if (obj[key] === undefined || obj[key] === null || obj[key] === '') continue;
     const err = check(obj[key], `check ${key}`);

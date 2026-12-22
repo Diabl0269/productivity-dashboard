@@ -160,9 +160,9 @@ import { parseNeedsTalLine } from '../../shared/needs-tal-lines.js';
 import { REASON_TAG_RE } from '../../shared/ask-check-overlap.js';
 import { absorbIntoHeld } from '../../shared/check-repeats.js';
 import { unansweredPickBlock, UNANSWERED_PICK_ALLOWED } from '../../shared/pick-close-guard.js';
-import { openPrGate, inheritHeldCheckEvidence, NO_SYNTH_PROJECT } from '../lib/open-pr-gate.js';
+import { openPrGate, inheritHeldCheckEvidence, keepFoldedEvidence, NO_SYNTH_PROJECT } from '../lib/open-pr-gate.js';
 import { stampLinkedPr } from '../lib/late-held-pr.js';
-import { reviewOverlap, applyLinks, ticketAndEpic, checkRepeatMessage } from '../lib/ask-overlap.js';
+import { reviewOverlap, applyLinks, ticketAndEpic, checkRepeatMessage, reviewAskRepeatMessage } from '../lib/ask-overlap.js';
 import { addAsk, askByError, askLines, countAsks, asksNotice, openAskBlock, bareWaitError } from '../../shared/asks.js';
 import { cmdAsk, cmdAskEval, cmdAnswer, cmdAsks } from './tasks-asks.js';
 import { cmdInterpret } from './tasks-interpret.js';
@@ -1031,9 +1031,9 @@ function assertChecksClear(items, allow) {
 }
 
 /** PRO224: refuse a check that repeats another check, a pick asked elsewhere in the epic, or sums up per-item checks. */
-function assertChecksNotRepeated(doc, task, items, notSame) {
+function assertChecksNotRepeated(doc, task, items, notSame, opts) {
   if (notSame !== undefined) { if (!notSame.trim()) die('--not-same needs a reason: --not-same "<why these are different judgements>"'); return; }
-  const why = checkRepeatMessage(doc, task, items);
+  const why = checkRepeatMessage(doc, task, items, opts);
   if (why) die(why);
 }
 
@@ -1567,13 +1567,17 @@ function cmdReview(argv) {
     for (const [i, h] of values['not-same'] === undefined ? held.entries() : []) {
       const { text, dropped } = absorbIntoHeld(h.text, checkItems);
       if (!dropped.length) continue;
-      held[i] = inheritHeldCheckEvidence({ text }, [...dropped, ...own], { project: task.project });
+      held[i] = keepFoldedEvidence(inheritHeldCheckEvidence({ text }, [...dropped, ...own], { project: task.project }), dropped[0]);
       for (const d of dropped) checkItems.splice(checkItems.indexOf(d), 1);
       if (!values.json) print(`review: ${dropped.length} check(s) folded into the "Try on branch" check (same judgement)`);
     }
     checkItems.push(...held);
   }
-  assertChecksNotRepeated(doc, task, checkItems, values['not-same']);
+  assertChecksNotRepeated(doc, task, checkItems, values['not-same'], { linkable: true });
+  if (values['not-same'] === undefined) {
+    const asked = (values.ask || []).map(text => reviewAskRepeatMessage(doc, task, text)).find(Boolean);
+    if (asked) die(`review: ${asked}`);
+  }
   if (pr.held) {
     task.heldPr = pr.held;
     // PRO92: every check of this review is about a build of the unmerged PR's branch.

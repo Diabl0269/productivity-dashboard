@@ -23,7 +23,7 @@ const MEDIA_RE = /\b(project|video|audio|image)\s*=\s*(\S+)/gi;
 
 /**
  * `FRO1: needs-tal: hardware: x | video=a.mp4` -> { text: 'x', media: { video: 'a.mp4' } } (media only when present).
- * PRO224: the `hardware:` / `outside:` / `consent:` tag stays on the stored line (the proof gate needs it), not in what Tal reads.
+ * PRO224: the `hardware:` / `outside:` / `consent:` tag stays on the stored line (the proof gate needs it), not in the text shown.
  */
 export function parseNeedsTalLine(raw) {
   let body = String(raw).replace(ID_PREFIX, '').replace(BODY, '');

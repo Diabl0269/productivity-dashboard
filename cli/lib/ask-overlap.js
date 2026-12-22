@@ -94,8 +94,10 @@ function familyAsks(doc, task) {
  * the open checks of the ticket and its epic and with each other: a check that says the same (a held twin from the same review is folded in
  * by absorbIntoHeld), a summary over things that have their own check; and with the questions of the whole epic: a pick asked on a sibling ticket.
  * The same text again from the same ticket is a repeated review, not a repeat (addChecks skips it).
+ * `linkable`: the caller runs reviewOverlap next, which refuses or links (--same-judgement) a check that repeats an open
+ * question of the ticket or its epic, so those are left to it.
  */
-export function checkRepeatMessage(doc, task, items) {
+export function checkRepeatMessage(doc, task, items, { linkable = false } = {}) {
   const own = (text) => String(text).replace(new RegExp(`^${task.id}:\\s*`), '');
   const list = (items || []).map(i => ({ ...i, text: own(i.text) }));
   const fresh = list.map(i => i.text);
@@ -109,7 +111,8 @@ export function checkRepeatMessage(doc, task, items) {
     if (hit) lines.push(`"${clip(text)}" repeats ${hit.where}: "${clip(hit.text)}"`);
     const twin = list.slice(0, i).find(o => o.text !== text && sameCheck(list[i], o));
     if (twin) lines.push(`"${clip(text)}" repeats another check of this call: "${clip(twin.text)}"`);
-    const pick = familyAsks(doc, task).find(r => samePick(text, r.ask) && !(r.ask.checkRefs || []).some(c => own(c.text) === text));
+    const linked = linkable ? overlapsForCheck({ text, heldPr: list[i].heldPr }, askEntries(doc, task)).map(r => `${r.id}#${r.ask.key}`) : [];
+    const pick = familyAsks(doc, task).find(r => samePick(text, r.ask) && !(r.ask.state === 'open' && linked.includes(`${r.id}#${r.ask.n}`)) && !(r.ask.checkRefs || []).some(c => own(c.text) === text));
     if (pick) lines.push(`"${clip(text)}" asks the pick ${pick.id} already asks${pick.ask.answer ? ` (answered: ${clip(pick.ask.answer)})` : ''}: "${clip(pick.ask.text)}"`);
     const others = [...fresh.filter((_, j) => j !== i), ...stored.map(s => s.text)];
     const covered = summaryCovers(text, others);
@@ -127,6 +130,14 @@ export function checkRepeatMessage(doc, task, items) {
 export function askRepeatMessage(doc, task, ask) {
   const hit = familyAsks(doc, task).find(r => r.id !== task.id && r.ask.state === 'open' && samePick(ask.text, r.ask));
   return hit ? `${hit.id} already asks this pick: "${clip(hit.ask.text)}"\nShow both tickets on that one card with --same-as ${hit.id}, or add --not-same "<why>" if it is a different choice.` : '';
+}
+
+/** PRO224: the same for a `review --ask` question, which has no --same-as and no answeredBefore: open or answered, or ''. */
+export function reviewAskRepeatMessage(doc, task, text) {
+  const hit = familyAsks(doc, task).find(r => (r.id !== task.id || r.ask.text !== text) && samePick(text, r.ask));
+  if (!hit) return '';
+  const answer = hit.ask.answer ? ` (answered: ${clip(hit.ask.answer)})` : '';
+  return `--ask "${clip(text)}" asks the pick ${hit.id} already asks${answer}: "${clip(hit.ask.text)}"\n${answer ? 'Use that answer' : `Leave it out, or show both tickets on that card with ch tasks ask --same-as ${hit.id}`}; --not-same "<why>" if it is a different choice.`;
 }
 
 /** Add the refs of `links` (from reviewOverlap) to the open asks they name. */

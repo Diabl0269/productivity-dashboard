@@ -97,16 +97,18 @@ const lastQuestion = (text) => (bare(text).match(/[^.!?]+\?/g) || []).pop()?.tri
 
 /**
  * One review call with a held PR posts the plain check and its "Try on branch X: ..." twin: keep the held one, with
- * the plain one's question in it. Returns { text, dropped }: the held text to post and the plain checks it replaces.
+ * the plain one's question in it. Only the first match is folded, so no second check's evidence is lost: another one is
+ * then refused as a repeat. Returns { text, dropped }: the held text to post and the plain check it replaces ([] or one).
  */
 export function absorbIntoHeld(heldText, plain) {
-  const dropped = (plain || []).filter(p => sameCheck({ text: p.text }, { text: heldText }));
+  const dropped = (plain || []).filter(p => sameCheck({ text: p.text }, { text: heldText })).slice(0, 1);
   let held = heldText;
-  const question = dropped.map(p => lastQuestion(p.text)).find(Boolean);
-  if (question && !held.includes('?')) {
+  const question = dropped.length ? lastQuestion(dropped[0].text) : '';
+  const asked = lastQuestion(held);
+  if (question && !(asked && (held.includes(question) || sameJudgement(asked, question)))) {
     const tail = HELD_TAIL.exec(held);
     const body = (tail ? held.slice(0, tail.index) : held).replace(/[\s.]+$/, '');
-    held = `${body}. ${question}${tail ? ' Then reply merge or keep held.' : ''}`;
+    held = `${body}${body.endsWith('?') ? '' : '.'} ${question}${tail ? ' Then reply merge or keep held.' : ''}`;
   }
   return { text: held, dropped };
 }
