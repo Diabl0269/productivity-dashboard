@@ -29,7 +29,7 @@
  *   - an open ticket whose `waitingOn` names Tal (key W)
  * needs-tal Unverified lines are not asks: they roll up as checks on the epic's review card.
  * Rows with the same question (normalized text) or joined by `sameAs` show as one card
- * (groupAsks); answering one answers them all.
+ * (groupAsks), as does a waiting-on line about another ticket's question (PRO233); answering one answers them all.
  *
  * Answering records a decision and clears waitingOn. On a finished ticket (ticked, done / archived, or
  * open with no live run: PRO102) a free-text answer adds a review note instead, which is filed as a
@@ -528,9 +528,16 @@ export function normalizeQuestion(text) {
   return String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[\s?.!]+$/, '');
 }
 
+/** Does the waiting-on row `w` wait for the question `q`? Same design board, or it names q's ticket and a pick. */
+function waitsFor(w, q) {
+  const boards = boardsOf(w);
+  if (boardsOf(q).some(b => boards.includes(b))) return true;
+  return /\bpick\b/i.test(w.text) && new RegExp(`\\b${q.id}\\b`).test(w.text);
+}
+
 /**
- * One card per question: rows with the same normalized text, or joined by `sameAs` (an ask on
- * one ticket naming another ticket), merge. Each card is its first row plus `members` (every
+ * One card per question: rows with the same normalized text, joined by `sameAs` (an ask on
+ * one ticket naming another ticket), or a waiting-on row about another row's question (PRO233), merge. Each card is its first row plus `members` (every
  * row) and `ids` (their tickets); options, media and details come from the first member that
  * has them. Order follows `rows`.
  */
@@ -548,12 +555,23 @@ export function groupAsks(rows) {
     const j = rows.findIndex(x => x.id === r.sameAs);
     if (j >= 0) union(i, j);
   });
+  // PRO233: a hand-set waiting-on line that names a question's board, or "<ticket>'s pick", is that question.
+  // It joins one question only, so two real questions on one board stay two cards.
+  rows.forEach((r, i) => {
+    if (r.kind !== 'waiting') return;
+    const j = rows.findIndex(q => q.kind !== 'waiting' && q.id !== r.id && waitsFor(r, q));
+    if (j >= 0) union(i, j);
+  });
   const cards = new Map();
   rows.forEach((r, i) => {
     const root = find(i);
     if (!cards.has(root)) cards.set(root, { ...r, members: [], ids: [] });
     const card = cards.get(root);
-    card.members.push(r);
+    // The question leads the card and is answered first, never a waiting-on line about it.
+    if (card.kind === 'waiting' && r.kind !== 'waiting') {
+      for (const k of ['id', 'title', 'section', 'key', 'kind', 'text', 'at', 'legacy']) card[k] = r[k];
+      card.members.unshift(r);
+    } else card.members.push(r);
     if (!card.tag?.area && r.tag?.area) card.tag = r.tag;
     if (!card.ids.includes(r.id)) card.ids.push(r.id);
     for (const k of ['options', 'recommend', 'details', 'media', 'evalRun', 'mergePr', 'by', 'readBy', 'noMedia']) if (card[k] == null && r[k] != null) card[k] = r[k];
