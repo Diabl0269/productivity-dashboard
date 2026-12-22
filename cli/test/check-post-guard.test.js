@@ -187,6 +187,7 @@ test('case 5: a check or needs-tal line that says nowhere to look is refused; th
 
 test('the same words about another thing are not a repeat', () => {
   const c = (text, audio) => ({ text, audio });
+  assert.equal(sameCheck(c('In the Mixer panel, press Play on the Echo card. Does the tail fade out softly?'), c('In the Mixer panel, press Play on the Echo card. Is the tail fading out softly?')), true, 'only the sentence start differs');
   assert.equal(sameCheck(c('In Theme One, every number on the strips sits centred in its field'), c('In Theme Two, every number on the strips sits centred in its field')), false);
   assert.equal(sameCheck(c('Listen to the clip: does ours read as a drone?', 'T/a.wav'), c('Listen to the clip: does ours read as a gong?', 'T/b.wav')), false);
   assert.equal(samePick('Which R9 bell is closer to the real one: A, B or none?', { text: 'Which R6 bell is closer to the real one: A, B or none?' }), false);

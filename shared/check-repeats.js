@@ -15,7 +15,9 @@ import { asksForPick, isPickCheckText } from './review.js';
 
 const ID_RE = /^[A-Za-z]{1,8}\d+:\s*/;
 const bare = (text) => String(text ?? '').replace(ID_RE, '').trim();
-const tokens = (text) => bare(text).replace(HELD_LEAD, '').replace(HELD_TAIL, '').match(/[\p{L}\p{N}]+/gu) || [];
+// The capital that only starts a sentence is dropped, so a capital left in a token marks a name.
+const tokens = (text) => bare(text).replace(HELD_LEAD, '').replace(HELD_TAIL, '')
+  .replace(/(^|[.!?:]\s+)(\p{Lu})(?=\p{Ll}*\b)/gu, (_, lead, c) => lead + c.toLowerCase()).match(/[\p{L}\p{N}]+/gu) || [];
 
 /** The runs of words that differ between two token lists (longest common subsequence): [{ a: [...], b: [...] }]. */
 function hunks(a, b) {
