@@ -214,7 +214,7 @@ registerStripItem({
       if (show && root.hidden) { root.classList.remove('hr-health-in'); void root.offsetWidth; root.classList.add('hr-health-in'); }
       root.hidden = !show;
       text.textContent = line;
-      syncTicketButtons(tickets, h.problems.flatMap(p => p.tickets || []), 'strip-ticket');
+      syncTicketButtons(tickets, [...new Map(h.problems.flatMap(p => p.tickets || []).map(t => [t.id, t])).values()], 'strip-ticket');
       btn.dataset.level = h.automations.failed || h.services.failed ? 'failed' : 'late';
       btn.title = h.problems.map(p => `${p.name}: ${p.reason}`).join('\n');
       btn.setAttribute('aria-label', `${line}. Open Automations, showing only problems.`);
