@@ -11,6 +11,7 @@
  */
 
 import { isDesignPick, isPickGate, isGatingCheck } from './pick-gate.js';
+import { unfilledSlots } from './notes-skeleton.js';
 
 /** Sections whose tickets are finished: they no longer block anything (an epic in review is waiting on Tal, not on work). */
 const FINISHED = new Set(['done', 'review', 'archive']);
@@ -339,6 +340,8 @@ function readinessCore(ix, epic, visiting) {
     else if (isPickGate(t)) why = isDesignPick(t) ? 'your pick' : 'your co-task';
     else if (!RUNNABLE_SECTIONS.has(sec)) why = `in ${sec}`;
     else if (t.blocked) why = 'marked blocked';
+    // A filed note whose wording is still empty is nothing to build yet; the next notes run writes it up.
+    else if (unfilledSlots(t.description).length) why = 'not written up yet';
     else if (waitUntilDate(t)) why = `waits until ${waitUntilDate(t)}`;
     else if (typeof t.waitingOn === 'string' && t.waitingOn.trim()) why = `waiting on ${t.waitingOn.trim()}`;
     else if (epicAsk && epicAsk.ids.has(t.id)) why = `waits on your answer to ${epic.id} ask ${epicAsk.n}`;
