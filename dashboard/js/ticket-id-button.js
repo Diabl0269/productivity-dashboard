@@ -48,6 +48,35 @@ export function textWithIds(text, className = null, idClass = 'rp-link rp-text-i
   return span;
 }
 
+// The ticket window does not hand the focus back when it closes; put it back on the button that opened it.
+function focusBackOnClose(btn) {
+  const overlay = document.getElementById('taskDetailOverlay');
+  if (!overlay) return;
+  const watch = new MutationObserver(() => {
+    if (!overlay.hidden) return;
+    watch.disconnect();
+    const lost = !document.activeElement || document.activeElement === document.body || overlay.contains(document.activeElement);
+    if (lost && btn.isConnected) btn.focus({ preventScroll: true });
+  });
+  watch.observe(overlay, { attributes: true, attributeFilter: ['hidden'] });
+}
+
+/** AGE456: keep `host` holding one id button per open ticket of an automation; redrawn only when they change, so a poll never drops focus. */
+export function syncTicketButtons(host, tickets = [], hmPrefix = 'ticket') {
+  const sig = tickets.map(t => `${t.id} ${t.title}`).join('\n');
+  host.hidden = !tickets.length;
+  if ((host.dataset.sig || '') === sig) return;
+  host.dataset.sig = sig;
+  host.textContent = '';
+  for (const t of tickets) {
+    const btn = idButton(t.id);
+    btn.title = `Open ${t.id}: ${t.title}`;
+    btn.dataset.hmKey = `${hmPrefix}-${t.id}`;
+    btn.addEventListener('click', () => focusBackOnClose(btn));
+    host.appendChild(btn);
+  }
+}
+
 /** A ticket id as a button that opens the ticket. */
 export function idButton(id, className = 'rp-id rp-link') {
   const btn = document.createElement('button');

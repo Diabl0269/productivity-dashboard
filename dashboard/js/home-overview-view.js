@@ -29,6 +29,7 @@ import { promoteAction } from './home-running-actions.js';
 import { mountQueues } from './home-queue-panel.js';
 import { mountApiCredits } from './home-api-credits.js';
 import { mountAutorunCard } from './home-autorun-card.js';
+import { syncTicketButtons } from './ticket-id-button.js';
 
 const NEXT_START_MS = 30e3;
 const instances = new WeakMap(); // view root -> instance
@@ -268,7 +269,7 @@ function paintSummary(inst, m) {
 function paintHealth(inst, lines) {
   const h = inst.health;
   tick(h.count, lines.length);
-  const key = lines.map(l => l.key + l.text).join('|');
+  const key = lines.map(l => l.key + l.text + (l.tickets || []).map(t => t.id).join()).join('|');
   if (inst.healthKey !== key) {
     inst.healthKey = key;
     inst.healthList.textContent = '';
@@ -278,7 +279,13 @@ function paintHealth(inst, lines) {
       b.tabIndex = -1;
       b.dataset.hmKey = `ov-health-${l.key}`;
       b.addEventListener('click', () => follow(inst.ctx, l.target));
-      inst.healthList.appendChild(el('li')).appendChild(b);
+      const li = inst.healthList.appendChild(el('li'));
+      li.appendChild(b);
+      if (l.tickets) {
+        const ids = li.appendChild(el('span', 'hm-ov-htickets'));
+        syncTicketButtons(ids, l.tickets, `ov-ticket-${l.key}`);
+        for (const t of ids.children) t.tabIndex = -1; // the card is one Tab stop; arrows reach these
+      }
     }
   }
   reveal(h.card, lines.length > 0);

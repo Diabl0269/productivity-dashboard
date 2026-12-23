@@ -169,7 +169,7 @@ See `memory.example/` for the expected format.
 
 One project on one page: an Overview, a Map of the project's places you can zoom into, Lanes, a Tickets
 table and Automations (automations and services), with an inspector. Search, Add note, the usage chip and the running-work strip are in the dashboard header and footer on every page.
-Automation rows have an **Edit** panel for schedule, model, skill, prompt, enabled state and description. Its URL
+A ticket labelled `automation:<id>` is linked from that automation while it is open. Automation rows have an **Edit** panel for schedule, model, skill, prompt, enabled state and description. Its URL
 keeps the project and automation (`/dashboard/home/how-it-runs/edit/<id>?hproject=<slug>`), and
 `/dashboard/automations` opens the table directly. Each project describes its map in its own
 `home.config.json`; start from `home.config.example.json` (a made-up bakery). A project can also list a markdown file as a `queues` card on the Overview (drag or `Alt+Up/Down` to reorder, edit a line, drop with undo). Home

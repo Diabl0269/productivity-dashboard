@@ -323,6 +323,13 @@ ready, being built, questions for you, waiting for your checks, done) with live 
 automation and service with its state. `ch tasks automations [--project <slug>] [--json]` prints the same
 list in the terminal. The lower strip shows "2 automations late" only while something needs a look.
 
+**Linking a ticket to an automation (AGE456).** Give a ticket the label `automation:<id>` (the automation's `id` in
+the config), for example `ch tasks update <ticket> --add-label automation:nightly-backup`. While the ticket is open,
+its id shows as a link (click or Enter opens the ticket) on that automation's row, beside its line on the Overview's
+Health card and beside the lower strip's item (both only while the automation is failed, off or late), and
+`ch tasks automations` prints `ticket <id>: <title>` under it (`tickets` in `--json`). The link goes once the ticket is
+ticked, in review, done or archived. Several tickets may name one automation.
+
 An **automation**:
 
 | Key | What it is |

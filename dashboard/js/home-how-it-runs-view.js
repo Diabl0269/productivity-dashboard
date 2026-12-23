@@ -15,6 +15,7 @@ import { createAutomationEditor } from './home-automation-editor.js';
 import { buildOtherJobs, jobActions } from './home-runs-other-jobs.js';
 import { openCreateJobDialog } from './home-runs-jobs.js';
 import { createFoldSet, makeFoldable } from './home-folds.js';
+import { syncTicketButtons } from './ticket-id-button.js';
 import { loadRuns, getRuns, onHealth, getHealth, healthLine, askProblems, takeProblemsAsk } from './home-health-data.js';
 
 function el(tag, className, text) {
@@ -203,8 +204,9 @@ registerStripItem({
     const dot = el('i', 'hr-health-dot');
     const text = el('span', 'hr-health-text');
     btn.append(dot, text);
+    const tickets = el('span', 'hr-health-tickets');
     btn.addEventListener('click', () => { askProblems(); setView('how-it-runs'); });
-    root.appendChild(btn);
+    root.append(btn, tickets);
     const paint = () => {
       const h = getHealth();
       const line = healthLine(h);
@@ -212,6 +214,7 @@ registerStripItem({
       if (show && root.hidden) { root.classList.remove('hr-health-in'); void root.offsetWidth; root.classList.add('hr-health-in'); }
       root.hidden = !show;
       text.textContent = line;
+      syncTicketButtons(tickets, [...new Map(h.problems.flatMap(p => p.tickets || []).map(t => [t.id, t])).values()], 'strip-ticket');
       btn.dataset.level = h.automations.failed || h.services.failed ? 'failed' : 'late';
       btn.title = h.problems.map(p => `${p.name}: ${p.reason}`).join('\n');
       btn.setAttribute('aria-label', `${line}. Open Automations, showing only problems.`);
