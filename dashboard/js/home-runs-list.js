@@ -12,6 +12,7 @@ import { editAutomation, editAutomationDefaults } from './home-state.js';
 import { makeFoldable } from './home-folds.js';
 import { runSources, runType } from '../../shared/home-run-details.js';
 import { jobLabelCandidates } from '../../shared/automation-jobs.js';
+import { syncTicketButtons } from './ticket-id-button.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -48,7 +49,9 @@ function makeRow(kind, entry, ctx, src = {}) {
   name.tabIndex = -1;
   const what = el('span', 'hr-row-what');
   const reasonLine = el('span', 'hr-row-reason');
-  main.append(name, what, reasonLine);
+  const tickets = el('span', 'hr-row-tickets');
+  tickets.hidden = true;
+  main.append(name, what, reasonLine, tickets);
   const account = kind === 'services' ? el('span', 'hr-row-account') : null;
   if (account) main.append(account);
   const trig = el('span', 'hr-row-trigger');
@@ -351,6 +354,7 @@ function makeRow(kind, entry, ctx, src = {}) {
     const why = runningNow ? '' : reasonFor(res, now);
     setText(reasonLine, why);
     reasonLine.hidden = !why;
+    syncTicketButtons(tickets, e.tickets, `row-ticket-${e.id}`);
     setText(next, res.waiting ? `waiting: ${res.waiting.text}` : res.nextRun ? `next ${relTime(res.nextRun, now)}` : '');
     const tipText = `${e.name}: ${e.what || 'no description in the config'}${e.trigger ? ` Runs: ${e.trigger}.` : ''} ${STATE_HELP[state]}`;
     setText(tip, tipText);

@@ -78,7 +78,7 @@ export function problemList(rows = [], now = Date.now()) {
   const out = [];
   for (const r of rows) {
     const state = healthState(r.result);
-    if (state === 'failed' || state === 'off' || state === 'late') out.push({ id: r.id, name: r.name, state, reason: reasonFor(r.result, now) });
+    if (state === 'failed' || state === 'off' || state === 'late') out.push({ id: r.id, name: r.name, state, reason: reasonFor(r.result, now), ...(r.tickets ? { tickets: r.tickets } : {}) });
   }
   return out;
 }

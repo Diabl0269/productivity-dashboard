@@ -312,7 +312,7 @@ function health(h) {
   if (down) lines.push({ key: 'services-down', kind: 'health', text: `${plural(down, 'service')} down`, target: { view: 'how-it-runs', focus: 'services' } });
   for (const [i, p] of problems.entries()) {
     const text = typeof p === 'string' ? p : p?.text || (p?.name && p?.reason ? `${p.name}: ${p.reason}` : '');
-    if (text) lines.push({ key: `problem-${i}`, kind: 'health', text, target: { view: 'how-it-runs' } });
+    if (text) lines.push({ key: `problem-${i}`, kind: 'health', text, target: { view: 'how-it-runs' }, ...(p?.tickets ? { tickets: p.tickets } : {}) });
   }
   return { lines };
 }
