@@ -499,3 +499,12 @@ test('PRO204: an open unblocks ask on the epic holds all its children, or only t
     assert.equal(ready(mk({ todo: [epic('E1', { asks: [a] }), ...kids] }), 'E1').ready, true);
   }
 });
+
+test('AGE554: a filed ticket whose wording is still empty is not runnable', () => {
+  const stub = task('T2', { parentId: 'E1', description: PLAIN('[[check]]') });
+  const doc = mk({ todo: [epic('E1'), task('T1', { parentId: 'E1' }), stub] });
+  const kid = ready(doc, 'E1').children.find(c => c.id === 'T2');
+  assert.equal(kid.runnable, false);
+  assert.equal(kid.why, 'not written up yet');
+  assert.equal(ready(doc, 'E1').ready, true); // its siblings still run
+});
