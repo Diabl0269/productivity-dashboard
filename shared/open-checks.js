@@ -9,7 +9,7 @@ import { openAsks, groupAsks } from './asks.js';
 import { computeRunPlan } from './run-plan.js';
 import { unsentNotes } from './review-notes.js';
 import { needsTalLinesByEpic } from './needs-tal-lines.js';
-import { ticketEffort, DECISION_KINDS } from './check-effort.js';
+import { ticketEffort, isShortTicket, isShortSoundAsk, DECISION_KINDS } from './check-effort.js';
 import { isStub, checkCounts, doneAtOf, shippedLine, checksEnteredAt } from './ticket-summary.js';
 
 const CLOSED = new Set(['done', 'archive']);
@@ -17,6 +17,19 @@ const EPIC_DONE = new Set(['done', 'review', 'archive']);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const isTicked = c => !!c && (!!c.checked || !!c.handedTo);
+// "MAR110: " in front of a check an epic rolled up from its child.
+const ROLLED_FROM = /^([A-Za-z]{1,8}\d+):\s/;
+const isShortId = (byId, id) => isShortTicket(byId.get(id)?.task);
+
+/**
+ * PRO236: is something open on this row about a marketing short? Either the ticket is one, or an epic holds an
+ * unticked check or needs-tal line rolled up from one (the short itself is Done by then and keeps none).
+ */
+function isAboutShort(task, unticked, lines, byId) {
+  return isShortTicket(task)
+    || unticked.some(c => !c.heldPr && isShortId(byId, ROLLED_FROM.exec(c.text || '')?.[1]))
+    || lines.some(l => isShortId(byId, l.from));
+}
 
 const earliest = list => list.map(c => c.addedAt || '').filter(Boolean).sort()[0];
 
@@ -74,7 +87,7 @@ export function openCheckTickets(doc, { hideAllTicked = true, now = new Date().t
       result: stub ? (shippedLine(task) ? { shipped: [shippedLine(task)] } : null) : task.result || null,
       followUps: followUpsOf(doc, task.id),
       finished,
-      ...ticketEffort({ checks: unticked, lines: taskLines, finished }), // AGE472: kind + minutes
+      ...ticketEffort({ checks: unticked, lines: taskLines, finished, short: isAboutShort(task, unticked, taskLines, sectionOf) }), // AGE472: kind + minutes
       epicOpen,
       fullyDone: inFinishedEpic({ task, section }, sectionOf),
       // PRO159: the chip on a finished row; '' when it waits on Tal after all (open ask or interpretation).
@@ -115,13 +128,16 @@ export function checksPageItems(doc, { hideAllTicked = true, now = new Date().to
   for (const r of p.review || []) {
     if (r.finished || have.has(r.id)) continue;
     have.add(r.id);
-    items.push({ ...r, key: r.id, type: 'check', ids: [r.id], lines: [], epicOpen: false, fullyDone: inFinishedEpic(byId.get(r.id), byId), kind: 'look', minutes: 1 });
+    const short = isShortId(byId, r.id);
+    items.push({ ...r, key: r.id, type: 'check', ids: [r.id], lines: [], epicOpen: false, fullyDone: inFinishedEpic(byId.get(r.id), byId), kind: short ? 'short' : 'look', minutes: 1, ...(short ? { short } : {}) });
   }
   const askIds = new Set();
   for (const card of groupAsks(openAsks(doc))) {
     const kind = askKind(card);
     card.ids.forEach(id => askIds.add(id));
+    const short = card.ids.some(id => isShortId(byId, id)) || isShortSoundAsk(card.text);
     items.push({
+      ...(short ? { short } : {}),
       key: `ask:${card.members.map(m => `${m.id}#${m.key}`).join('+')}`,
       type: 'ask', id: card.ids[0], ids: card.ids,
       title: [...new Set(card.members.map(m => m.title))].join(' / '),
@@ -129,11 +145,11 @@ export function checksPageItems(doc, { hideAllTicked = true, now = new Date().to
     });
   }
   for (const i of openInterpretations(doc)) {
-    items.push({ key: `interp:${i.id}#${i.key}`, type: 'interp', id: i.id, ids: [i.id], title: i.title, enteredAt: i.at || '', kind: 'reading', minutes: DECISION_MINUTES.reading, card: i });
+    items.push({ ...(isShortId(byId, i.id) ? { short: true } : {}), key: `interp:${i.id}#${i.key}`, type: 'interp', id: i.id, ids: [i.id], title: i.title, enteredAt: i.at || '', kind: 'reading', minutes: DECISION_MINUTES.reading, card: i });
   }
   for (const pk of p.picks || []) {
     if (pk.stage !== 'pick' || askIds.has(pk.id)) continue;
-    items.push({ key: `pick:${pk.id}`, type: 'pick', id: pk.id, ids: [pk.id], title: pk.title, enteredAt: '', kind: 'pick', minutes: DECISION_MINUTES.pick, pick: pk });
+    items.push({ ...(isShortId(byId, pk.id) ? { short: true } : {}), key: `pick:${pk.id}`, type: 'pick', id: pk.id, ids: [pk.id], title: pk.title, enteredAt: '', kind: 'pick', minutes: DECISION_MINUTES.pick, pick: pk });
   }
   const last = s => (s === '' ? '\uffff' : s);
   return items.sort((a, b) => (last(a.enteredAt) < last(b.enteredAt) ? -1 : last(a.enteredAt) > last(b.enteredAt) ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0));

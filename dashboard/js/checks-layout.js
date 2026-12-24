@@ -6,7 +6,7 @@
 
 import { renderReviewList } from './run-plan-review.js';
 import { el, shortDate } from './run-plan-util.js';
-import { rowChips, kindChip, effortChip } from './checks-controls.js';
+import { rowChips, kindChips, effortChip } from './checks-controls.js';
 
 const FOCUSABLE = 'input, textarea, select, button, a[href], [tabindex="0"]';
 const typing = (t) => !!t && (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable);
@@ -57,7 +57,7 @@ function card(row, selected) {
   li.append(top, el('div', 'ck-card-title', row.title));
   const chips = el('div', 'ck-card-chips');
   if (row.type === 'check') chips.append(...rowChips(row), el('span', 'rp-chip rp-chip-review', `${row.checks.done}/${row.checks.total} checked`));
-  else chips.append(kindChip(row), effortChip(row));
+  else chips.append(...kindChips(row), effortChip(row));
   li.appendChild(chips);
   return li;
 }
