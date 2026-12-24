@@ -14,7 +14,7 @@ import { hideFinished, setHideFinished, buildSwitch, switchGroup, finishedCount 
 import { currentLayout, LAYOUT_EVENT } from './layout-mode.js';
 import { nextSelection } from './layout.js';
 import { bulkButtons, installBulkKeys, renderMasterDetail, captureFocus, restoreFocus } from './checks-layout.js';
-import { renderControls, applyControls, resetFilters, rowChips, kindChip, effortChip } from './checks-controls.js';
+import { renderControls, applyControls, resetFilters, rowChips, kindChips, effortChip } from './checks-controls.js';
 import { reviewTag } from './ask-tag-ui.js';
 
 const LEAVE_MS = 200;
@@ -95,7 +95,7 @@ function renderItem(item, allAskCards) {
     if (item.finished) li.classList.add('ck-finished'); // its chip comes with the row (run-plan-review.js)
     idBtn?.after(...rowChips(item));
   } else {
-    idBtn?.after(kindChip(item), effortChip(item));
+    idBtn?.after(...kindChips(item), effortChip(item));
   }
   return li;
 }

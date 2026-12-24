@@ -29,7 +29,11 @@ unticked checks carry (`shared/check-effort.js`, never typed): **Look** (a clip 
 **Try in app** (a project, or nothing attached so you do it yourself, ~5), **In person** (hardware, sign-in, consent, a
 pick: ~10) and **Waiting** (the check is on an unmerged PR, no estimate, shown as an en dash). A ticket takes its heaviest
 kind and the sum of its checks' minutes; needs-tal lines count too (hardware, outside and consent are in person, the rest
-a look). A ticket whose epic still has other tickets open carries an "epic still open" chip. The controls bar under the
+a look). **Short** (PRO236) is the one kind read from the ticket: a marketing short (project `marketing`, title
+"Short: ..." or "Short 19: ...") with something open, or an epic holding an open check rolled up from one, so the sound
+and the video check of a short both carry it. It wins over look, listen and try (minutes stay the checks'); an in-person
+row and a short's questions (sound approval included, still under Decisions) keep their type chip and gain a second
+Short chip, and the Short filter lists them all. A ticket whose epic still has other tickets open carries an "epic still open" chip. The controls bar under the
 hint line: **Group** (Effort, the default, or None), **Sort** (Shortest first, the default, Oldest first, Newest first),
 type buttons (All, Look, Listen, ... with counts) and a **Tag** select (only when a ticket has an area). Each is saved per
 browser (`checks.group`, `checks.sort`, `checks.kind`, `checks.tag`); a saved type or tag no ticket carries any more counts as

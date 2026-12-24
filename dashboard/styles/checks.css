@@ -98,6 +98,7 @@
 .ck-kind-look { color: var(--rp-c-running); }
 .ck-kind-listen { color: var(--rp-c-ready); }
 .ck-kind-try { color: var(--rp-c-partial); }
+.ck-kind-short { color: var(--rp-c2); }
 .ck-kind-person { color: var(--rp-cpick); }
 .ck-kind-waiting { color: var(--rp-c-later); }
 .ck-kind-question { color: var(--rp-c4); }

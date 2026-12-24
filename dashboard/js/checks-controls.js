@@ -27,7 +27,7 @@ const node = (tag, className, text) => {
 const groupSetting = () => (get(KEYS.group) === 'none' ? 'none' : 'effort');
 const sortSetting = () => (SORT_OPTIONS.some(([v]) => v === get(KEYS.sort)) ? get(KEYS.sort) : 'shortest');
 /** The saved type, or '' when no row carries it any more (a stale choice must not hide everything). */
-const kindSetting = rows => (rows.some(r => r.kind === get(KEYS.kind)) ? get(KEYS.kind) : '');
+const kindSetting = rows => (filterByKind(rows, get(KEYS.kind)).length ? get(KEYS.kind) : '');
 const tagSetting = tags => (tags.some(t => t?.area && t.area === get(KEYS.tag)) ? get(KEYS.tag) : '');
 
 /** The saved area, or '' when no row is in it any more. */
@@ -114,14 +114,23 @@ export function applyControls(rows, tagOf) {
   return { rows: sections.flatMap(s => (s.groups ? s.groups.flatMap(g => g.rows) : s.rows)), sections };
 }
 
+const SHORT_TITLE = 'About a marketing short: its sound, video or an answer it needs';
 const kindOf = row => [...DECISION_KINDS, ...CHECK_KINDS].find(k => k.slug === row.kind) || CHECK_KINDS[0];
 const isDecision = row => DECISION_KINDS.some(k => k.slug === row.kind);
 
 export function kindChip(row) {
   const k = kindOf(row);
   const chip = node('span', `rp-chip ck-kind ck-kind-${k.slug}`, k.label);
-  chip.title = isDecision(row) ? 'A decision: answer it here' : 'Worked out from what the checks carry: a clip or still is a look, audio a listen, a project a try in the app';
+  chip.title = isDecision(row) ? 'A decision: answer it here' : row.kind === 'short' ? SHORT_TITLE : 'Worked out from what the checks carry: a clip or still is a look, audio a listen, a project a try in the app';
   return chip;
+}
+
+/** The kind chip, plus a Short chip on a decision or In person row that is about a marketing short (PRO236). */
+export function kindChips(row) {
+  if (!row.short || row.kind === 'short') return [kindChip(row)];
+  const short = node('span', 'rp-chip ck-kind ck-kind-short', 'Short');
+  short.title = SHORT_TITLE;
+  return [kindChip(row), short];
 }
 
 export function effortChip(row) {
@@ -136,5 +145,5 @@ export function epicChip() {
   return chip;
 }
 
-/** The three chips of a row, in order (epic chip only when its epic is open). */
-export const rowChips = row => [kindChip(row), effortChip(row), ...(row.epicOpen ? [epicChip()] : [])];
+/** The chips of a row, in order (epic chip only when its epic is open). */
+export const rowChips = row => [...kindChips(row), effortChip(row), ...(row.epicOpen ? [epicChip()] : [])];

@@ -8,6 +8,8 @@ export const CHECK_KINDS = [
   { slug: 'look', label: 'Look', group: 'Quick look, about 1 min', minutes: 1 },
   { slug: 'listen', label: 'Listen', group: 'Listen, about 3 min', minutes: 3 },
   { slug: 'try', label: 'Try in app', group: 'Try in the app, about 5 min', minutes: 5 },
+  // PRO236: set from the ticket (a marketing short), never from what a check carries; minutes stay the checks' own.
+  { slug: 'short', label: 'Short', group: 'Shorts: sound and video', minutes: 0 },
   { slug: 'person', label: 'In person', group: 'In person: hardware, sign-in, a pick', minutes: 10 },
   { slug: 'waiting', label: 'Waiting', group: 'Waiting', minutes: 0 },
 ];
@@ -23,6 +25,12 @@ const DECISION_SLUGS = new Set(DECISION_KINDS.map(k => k.slug));
 const ORDER = CHECK_KINDS.map(k => k.slug);
 const MINUTES = Object.fromEntries(CHECK_KINDS.map(k => [k.slug, k.minutes]));
 const PERSON_RE = /\b(hardware|physical|controller|sign[- ]?in|log[- ]?in|console|consent|password|2fa)\b/i;
+
+const SHORT_TITLE_RE = /^\s*short(\s+\d+\b|\s*:)/i;
+/** PRO236: is this ticket a marketing short ("Short: ...", "Short 19: ...")? "Review: ..." and "Co-task: ..." are not. */
+export const isShortTicket = t => !!t && t.type !== 'epic' && t.project === 'marketing' && SHORT_TITLE_RE.test(t.title ?? '');
+/** PRO236: a short's sound approval question ("Marketing: sound for <title>: approve?"), whatever ticket holds it. */
+export const isShortSoundAsk = text => /^\s*Marketing:(?=.*\bsound\b)(?=.*\bapprove\b)/i.test(String(text ?? ''));
 
 /** The kind slug of one unticked check. */
 export function kindOfCheck(check) {
@@ -40,13 +48,19 @@ export function kindOfLine(line) {
   return tag === 'hardware' || tag === 'outside' || tag === 'consent' ? 'person' : 'look';
 }
 
-/** { kind, minutes } of a ticket: `checks` are its UNTICKED checks, `lines` its needs-tal lines. */
-export function ticketEffort({ checks = [], lines = [], finished = false } = {}) {
+/**
+ * { kind, minutes, short? } of a ticket: `checks` are its UNTICKED checks, `lines` its needs-tal lines. `short`
+ * (something open here is about a marketing short) wins over Look, Listen and Try; an In person row keeps its kind
+ * and only carries the flag, which the Short filter also matches. A waiting row gets neither.
+ */
+export function ticketEffort({ checks = [], lines = [], finished = false, short = false } = {}) {
   if (finished) return { kind: 'waiting', minutes: 0 };
   const kinds = [...checks.map(kindOfCheck), ...lines.map(kindOfLine)].filter(k => k !== 'waiting');
   if (!kinds.length) return { kind: 'waiting', minutes: 0 };
   const kind = kinds.reduce((a, b) => (ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a));
-  return { kind, minutes: kinds.reduce((n, k) => n + MINUTES[k], 0) };
+  const minutes = kinds.reduce((n, k) => n + MINUTES[k], 0);
+  if (!short) return { kind, minutes };
+  return { kind: kind === 'person' ? kind : 'short', minutes, short: true };
 }
 
 /** "~5 min", or an en dash for no estimate. */
@@ -72,12 +86,14 @@ export function groupByKind(rows) {
   return [decisions, ...CHECK_KINDS.map(k => ({ kind: k.slug, label: k.group, rows: rows.filter(r => r.kind === k.slug) }))].filter(g => g.rows.length);
 }
 
+const isOfKind = (row, slug) => row.kind === slug || (slug === 'short' && !!row.short);
+
 /** [{ slug, label, count }] for the kinds present, in kind order (decision kinds first). */
 export function kindCounts(rows) {
-  return [...DECISION_KINDS, ...CHECK_KINDS].map(k => ({ slug: k.slug, label: k.label, count: rows.filter(r => r.kind === k.slug).length })).filter(c => c.count > 0);
+  return [...DECISION_KINDS, ...CHECK_KINDS].map(k => ({ slug: k.slug, label: k.label, count: rows.filter(r => isOfKind(r, k.slug)).length })).filter(c => c.count > 0);
 }
 
-/** Rows of one kind ('' or 'all' keeps all). */
+/** Rows of one kind ('' or 'all' keeps all); Short also keeps the decisions and In person rows about a short. */
 export function filterByKind(rows, slug) {
-  return !slug || slug === 'all' ? rows : rows.filter(r => r.kind === slug);
+  return !slug || slug === 'all' ? rows : rows.filter(r => isOfKind(r, slug));
 }
