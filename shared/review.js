@@ -59,10 +59,10 @@ export function hiddenAsFinished(item) {
   return !!item?.finished;
 }
 
-/** { done, total } for a ticket's checks. */
+/** { done, total } for a ticket's checks. A handed-over check counts as done: the check list draws it ticked (BAC305). */
 export function checkProgress(task) {
-  const checks = task?.checks || [];
-  return { done: checks.filter(c => c && c.checked).length, total: checks.length };
+  const checks = (task?.checks || []).filter(Boolean);
+  return { done: checks.filter(c => c.checked || c.handedTo).length, total: checks.length };
 }
 
 /**

@@ -24,11 +24,17 @@ numbers come from `numberedIds` in `dashboard/js/layout.js`, one function for th
 768 px wide the sidebar gives way to the top bar. The Checks page follows the layout: top bar = every item a closed
 row with Open all / Close all; sidebar = a list of cards and the selected item beside it, filling the pane.
 
+**Answered questions (AGE576, BAC305).** Answering a question, a reading or "Tick all and mark reviewed" holds it for 10
+seconds: the card leaves and a message at the bottom says "Saved: <answer>" with **Undo** and a close button, one line per
+waiting answer. Close saves it now and keeps it; Undo (or `⌘Z`) brings the card back; leaving the page saves it. Every
+check of a ticket is a row of its check list: one an open question links is marked **Question** and shows the question's
+card there (answer it in either place), and the ticket's or epic's other open questions follow, not counted in n/m.
+
 **Checks: rows (AGE584).** In the top bar layout every item, questions, merges, readings and picks included, is one closed
 full-width line: chevron, id, what is needed (the question itself for a question, else the title), kind, time, the day it
 started waiting and n/m checked. A press anywhere on the line opens it in place into the same card Lanes draws; **Open all /
-Close all** act on every type. Open rows are remembered for the visit, not saved: a fresh load starts closed. A row whose
-answer still waits for its Undo stays open through Close all. Keys, on a row: Up, Down, Home, End move; Right opens, Left
+Close all** act on every type. Open rows are remembered for the visit, not saved: a fresh load starts closed. An answered
+question or reading leaves the list at once and its Undo is in the bottom message (below); Undo brings it back. Keys, on a row: Up, Down, Home, End move; Right opens, Left
 closes; Shift+Right / Shift+Left do it to all; Enter goes into the card and Esc comes back (in the sidebar layout Enter and
 Esc do the same between list and pane). A toggle never redraws the page; a redraw (a tick, new data) puts back focus,
 scroll and the open rows. Code: `dashboard/js/checks-rows.js` (rows and keys), `checks-layout.js` (sidebar), `checks-view.js`.
@@ -176,7 +182,7 @@ modal) or the palette or this sheet is open. Page keys (`Mod+number`, `\`, `N`, 
 | `⌘↵` (`Ctrl+Enter`) | On a place: select it and open the Map view |
 | `Esc` | Close the palette |
 | **Dashboard** | |
-| `⌘Z` (`Ctrl+Z`) | Undo an answer on a question card while it shows "Saved" (it is written ~7 s later) |
+| `⌘Z` (`Ctrl+Z`) | Undo an answer on a question card while its "Saved" message is up (it is written 10 s later) |
 | `⌘1-9` (`Ctrl+1-9`) | Go to the page with that number, in the order the navigation shows (the number is on its button while Mod is held): the sidebar top to bottom, or the top bar left to right with More last (Mod+8 opens it). A bare number does nothing. Pages past 9 are in the palette |
 | `⇧L` | Switch the page layout between the sidebar and the top bar (also the button in the header) |
 <!-- keys:end -->

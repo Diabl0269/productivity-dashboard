@@ -11,7 +11,7 @@ import { overlapsForAsk, overlapsForCheck } from '../../shared/ask-check-overlap
 import { epicFamily } from '../../shared/answered-before.js';
 import { sameCheck, samePick, summaryCovers } from '../../shared/check-repeats.js';
 
-export const OVERLAP_HINT = 'One judgement shows once: pass --same-judgement to link them (the check hides while the question is open and ticks itself when answered), or --not-same "<why>" if they are different judgements.';
+export const OVERLAP_HINT = 'One judgement shows once: pass --same-judgement to link them (the check row shows the question while it is open and ticks itself when answered), or --not-same "<why>" if they are different judgements.';
 
 /** The ticket and its epic (when it has one). */
 export function ticketAndEpic(doc, task) {

@@ -1,4 +1,4 @@
-// AGE430, bug kind `undo-gap`: an answer on a question card must wait in answer-undo.js (Undo, ~7 s) before it writes.
+// AGE430, bug kind `undo-gap`: an answer on a question card must wait in answer-undo.js (Undo, 10 s) before it writes.
 // Guard for every instance: in the two answer surfaces, commitReviewChange may only be called from allow-listed functions,
 // resolveAsk / resolveInterpretation only from the commit function, and any dashboard file that resolves a question AND
 // commits must import answer-undo.js. A new direct-write answer path fails here.

@@ -104,16 +104,21 @@ async (page) => {
   await page.keyboard.press('Shift+ArrowLeft');
   await closed();
 
-  // An answer waiting for its Undo keeps its row open through Close all; Undo brings the question back.
+  // AGE576: an answered question leaves the list while its Undo waits in the bottom message; focus moves to the next row.
   await toggle('ask:MASK3#1').click();
   await row('ask:MASK3#1').locator('.rp-ask-option[data-option="B"]').click();
-  await row('ask:MASK3#1').locator('.rp-ask-undo').waitFor();
+  await row('ask:MASK3#1').waitFor({ state: 'detached' });
+  ok((await count('.ck-row')) === 59, 'the answered row left');
+  ok((await page.locator('#answerToasts .answer-toast').count()) === 1, 'one message for one answer');
+  await page.waitForFunction(() => document.activeElement?.classList.contains('ck-row-toggle'), null, { timeout: 3000 });
   await toggle('MCHK1').click();
   await page.locator('[data-ck-bulk="close-all"]').click();
-  await page.waitForFunction(() => document.querySelectorAll('#checksMain .ck-open').length === 1);
-  ok((await row('ask:MASK3#1').locator('.rp-ask-undo').count()) === 1, 'Undo is still in sight after Close all');
-  await row('ask:MASK3#1').locator('.rp-ask-undo').click();
-  await row('ask:MASK3#1').locator('.rp-ask-option[data-option="B"]').waitFor();
+  await closed();
+  await page.locator('#answerToasts .answer-toast-undo').click();
+  await row('ask:MASK3#1').waitFor();
+  await page.waitForFunction(() => document.activeElement?.closest('.ck-row')?.dataset.ckId === 'ask:MASK3#1', null, { timeout: 3000 });
+  ok((await count('.ck-row')) === 60, 'Undo brings the row back');
+  ok((await count('#answerToasts .answer-toast')) === 0 || (await page.locator('#answerToasts .answer-toast:not(.answer-toast-leaving)').count()) === 0, 'and the message goes');
   await page.locator('[data-ck-bulk="close-all"]').click();
   await closed();
 

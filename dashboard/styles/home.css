@@ -5,8 +5,8 @@
 #homePanel { overflow: clip; min-height: 0; }
 /* PRO127: on Home the shared status toast sits above the bottom strip instead of over it. */
 /* PRO171: the running strip is on every page, so the toast sits above it everywhere (and above Home's own strip too). */
-.status-bar { bottom: calc(var(--space-6) + 44px); }
-body:has(#homePanel.active) .status-bar { bottom: calc(var(--space-6) + 88px); }
+.status-bar { bottom: calc(var(--space-6) + 44px + var(--answer-toasts-h, 0px)); }
+body:has(#homePanel.active) .status-bar { bottom: calc(var(--space-6) + 88px + var(--answer-toasts-h, 0px)); }
 
 /* PRO171: the top bar slots and the running strip live in the app shell, outside .hm-root; give them the same footing. */
 .app-chrome { --hm-motion: 180ms; color: var(--text-primary); font-size: 13px; }

@@ -785,7 +785,7 @@ body.show-shortcuts .tab-shortcut {
    ══════════════════════════════════════════════════════ */
 .status-bar {
   position: fixed;
-  bottom: var(--space-6);
+  bottom: calc(var(--space-6) + var(--answer-toasts-h, 0px));
   left: 50%;
   transform: translateX(-50%);
   background: var(--status-bar-bg);

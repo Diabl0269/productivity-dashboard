@@ -7,7 +7,7 @@ import { openInterpretations } from '../../shared/interpretations.js';
 import { noteArea, areaOptions } from '../../shared/review-filing.js';
 import { resolveNeedsTalLine, parseNeedsTalLine } from '../../shared/needs-tal-lines.js';
 import { isNeedsTalLine } from '../../shared/proof-gate.js';
-import { linkedCheckKeys } from '../../shared/ask-check-overlap.js';
+import { checkListRows } from '../../shared/check-list-rows.js';
 import { unsentNotes } from '../../shared/review-notes.js';
 import { toggleTaskComplete } from './tasks-list.js';
 import { buildFreshnessNote } from './build-freshness-note.js';
@@ -20,7 +20,10 @@ import { idButton, textWithIds } from './ticket-id-button.js';
 import { appendCheckText } from './check-text.js';
 import { toggleReviewCheck, commitReviewChange } from './task-detail.js';
 import { reviewNoteRow, reviewNoteAddRow } from './review-notes-ui.js';
-import { asksFromState, renderAskCard } from './asks-strip.js';
+import { allAsksFromState, renderAskCard } from './asks-strip.js';
+import { pendingAnswer } from './answer-undo.js';
+import { questionRow } from './check-question-row.js';
+import { ticketAskCards } from './task-detail-asks.js';
 import { tagChip, reviewTag, renderTagFilter, effectiveTag, filterByTag } from './ask-tag-ui.js';
 import { renderInterpretationCard } from './interpretation-card.js';
 import { markChanged } from './tasks-io.js';
@@ -59,9 +62,15 @@ export function renderCheckGrid(ctx, task) {
   grid.appendChild(head);
   const checks = task.checks || [];
   const unsent = unsentNotes(task);
-  // PRO90: a check an open question links shows on that question's card, not as its own row.
-  const settledByAsk = linkedCheckKeys(asksFromState(ctx.getState?.()));
-  const hidden = (c) => !c.checked && settledByAsk.has(`${task.taskId}\0${c.text}`);
+  // BAC305: every check is a row. One an open question links draws the question there (PRO90: one judgement, one row).
+  const state = ctx.getState?.();
+  const entries = checkListRows({
+    taskId: task.taskId, checks, held: pendingAnswer,
+    asks: allAsksFromState(state), familyAsks: ticketAskCards(state, task, { held: true }).asks,
+  });
+  const checkNotes = (c, i) => noteCell(ctx, task, unsent.filter(n => n.check === c.text), {
+    check: c.text, key: i, placeholder: 'What did you see? Enter saves', label: `Note on check ${i + 1}`,
+  });
   const siteClaimed = new Set(); // FRO3020: one Run site button per card, not one per check
   const addRow = (c, i, projectButtons = []) => {
     const row = el('div', 'rp-check-row');
@@ -138,19 +147,21 @@ export function renderCheckGrid(ctx, task) {
       what.appendChild(el('span', 'rp-check-muted', c.checkedNote));
     }
     row.appendChild(what);
-    row.appendChild(noteCell(ctx, task, unsent.filter(n => n.check === c.text), {
-      check: c.text, key: i, placeholder: 'What did you see? Enter saves', label: `Note on check ${i + 1}`,
-    }));
+    row.appendChild(checkNotes(c, i));
     grid.appendChild(row);
   };
   // Checks sharing a saved project sit together under one header; the rest keep their order after.
   for (const group of groupChecksByProject(checks)) {
-    if (group.items.every(({ check }) => hidden(check))) continue;
     let header = null;
     if (group.project) { header = projectGroupHeader(group.project, 'rp-check-row ce-group-head'); grid.appendChild(header); }
     const buttons = header ? [...header.querySelectorAll('button')] : [];
-    group.items.forEach(({ check, index }) => { if (!hidden(check)) addRow(check, index, check.project ? buttons : []); });
+    group.items.forEach(({ check, index }) => {
+      const entry = entries[index];
+      if (entry.type === 'check') addRow(check, index, check.project ? buttons : []);
+      else grid.appendChild(questionRow(ctx, task, entry, checkNotes(check, index)));
+    });
   }
+  for (const entry of entries.filter(e => e.type === 'ask')) grid.appendChild(questionRow(ctx, task, entry));
   const texts = new Set(checks.map(c => c.text));
   const general = el('div', 'rp-check-row rp-check-general');
   general.appendChild(el('div', 'rp-check-pass'));
@@ -195,7 +206,8 @@ export function renderReview(ctx, review, openChecks, asks, interps = []) {
   if (fileBar) block.appendChild(fileBar);
   const filter = renderTagFilter(tags, ctx.redraw);
   if (filter) block.appendChild(filter);
-  if (total) block.appendChild(renderReviewList(ctx, review, asks, interps));
+  const compactAsks = allAsksFromState(ctx.getState?.());
+  if (total) block.appendChild(renderReviewList(ctx, review, asks, interps, { compactAsks }));
   else block.appendChild(el('p', 'rp-review-empty', 'Nothing waits on you: no epic to review, no decision to make.'));
   if (openChecks.length) {
     const total = openChecks.reduce((sum, item) => sum + item.checks.total - item.checks.done, 0);
