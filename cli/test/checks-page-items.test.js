@@ -128,7 +128,7 @@ test('drawn order: decisions, then fully done, then in progress, with Group on a
     for (const group of ['effort', 'none']) {
       store.set('checks.group', group);
       const shown = applyControls(rows, () => ({}));
-      assert.deepEqual(shown.sections.map(s => s.label), [null, 'Fully done']);
+      assert.deepEqual(shown.sections.map(s => s.label), ['Decisions: answer in place', 'Fully done']);
       const rank = r => (r.type !== 'check' ? 0 : r.fullyDone ? 1 : 2);
       assert.deepEqual(shown.rows.map(rank), shown.rows.map(rank).sort());
       assert.equal(shown.rows.length, rows.length);

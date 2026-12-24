@@ -131,7 +131,7 @@ async (page) => {
   await page.locator('[data-ck-bulk="open-all"]').click();
   ok((await page.locator('#checksMain .rp-checks').count()) >= 25, 'Open all opens them');
   await page.locator('[data-ck-bulk="close-all"]').click();
-  ok((await page.locator('#checksMain .rp-checks').count()) === 0, 'Close all closes them');
+  await page.waitForFunction(() => !document.querySelector('#checksMain .rp-checks'), null, { timeout: 3000 }); // Close all closes them
   await saved(); await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('#checksMain li[data-ck-id]').first().waitFor({ timeout: 10000 });
   ok((await layout()) === 'top', 'the choice survives a reload');

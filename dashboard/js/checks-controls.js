@@ -1,17 +1,19 @@
-// checks-controls.js — AGE472: the Checks page's own controls (Group, Sort, epic-progress and type chips, Tag) and the chips each row
+// checks-controls.js — AGE472: the Checks page's own controls (Group, Sort, Effort, Waited, Tag, epic-progress and type chips) and the chips each row
 // carries (kind, effort, epic still open). AGE489: rows are page items (checks, questions, merges, readings, picks). One setting per browser each (localStorage `checks.*`); the Lanes
 // "For you" tag filter (`forYou.tag`) is a different setting and stays untouched. Rules: shared/check-effort.js.
 
-import { kindCounts, filterByKind, sortRows, groupByKind, effortText, CHECK_KINDS, DECISION_KINDS } from '../../shared/check-effort.js';
+import { kindCounts, filterByKind, sortRows, groupByKind, groupByEffort, effortText, daysWaited, CHECK_KINDS, DECISION_KINDS, DECISIONS_GROUP, EFFORT_FILTERS, WAITED_FILTERS } from '../../shared/check-effort.js';
 import { tagCounts, filterByTag } from '../../shared/ask-tags.js';
+import { tagChip } from './ask-tag-ui.js';
 
-const KEYS = { group: 'checks.group', sort: 'checks.sort', kind: 'checks.kind', tag: 'checks.tag', area: 'checks.area' };
+const KEYS = { group: 'checks.group', sort: 'checks.sort', kind: 'checks.kind', tag: 'checks.tag', area: 'checks.area', effort: 'checks.effort', waited: 'checks.waited' };
 // PRO227: the two outer areas under Decisions. `has` picks a check row's area; decisions belong to neither.
 const AREAS = [
   { slug: 'done', label: 'Fully done', has: r => r.type === 'check' && r.fullyDone },
   { slug: 'partial', label: 'In progress', has: r => r.type === 'check' && !r.fullyDone },
 ];
-const GROUPS = [['effort', 'Effort'], ['none', 'None']];
+const GROUPS = [['effort', 'Effort'], ['type', 'Type'], ['none', 'None']];
+const GROUP_FN = { effort: groupByEffort, type: groupByKind };
 const SORT_OPTIONS = [['shortest', 'Shortest first'], ['oldest', 'Oldest first'], ['newest', 'Newest first']];
 
 function get(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } }
@@ -24,7 +26,7 @@ const node = (tag, className, text) => {
   return n;
 };
 
-const groupSetting = () => (get(KEYS.group) === 'none' ? 'none' : 'effort');
+const groupSetting = () => (GROUPS.some(([v]) => v === get(KEYS.group)) ? get(KEYS.group) : 'effort');
 const sortSetting = () => (SORT_OPTIONS.some(([v]) => v === get(KEYS.sort)) ? get(KEYS.sort) : 'shortest');
 /** The saved type, or '' when no row carries it any more (a stale choice must not hide everything). */
 const kindSetting = rows => (filterByKind(rows, get(KEYS.kind)).length ? get(KEYS.kind) : '');
@@ -33,8 +35,11 @@ const tagSetting = tags => (tags.some(t => t?.area && t.area === get(KEYS.tag)) 
 /** The saved area, or '' when no row is in it any more. */
 const areaSetting = rows => AREAS.find(a => a.slug === get(KEYS.area) && rows.some(a.has)) || null;
 
-/** Forget the area, type and tag choices ("Show all" after a filter left nothing). */
-export function resetFilters() { set(KEYS.area, ''); set(KEYS.kind, ''); set(KEYS.tag, ''); }
+/** AGE584: the saved Effort or Waited filter ({ slug, label, has }), or null when it matches no row any more. */
+const pickFilter = (filters, key, rows) => filters.find(f => f.slug === get(key) && rows.some(r => f.has(r))) || null;
+
+/** Forget every filter ("Show all" after they left nothing); Group and Sort stay. */
+export function resetFilters() { for (const k of ['area', 'kind', 'tag', 'effort', 'waited']) set(KEYS[k], ''); }
 
 function selectField(label, name, options, current, onChange) {
   const wrap = node('label', 'ck-field');
@@ -58,6 +63,23 @@ export function renderControls(rows, tags, redraw) {
   const save = (key, name) => value => { set(key, value); redraw?.({ focusControl: name }); };
   bar.appendChild(selectField('Group', 'group', GROUPS, groupSetting(), save(KEYS.group, 'group')));
   bar.appendChild(selectField('Sort', 'sort', SORT_OPTIONS, sortSetting(), save(KEYS.sort, 'sort')));
+  // AGE584: how long an item takes, and how long it has waited.
+  for (const [label, name, any, filters] of [['Effort', 'effort', 'Any', EFFORT_FILTERS], ['Waited', 'waited', 'Any time', WAITED_FILTERS]]) {
+    const options = filters.map(f => [f.slug, f.label, rows.filter(r => f.has(r)).length]).filter(([, , n]) => n > 0);
+    if (!options.length) continue;
+    bar.appendChild(selectField(label, name, [['', any], ...options.map(([v, text, n]) => [v, `${text} (${n})`])], pickFilter(filters, KEYS[name], rows)?.slug || '', save(KEYS[name], name)));
+  }
+  const areas = tagCounts(tags);
+  if (areas.length) {
+    const options = [['', 'All'], ...areas.map(a => [a.slug, `${a.label} (${a.count})`])];
+    bar.appendChild(selectField('Tag', 'tag', options, tagSetting(tags), save(KEYS.tag, 'tag')));
+  }
+  // PRO235: the two chip groups share a line with a divider between them; the clip hides it when they wrap.
+  const chipLine = node('div', 'ck-chip-line');
+  const chipGroups = node('div', 'ck-chip-groups');
+  chipLine.appendChild(chipGroups);
+  bar.appendChild(chipLine);
+  const press = b => { for (const c of b.parentElement.children) c.setAttribute('aria-pressed', c === b ? 'true' : 'false'); };
   if (rows.some(r => r.type === 'check')) {
     const current = areaSetting(rows)?.slug || '';
     const areaBar = node('div', 'ck-types');
@@ -69,10 +91,10 @@ export function renderControls(rows, tags, redraw) {
       b.type = 'button';
       b.dataset.ckArea = slug || 'all';
       b.setAttribute('aria-pressed', current === slug ? 'true' : 'false');
-      b.addEventListener('click', () => { set(KEYS.area, slug); redraw?.({ focusArea: slug || 'all' }); });
+      b.addEventListener('click', () => { press(b); set(KEYS.area, slug); redraw?.({ focusArea: slug || 'all' }); });
       areaBar.appendChild(b);
     }
-    bar.appendChild(areaBar);
+    chipGroups.appendChild(areaBar);
   }
   const types = node('div', 'ck-types');
   types.setAttribute('role', 'group');
@@ -83,33 +105,31 @@ export function renderControls(rows, tags, redraw) {
     b.type = 'button';
     b.dataset.ckKind = slug || 'all';
     b.setAttribute('aria-pressed', kind === slug ? 'true' : 'false');
-    b.addEventListener('click', () => { set(KEYS.kind, slug); redraw?.({ focusKind: slug || 'all' }); });
+    b.addEventListener('click', () => { press(b); set(KEYS.kind, slug); redraw?.({ focusKind: slug || 'all' }); });
     types.appendChild(b);
   };
   add('', 'All', rows.length);
   kindCounts(rows).forEach(c => add(c.slug, c.label, c.count));
-  bar.appendChild(types);
-  const areas = tagCounts(tags);
-  if (areas.length) {
-    const options = [['', 'All'], ...areas.map(a => [a.slug, `${a.label} (${a.count})`])];
-    bar.appendChild(selectField('Tag', 'tag', options, tagSetting(tags), save(KEYS.tag, 'tag')));
-  }
+  chipGroups.appendChild(types);
   return bar;
 }
 
 /**
  * { rows (filtered, in drawn order), sections }. Sections are drawn top to bottom: Decisions, then Fully done, then
- * In progress (empty ones dropped), each { label (null for Decisions), rows, groups (by kind, or null when Group is
- * None) }. `tagOf(row)` is the row's tag.
+ * In progress (empty ones dropped), each { label, rows, groups (by effort or type; null when Group is None, and for
+ * decisions grouped by effort: all of them take a minute or three) }. `tagOf(row)` is the row's tag.
  */
 export function applyControls(rows, tagOf) {
   const tag = tagSetting(rows.map(tagOf));
   const area = areaSetting(rows);
-  const filtered = filterByTag(filterByKind(area ? rows.filter(area.has) : rows, kindSetting(rows)), tag, tagOf);
+  const effort = pickFilter(EFFORT_FILTERS, KEYS.effort, rows);
+  const waited = pickFilter(WAITED_FILTERS, KEYS.waited, rows);
+  const inAll = r => [area, effort, waited].every(f => !f || f.has(r));
+  const filtered = filterByTag(filterByKind(rows.filter(inAll), kindSetting(rows)), tag, tagOf);
   const kept = sortRows(filtered, sortSetting());
-  const grouped = groupSetting() !== 'none';
-  const section = (label, list) => ({ label, rows: list, groups: grouped ? groupByKind(list) : null });
-  const sections = [section(null, kept.filter(isDecision)), ...AREAS.map(a => section(a.label, kept.filter(a.has)))].filter(s => s.rows.length);
+  const group = groupSetting();
+  const section = (label, list, by = GROUP_FN[group]) => ({ label, rows: list, groups: by ? by(list) : null });
+  const sections = [section(DECISIONS_GROUP, kept.filter(isDecision), group === 'type' ? groupByKind : null), ...AREAS.map(a => section(a.label, kept.filter(a.has)))].filter(s => s.rows.length);
   // AGE489: keys and selection use the drawn order.
   return { rows: sections.flatMap(s => (s.groups ? s.groups.flatMap(g => g.rows) : s.rows)), sections };
 }
@@ -139,11 +159,20 @@ export function effortChip(row) {
   return chip;
 }
 
+/** "Waiting 6 days", or '' for a row with no date. */
+export function waitedText(row) {
+  const days = daysWaited(row);
+  return days === null ? '' : days === 0 ? 'Waiting since today' : `Waiting ${days} day${days === 1 ? '' : 's'}`;
+}
+
+/** An answer a run is waiting for says so while its row is still closed; null for any other row. */
+export function unblocksChip(row) {
+  return row.card?.tag?.area === 'unblocks' ? tagChip({ area: 'unblocks' }) : null;
+}
+
 export function epicChip() {
   const chip = node('span', 'rp-chip rp-chip-later ck-epic-open', 'epic still open');
   chip.title = 'Its epic still has other tickets open';
   return chip;
 }
 
-/** The chips of a row, in order (epic chip only when its epic is open). */
-export const rowChips = row => [...kindChips(row), effortChip(row), ...(row.epicOpen ? [epicChip()] : [])];

@@ -2,7 +2,7 @@
 // kind / minutes / epicOpen fields of the Checks rows (shared/open-checks.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kindOfCheck, kindOfLine, ticketEffort, effortText, sortRows, groupByKind, kindCounts, filterByKind, CHECK_KINDS, DECISION_KINDS, DECISIONS_GROUP } from '../../shared/check-effort.js';
+import { kindOfCheck, kindOfLine, ticketEffort, effortText, sortRows, groupByKind, groupByEffort, kindCounts, filterByKind, daysWaited, CHECK_KINDS, DECISION_KINDS, EFFORT_FILTERS, WAITED_FILTERS } from '../../shared/check-effort.js';
 import { openCheckTickets } from '../../shared/open-checks.js';
 
 test('kindOfCheck: each branch, first match wins', () => {
@@ -52,7 +52,7 @@ test('sortRows: shortest, oldest, newest; unknown is shortest; input untouched',
 });
 
 test('groupByKind, kindCounts, filterByKind', () => {
-  assert.deepEqual(groupByKind(rows).map(g => [g.kind, g.label, g.rows.length]), [['look', CHECK_KINDS[0].group, 1], ['listen', 'Listen, about 3 min', 2], ['person', 'In person: hardware, sign-in, a pick', 1], ['waiting', 'Waiting', 1]]);
+  assert.deepEqual(groupByKind(rows).map(g => [g.kind, g.label, g.rows.length]), [['look', CHECK_KINDS[0].group, 1], ['listen', 'Listen', 2], ['person', 'In person: hardware, sign-in, a pick', 1], ['waiting', 'Waiting on a merge', 1]]);
   assert.deepEqual(kindCounts(rows), [{ slug: 'look', label: 'Look', count: 1 }, { slug: 'listen', label: 'Listen', count: 2 }, { slug: 'person', label: 'In person', count: 1 }, { slug: 'waiting', label: 'Waiting', count: 1 }]);
   assert.equal(filterByKind(rows, 'listen').length, 2);
   assert.equal(filterByKind(rows, '').length, 5);
@@ -72,11 +72,29 @@ test('openCheckTickets rows carry kind, minutes and epicOpen', () => {
   assert.deepEqual([by.K1.kind, by.K1.minutes], ['listen', 3]);
 });
 
-test('AGE489: decision kinds make one group first and lead the type chips', () => {
+test('AGE489, AGE584: Group by Type gives every kind its own group, decision kinds first', () => {
   const mixed = [{ kind: 'look', minutes: 1 }, { kind: 'pick', minutes: 3 }, { kind: 'question', minutes: 1 }, { kind: 'merge', minutes: 2 }, { kind: 'reading', minutes: 1 }];
-  const groups = groupByKind(mixed);
-  assert.deepEqual(groups.map(g => [g.kind, g.label, g.rows.length]), [['decisions', DECISIONS_GROUP, 4], ['look', CHECK_KINDS[0].group, 1]]);
+  assert.deepEqual(groupByKind(mixed).map(g => [g.kind, g.rows.length]), [['question', 1], ['merge', 1], ['reading', 1], ['pick', 1], ['look', 1]]);
   assert.deepEqual(kindCounts(mixed).map(c => c.slug), ['question', 'merge', 'reading', 'pick', 'look']);
   assert.deepEqual(DECISION_KINDS.map(k => [k.slug, k.minutes]), [['question', 1], ['merge', 2], ['reading', 1], ['pick', 3]]);
   assert.deepEqual(groupByKind(mixed.slice(0, 1)).map(g => g.kind), ['look']); // no decisions: no empty group
+});
+
+test('AGE584: Group by Effort goes by the summed minutes, so 5 looks are not "about 1 min"', () => {
+  const rows = [1, 2, 3, 5, 6, 15, 16, 0].map(minutes => ({ kind: minutes ? 'look' : 'waiting', minutes }));
+  assert.deepEqual(groupByEffort(rows).map(g => [g.kind, g.rows.map(r => r.minutes)]), [['quick', [1, 2]], ['short', [3, 5]], ['medium', [6, 15]], ['long', [16]], ['none', [0]]]);
+  assert.deepEqual(groupByEffort([]), []);
+});
+
+test('AGE584: the Effort filter leaves out a row with no estimate', () => {
+  const keep = slug => [0, 1, 2, 3, 5, 6].filter(minutes => EFFORT_FILTERS.find(f => f.slug === slug).has({ minutes }));
+  assert.deepEqual([keep('max2'), keep('max5'), keep('over5')], [[1, 2], [1, 2, 3, 5], [6]]);
+});
+
+test('AGE584: the Waited filter counts whole days; a row with no date is in none', () => {
+  const now = Date.parse('2026-11-10T10:00:00Z');
+  const at = enteredAt => ({ enteredAt });
+  assert.deepEqual(['2026-11-10T09:00:00Z', '2026-11-09T10:00:00Z', '2026-11-03T09:00:00Z', '2026-11-11T10:00:00Z', ''].map(d => daysWaited(at(d), now)), [0, 1, 7, 0, null]);
+  const keep = slug => ['2026-11-10T09:00:00Z', '2026-11-09T09:00:00Z', '2026-11-06T09:00:00Z', '2026-11-03T09:00:00Z', ''].filter(d => WAITED_FILTERS.find(f => f.slug === slug).has(at(d), now)).length;
+  assert.deepEqual([keep('d1'), keep('d3'), keep('d7')], [3, 2, 1]);
 });

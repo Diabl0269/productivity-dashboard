@@ -13,19 +13,20 @@ import { el, makeToast } from './run-plan-util.js';
 import { hideFinished, setHideFinished, buildSwitch, switchGroup, finishedCount } from './hide-finished-switch.js';
 import { currentLayout, LAYOUT_EVENT } from './layout-mode.js';
 import { nextSelection } from './layout.js';
-import { bulkButtons, installBulkKeys, renderMasterDetail, captureFocus, restoreFocus } from './checks-layout.js';
-import { renderControls, applyControls, resetFilters, rowChips, kindChips, effortChip } from './checks-controls.js';
+import { bulkButtons, withOnlyOpen, renderMasterDetail, captureFocus, restoreFocus } from './checks-layout.js';
+import { drawRows, setAllRows, installRowKeys, captureRowFocus, restoreRowFocus } from './checks-rows.js';
+import { renderControls, applyControls, resetFilters, kindChips, effortChip } from './checks-controls.js';
 import { reviewTag } from './ask-tag-ui.js';
 
 const LEAVE_MS = 200;
 
 let getState = null;
-let pending = false; // a leaving row is animating out; the render follows it
-// AGE454: top bar layout = every row starts closed and the person's own open/close sticks (page.ui.openReview);
+let pending = null; // the render options collected while a leaving row animates out; the render follows it
+// AGE454, AGE584: top bar layout = every item starts closed and the person's own open/close sticks for the visit;
 // sidebar layout = master-detail, one ticket (selectedId) at a time.
 let selectedId = null; // an item key
 let shownIds = []; // item keys drawn by the last render, in order (the master list's old order picks the next selection)
-let openIds = []; // ids of the check items drawn (Open all / Close all)
+const openRows = new Set(); // item keys of the open rows (top bar layout)
 let keysInstalled = false;
 const toast = makeToast('checksToast');
 
@@ -42,25 +43,6 @@ const page = createPlanCtx({
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function setChecksStateGetter(fn) { getState = fn; }
-
-/** The control a row's arrow keys land on: a check row's "n/m checked" button, else a decision row's id button. */
-const focusTarget = li => li?.querySelector('.rp-chip-toggle') || li?.querySelector('.rp-id');
-
-/** ArrowDown / ArrowUp / Home / End move between items' "n/m checked" (or id) buttons, across every group (top layout). */
-function installListKeys(root) {
-  root.addEventListener('keydown', (e) => {
-    if (currentLayout() !== 'top' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-    if (!e.target.closest?.('.rp-chip-toggle, .rp-id')) return;
-    const lis = [...root.querySelectorAll('li[data-ck-id]')];
-    const at = lis.indexOf(e.target.closest('li'));
-    if (at < 0) return;
-    const next = e.key === 'Home' ? 0 : e.key === 'End' ? lis.length - 1 : at + (e.key === 'ArrowDown' ? 1 : -1);
-    const target = focusTarget(lis[next]);
-    e.preventDefault();
-    if (target) target.focus();
-  });
-}
 
 /** A design pick with no question open: a small card pointing at its board. */
 function renderPickCard(item) {
@@ -81,62 +63,41 @@ function renderPickCard(item) {
   return li;
 }
 
-/** One list entry for any item type (same card as Lanes / Home), tagged with its key and type. */
-function renderItem(item, allAskCards) {
+/** A decision's card (the same one Lanes and Home draw). */
+function renderItem(item) {
   let li;
-  if (item.type === 'check') li = renderReviewList(page, [item], [], [], { compactAsks: allAskCards }).firstElementChild;
-  else if (item.type === 'ask') li = renderAskCard(getState?.(), item.card, page.redraw, 'checks');
+  if (item.type === 'ask') li = renderAskCard(getState?.(), item.card, page.redraw, 'checks');
   else if (item.type === 'interp') li = renderInterpretationCard(getState?.(), item.card, page.redraw);
   else li = renderPickCard(item);
+  if (currentLayout() === 'top') return li; // the row's line has the key and the chips (checks-rows.js)
   li.dataset.ckId = item.key;
   li.dataset.ckType = item.type;
-  const idBtn = [...li.querySelectorAll(':scope > .rp-row > .rp-id')].pop();
-  if (item.type === 'check') {
-    if (item.finished) li.classList.add('ck-finished'); // its chip comes with the row (run-plan-review.js)
-    idBtn?.after(...rowChips(item));
-  } else {
-    idBtn?.after(...kindChips(item), effortChip(item));
-  }
+  [...li.querySelectorAll(':scope > .rp-row > .rp-id')].pop()?.after(...kindChips(item), effortChip(item));
   return li;
 }
 
-/** Top layout: closed-accordion lists under the area and group headings. Rows are in displayed order (no re-sort). */
-function drawTop(root, sections, previous, allAskCards) {
-  const drawList = (parent, rows, label, headTag) => {
-    const list = el('ol', 'rp-review-list');
-    for (const item of rows) {
-      const li = renderItem(item, allAskCards);
-      list.appendChild(li);
-      if (previous.size && !previous.has(item.key) && !reducedMotion()) {
-        li.classList.add('ck-entering');
-        void li.offsetHeight;
-        requestAnimationFrame(() => li.classList.remove('ck-entering'));
-      }
-    }
-    if (!label) { parent.appendChild(list); return; }
-    const sec = el('section', 'ck-group');
-    sec.append(el(headTag, 'ck-group-head', `${label} (${rows.length})`), list);
-    parent.appendChild(sec);
-  };
-  for (const s of sections) {
-    let parent = root;
-    if (s.label) {
-      parent = el('section', 'ck-area');
-      parent.appendChild(el('h3', 'ck-area-head', `${s.label} (${s.rows.length})`));
-      root.appendChild(parent);
-    }
-    // Group headings sit one level below the area heading they are in.
-    if (!s.groups) drawList(parent, s.rows);
-    else for (const g of s.groups) drawList(parent, g.rows, g.label, s.label ? 'h4' : 'h3');
-  }
+/** Top layout: a row's card is the item's own card, always with its checks showing (the row is what opens and closes). */
+const rowCard = allAskCards => (item) => {
+  if (item.type !== 'check') return renderItem(item);
+  return withOnlyOpen(page, item.id, () => renderReviewList(page, [item], [], [], { compactAsks: allAskCards })).firstElementChild;
+};
+
+/** A row that was not on the page before fades in (not on the first draw). */
+function fadeIn(li) {
+  li.classList.add('ck-entering');
+  requestAnimationFrame(() => requestAnimationFrame(() => li.classList.remove('ck-entering')));
 }
+
+const tagOf = r => (r.type === 'ask' ? r.card.tag || {} : r.type === 'interp' ? {} : reviewTag(page, { id: r.id }));
 
 export function renderChecksView(opts = {}) {
   const root = document.getElementById('checksMain');
   if (!root) return;
   const layout = currentLayout();
-  const previous = new Set([...root.querySelectorAll('li[data-ck-id]')].map(li => li.dataset.ckId));
-  const focus = layout === 'side' ? captureFocus(root) : null;
+  const previous = new Set(root.dataset.layout === layout ? [...root.querySelectorAll('li[data-ck-id]')].map(li => li.dataset.ckId) : []);
+  const focus = layout === 'side' ? captureFocus(root) : captureRowFocus(root);
+  const panel = document.getElementById('checksPanel');
+  const scroll = root.dataset.layout === layout ? panel?.scrollTop || 0 : 0;
   root.textContent = '';
   root.dataset.layout = layout;
   const state = getState?.();
@@ -146,8 +107,7 @@ export function renderChecksView(opts = {}) {
   }
   if (!keysInstalled) {
     keysInstalled = true;
-    installBulkKeys(root, currentLayout, ids => setAllOpen(true, ids), ids => setAllOpen(false, ids));
-    installListKeys(root);
+    installRowKeys(root, () => currentLayout() === 'top');
   }
   preparePlan(page, root, state);
   const hide = hideFinished();
@@ -162,16 +122,14 @@ export function renderChecksView(opts = {}) {
     redrawChecks({ focusSwitch: true });
   });
   headRow.append(heading, switchGroup(sw, finishedCount(page.doc), hide));
-  if (layout === 'top' && rows.length) headRow.appendChild(bulkButtons(() => setAllOpen(true), () => setAllOpen(false)));
+  if (layout === 'top' && rows.length) headRow.appendChild(bulkButtons(() => setAllRows(root, true), () => setAllRows(root, false)));
   root.appendChild(headRow);
   root.appendChild(el('p', 'ck-hint', 'Everything that waits for you: questions, merges, readings, picks and checks only you can tick. Finished ones wait for the next notes run.'));
-  const tagOf = r => (r.type === 'ask' ? r.card.tag || {} : r.type === 'interp' ? {} : r.type === 'pick' ? reviewTag(page, { id: r.id }) : reviewTag(page, r));
   if (rows.length) root.appendChild(renderControls(rows, rows.map(tagOf), redrawChecks));
   const shown = applyControls(rows, tagOf);
   const ids = shown.rows.map(r => r.key);
   selectedId = layout === 'side' ? nextSelection(shownIds, ids, selectedId) : selectedId;
   shownIds = ids;
-  openIds = shown.rows.filter(r => r.type === 'check').map(r => r.id);
   if (!rows.length) {
     let text = 'Nothing waits on you: no question to answer, no check to tick.';
     if (hide) {
@@ -187,40 +145,41 @@ export function renderChecksView(opts = {}) {
     empty.appendChild(all);
     root.appendChild(empty);
   } else if (layout === 'side') {
-    root.appendChild(renderMasterDetail({ page, rows: shown.rows, sections: shown.sections, selectedId, onSelect: (id) => { selectedId = id; }, renderItem: it => renderItem(it, allAskCards) }));
+    root.appendChild(renderMasterDetail({ page, rows: shown.rows, sections: shown.sections, selectedId, onSelect: (id) => { selectedId = id; }, renderItem }));
     restoreFocus(root, focus);
   } else {
-    drawTop(root, shown.sections, previous, allAskCards);
+    drawRows(root, shown.sections, {
+      open: openRows,
+      card: rowCard(allAskCards),
+      added: (li, key) => { if (previous.size && !previous.has(key) && !reducedMotion()) fadeIn(li); },
+    });
+    restoreRowFocus(root, focus);
   }
   if (opts.focusControl) root.querySelector(`.ck-controls [data-ck-control="${opts.focusControl}"]`)?.focus();
   if (opts.focusArea) root.querySelector(`.ck-controls [data-ck-area="${opts.focusArea}"]`)?.focus();
   if (opts.focusKind) root.querySelector(`.ck-controls [data-ck-kind="${opts.focusKind}"]`)?.focus();
   if (opts.focusSwitch) root.querySelector('.ck-switch')?.focus();
-  if (opts.focusRow) focusTarget(root.querySelector(`li[data-ck-id="${CSS.escape(opts.focusRow)}"]`))?.focus();
+  if (panel && scroll) panel.scrollTop = scroll;
 }
 
-/** Open all / Close all (top bar layout): every listed ticket opens or closes; focus stays on the row it was on. */
-function setAllOpen(open, focusRow) {
-  for (const id of openIds) { if (open) page.ui.openReview.add(id); else page.ui.openReview.delete(id); }
-  renderChecksView({ focusRow: typeof focusRow === 'string' ? focusRow : undefined });
-}
-
-/** A redraw after a tick or tasks change: rows about to disappear fade out first, then the page renders. */
+/** A redraw after a tick, a filter or a tasks change: rows about to disappear fade out first, then the page renders. */
 function redrawChecks(opts = {}) {
-  if (pending) return;
+  if (pending) { Object.assign(pending, opts); return; }
   const root = document.getElementById('checksMain');
   const state = getState?.();
   if (!root || !state?.tasks || currentLayout() === 'side') { renderChecksView(opts); return; }
-  const next = new Set(checksPageItems(storeDoc(), { hideAllTicked: hideFinished() }).map(i => i.key));
+  page.doc = storeDoc(); // the tags read it
+  const next = new Set(applyControls(checksPageItems(page.doc, { hideAllTicked: hideFinished() }), tagOf).rows.map(i => i.key));
   const leavers = [...root.querySelectorAll('li[data-ck-id]')].filter(li => !next.has(li.dataset.ckId));
   if (!leavers.length || reducedMotion()) { renderChecksView(opts); return; }
-  pending = true;
+  pending = { ...opts };
   let timer = null;
   const finish = () => {
     if (!pending) return;
-    pending = false;
+    const collected = pending;
+    pending = null;
     clearTimeout(timer);
-    renderChecksView(opts);
+    renderChecksView(collected);
   };
   for (const li of leavers) {
     li.style.maxHeight = `${li.offsetHeight}px`;

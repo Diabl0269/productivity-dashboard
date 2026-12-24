@@ -5,23 +5,22 @@
  */
 
 export const CHECK_KINDS = [
-  { slug: 'look', label: 'Look', group: 'Quick look, about 1 min', minutes: 1 },
-  { slug: 'listen', label: 'Listen', group: 'Listen, about 3 min', minutes: 3 },
-  { slug: 'try', label: 'Try in app', group: 'Try in the app, about 5 min', minutes: 5 },
+  { slug: 'look', label: 'Look', group: 'Quick look', minutes: 1 },
+  { slug: 'listen', label: 'Listen', group: 'Listen', minutes: 3 },
+  { slug: 'try', label: 'Try in app', group: 'Try in the app', minutes: 5 },
   // PRO236: set from the ticket (a marketing short), never from what a check carries; minutes stay the checks' own.
   { slug: 'short', label: 'Short', group: 'Shorts: sound and video', minutes: 0 },
   { slug: 'person', label: 'In person', group: 'In person: hardware, sign-in, a pick', minutes: 10 },
-  { slug: 'waiting', label: 'Waiting', group: 'Waiting', minutes: 0 },
+  { slug: 'waiting', label: 'Waiting', group: 'Waiting on a merge', minutes: 0 },
 ];
 /** AGE489: things on the Checks page that are answered in place, not ticked (questions, merges, readings, picks). */
 export const DECISIONS_GROUP = 'Decisions: answer in place';
 export const DECISION_KINDS = [
-  { slug: 'question', label: 'Question', minutes: 1 },
-  { slug: 'merge', label: 'Merge', minutes: 2 },
-  { slug: 'reading', label: 'Reading', minutes: 1 },
-  { slug: 'pick', label: 'Pick', minutes: 3 },
-].map(k => ({ ...k, group: DECISIONS_GROUP }));
-const DECISION_SLUGS = new Set(DECISION_KINDS.map(k => k.slug));
+  { slug: 'question', label: 'Question', group: 'Questions', minutes: 1 },
+  { slug: 'merge', label: 'Merge', group: 'Merges', minutes: 2 },
+  { slug: 'reading', label: 'Reading', group: 'Readings to confirm', minutes: 1 },
+  { slug: 'pick', label: 'Pick', group: 'Picks', minutes: 3 },
+];
 const ORDER = CHECK_KINDS.map(k => k.slug);
 const MINUTES = Object.fromEntries(CHECK_KINDS.map(k => [k.slug, k.minutes]));
 const PERSON_RE = /\b(hardware|physical|controller|sign[- ]?in|log[- ]?in|console|consent|password|2fa)\b/i;
@@ -80,11 +79,45 @@ export function sortRows(rows, sort) {
   return [...rows].sort(SORTS[sort] || SORTS.shortest);
 }
 
-/** [{ kind, label (the group heading text), rows }] in kind order (one Decisions group first), empty groups dropped. */
+/** [{ kind, label (the group heading text), rows }] in kind order (decision kinds first), empty groups dropped. */
 export function groupByKind(rows) {
-  const decisions = { kind: 'decisions', label: DECISIONS_GROUP, rows: rows.filter(r => DECISION_SLUGS.has(r.kind)) };
-  return [decisions, ...CHECK_KINDS.map(k => ({ kind: k.slug, label: k.group, rows: rows.filter(r => r.kind === k.slug) }))].filter(g => g.rows.length);
+  return [...DECISION_KINDS, ...CHECK_KINDS].map(k => ({ kind: k.slug, label: k.group, rows: rows.filter(r => r.kind === k.slug) })).filter(g => g.rows.length);
 }
+
+/**
+ * AGE584: Group by Effort goes by the row's own minutes (a sum over its checks), so a heading never promises less than
+ * its rows take. `max` is the most minutes a row of that group takes; no estimate comes last.
+ */
+export const EFFORT_GROUPS = [
+  { slug: 'quick', label: 'Up to 2 min', max: 2 },
+  { slug: 'short', label: '3 to 5 min', max: 5 },
+  { slug: 'medium', label: '6 to 15 min', max: 15 },
+  { slug: 'long', label: 'Over 15 min', max: Infinity },
+];
+export const NO_ESTIMATE_GROUP = 'Waiting, nothing to do yet';
+
+/** [{ kind (the group's slug), label, rows }] by minutes, shortest group first, empty groups dropped. */
+export function groupByEffort(rows) {
+  const of = r => (r.minutes > 0 ? EFFORT_GROUPS.find(g => r.minutes <= g.max).slug : 'none');
+  return [...EFFORT_GROUPS, { slug: 'none', label: NO_ESTIMATE_GROUP }].map(g => ({ kind: g.slug, label: g.label, rows: rows.filter(r => of(r) === g.slug) })).filter(g => g.rows.length);
+}
+
+/** AGE584: the Effort filter. A row with no estimate (waiting on a merge, or finished) is in none of them. */
+export const EFFORT_FILTERS = [
+  { slug: 'max2', label: '2 min or less', has: r => r.minutes > 0 && r.minutes <= 2 },
+  { slug: 'max5', label: '5 min or less', has: r => r.minutes > 0 && r.minutes <= 5 },
+  { slug: 'over5', label: 'Over 5 min', has: r => r.minutes > 5 },
+];
+
+/** Whole days since a row started waiting for its answer or tick; null when it carries no date. */
+export function daysWaited(row, now = Date.now()) {
+  const at = Date.parse(row.enteredAt || '');
+  return Number.isFinite(at) ? Math.max(0, Math.floor((now - at) / 86400000)) : null;
+}
+
+/** AGE584: the Waited filter: rows that have waited at least that long. A row with no date is in none of them. */
+export const WAITED_FILTERS = [[1, 'A day or more'], [3, '3 days or more'], [7, 'A week or more']]
+  .map(([days, label]) => ({ slug: `d${days}`, label, has: (r, now) => (daysWaited(r, now) ?? -1) >= days }));
 
 const isOfKind = (row, slug) => row.kind === slug || (slug === 'short' && !!row.short);
 
