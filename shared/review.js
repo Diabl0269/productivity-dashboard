@@ -12,6 +12,7 @@
  */
 
 import { REASON_TAG_RE } from './ask-check-overlap.js';
+import { noChatReasonError } from './chat-check.js';
 import { hasUnsentNotes, unsentNotes } from './review-notes.js';
 import { LATER_TITLE } from './epic-ready.js';
 import { isNeedsTalLine } from './proof-gate.js';
@@ -699,6 +700,11 @@ export function normalizeCheckInput(item) {
     if (out.project) throw new Error('a check cannot carry both a project and a noProject reason (attach the project or give the reason, not both)');
     out.noProject = obj.noProject.trim();
   }
+  if (obj.noChat !== undefined && obj.noChat !== null) { // FRO3102: a blank reason is refused, not ignored
+    const err = noChatReasonError(obj.noChat, 'check noChat');
+    if (err) throw new Error(err);
+    out.noChat = obj.noChat.trim();
+  }
   return out;
 }
 
@@ -833,6 +839,10 @@ export function checkEvidenceErrors(check, ref) {
     const e = noProjectReasonError(check.noProject, `${ref}.noProject`);
     if (e) errors.push(e);
   }
+  if (check?.noChat !== undefined) {
+    const e = noChatReasonError(check.noChat, `${ref}.noChat`);
+    if (e) errors.push(e);
+  }
   return errors;
 }
 
@@ -863,7 +873,7 @@ export function groupChecksByProject(checks) {
 }
 
 /**
- * Add checks (strings or { text, project?, video?, audio?, clips?, noRef?, noVideo?, agentVerified?, heldPr?, ruleOverride? }), skipping texts already on the ticket.
+ * Add checks (strings or { text, project?, video?, audio?, clips?, noRef?, noChat?, noVideo?, agentVerified?, heldPr?, ruleOverride? }), skipping texts already on the ticket.
  * A text already present keeps its tick but gains a project/video it lacked. Returns how many were added.
  */
 export function addChecks(task, texts, { now = new Date().toISOString() } = {}) {
@@ -879,6 +889,7 @@ export function addChecks(task, texts, { now = new Date().toISOString() } = {}) 
       // BAC204: names arrive with their paths, so a re-filed check takes the labelled clips over its bare audio.
       if (input.clips && !have.clips) { have.clips = input.clips.map(c => ({ ...c })); have.audio = input.clips[0].audio; }
       if (input.noRef && !have.noRef) have.noRef = input.noRef;
+      if (input.noChat && !have.noChat) have.noChat = input.noChat;
       for (const key of ['project', 'video', 'audio', 'image', 'link']) if (input[key] && !have[key]) have[key] = input[key];
       if (input.taste && !have.taste) have.taste = true;
       if (input.noVideo && !have.noVideo && !have.video) have.noVideo = input.noVideo;
@@ -894,6 +905,7 @@ export function addChecks(task, texts, { now = new Date().toISOString() } = {}) 
     for (const key of ['project', 'video', 'audio', 'image', 'link']) if (input[key]) check[key] = input[key];
     if (input.clips) { check.clips = input.clips.map(c => ({ ...c })); check.audio = input.clips[0].audio; }
     if (input.noRef) check.noRef = input.noRef;
+    if (input.noChat) check.noChat = input.noChat;
     if (input.taste) check.taste = true;
     if (input.noVideo && !check.video) check.noVideo = input.noVideo;
     if (input.noProject && !check.project) check.noProject = input.noProject;

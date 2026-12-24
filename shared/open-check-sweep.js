@@ -18,6 +18,9 @@ import { turnkeyCheckProblems } from './turnkey-check.js';
 import { openCheckEntries } from './check-entries.js';
 import { splitLeadingTicketId } from './leading-ticket-id.js';
 
+// Left out on purpose: chatCheckProblem (shared/chat-check.js, FRO3102) judges new checks only; stored checks are
+// never re-validated against it, since their projects were saved before the app could put a chat in them.
+
 // The exemptions `ch tasks review` gives at its call sites, so whatever it just stored passes the sweep:
 // a held "Try on branch" check (AGE162, gated when filed; older ones carry the generic text), the website launcher
 // named in try-steps (WEB39, setup for Tal's look), and held and folded taste checks, which join after the
