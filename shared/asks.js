@@ -347,7 +347,7 @@ export function addAsk(task, {
   if (refs.some(r => !ID_RE.test(r.id) || !r.text.trim())) throw new Error('checkRefs must be [{ id: ticket id, text: the check text }]');
   const why = notSame != null ? String(notSame).trim() : '';
   if (notSame != null && !why) throw new Error('--not-same needs a reason: --not-same "<why these are different judgements>"');
-  // PRO91: a question carries its context. A merge ask linked to its check card is exempt (that card holds the context), but not from the media rule above: the check hides while the question is open.
+  // PRO91: a question carries its context. A merge ask linked to its check card is exempt (that card holds the context), but not from the media rule above: the check's row shows the question while it is open.
   const exempt = !!mergePr && refs.length > 0;
   if (!exempt && det.length < ASK_DETAILS_MIN) {
     throw new Error(`a question needs --details (at least ${ASK_DETAILS_MIN} characters): which screen or card it is about, what to try, and why the choice matters`);

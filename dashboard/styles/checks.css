@@ -78,7 +78,12 @@
   opacity: 0; max-height: 0 !important; margin-bottom: -4px; border-width: 0; overflow: hidden; pointer-events: none;
   transition: opacity 180ms ease-out, max-height 180ms ease-out, margin 180ms ease-out;
 }
-.ck-row.ck-entering { opacity: 0; transition: none; }
+/* The sidebar look: the card in the list and the item in the pane leave and return the same way (AGE576). */
+.ck-card.ck-leaving, .ck-detail li.ck-leaving {
+  opacity: 0; max-height: 0 !important; min-height: 0; padding-block: 0; border-width: 0; overflow: hidden; pointer-events: none;
+  transition: opacity 180ms ease-out, max-height 180ms ease-out, padding 180ms ease-out;
+}
+.ck-row.ck-entering, .ck-card.ck-entering { opacity: 0; transition: none; }
 @keyframes ck-fade-in { from { opacity: 0; } to { opacity: 1; } }
 .ck-detail-in { animation: ck-fade-in 160ms ease-out; }
 
@@ -91,7 +96,7 @@
   .ck-row-card { padding-left: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ck-row, .ck-row.ck-leaving, .ck-chevron { transition: none !important; }
+  .ck-row, .ck-row.ck-leaving, .ck-card, .ck-card.ck-leaving, .ck-detail li.ck-leaving, .ck-chevron { transition: none !important; }
   .ck-detail-in { animation: none; }
 }
 
@@ -114,7 +119,7 @@
 .ck-card {
   display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 8px 10px; cursor: pointer;
   background: var(--surface-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
-  transition: background 140ms ease, box-shadow 140ms ease;
+  transition: background 140ms ease, box-shadow 140ms ease, opacity 180ms ease-out;
 }
 .ck-card:hover { background: var(--surface-3); }
 .ck-card.ck-selected { box-shadow: 0 0 0 2px var(--accent); background: var(--surface-3); }

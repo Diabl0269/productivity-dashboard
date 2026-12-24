@@ -13,7 +13,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
-import { normalizeJudgement, sameJudgement, overlapsForAsk, overlapsForCheck, linkedCheckKeys } from '../../shared/ask-check-overlap.js';
+import { normalizeJudgement, sameJudgement, overlapsForAsk, overlapsForCheck } from '../../shared/ask-check-overlap.js';
 import { addAsk, answerAsk, askErrors, cleanAsks, tickLinkedChecks, resolveAsk } from '../../shared/asks.js';
 import { foldTasteChecks } from '../lib/taste-checks.js';
 import { validateTasksDoc } from '../lib/schema.js';
@@ -77,7 +77,6 @@ test('overlapsForAsk / overlapsForCheck: text, ticked and handed checks are skip
   assert.equal(overlapsForCheck({ text: 'taste: Reverb Mix 30%' }, asks).length, 1);
   assert.equal(overlapsForCheck({ text: 'Try on branch x', heldPr: { pr: PR, branch: 'x' } }, asks).length, 1);
   assert.equal(overlapsForCheck({ text: 'Reverb Mix 30%', checked: true }, asks).length, 0);
-  assert.deepEqual([...linkedCheckKeys([{ checkRefs: [{ id: 'T1', text: 'a' }] }])], ['T1\0a']);
 });
 
 test('CLI: ask refused on an overlapping check, linked with --same-judgement, allowed with --not-same', () => {

@@ -92,7 +92,7 @@ import { proofLineMissing, PROOF_LINE_MISSING_TEXT } from '../../shared/proof-ga
 import { REVIEW_SECTION, reviewComplete, allChecksTicked, checkProgress, resultLines } from '../../shared/review.js';
 import { askLines } from '../../shared/asks.js';
 import { renderResolvedAsks } from './asks-strip.js';
-import { holdAnswer, pendingAnswer, undoAnswer, registerCard } from './answer-undo.js';
+import { holdAnswer, pendingAnswer, registerCard } from './answer-undo.js';
 import { buildCheckGrid } from './task-detail-checks.js';
 import { buildAskCards, ticketAskCards, cardAskKeys } from './task-detail-asks.js';
 import { unsentNotes } from '../../shared/review-notes.js';
@@ -2897,7 +2897,7 @@ function buildReviewPanel(task, body) {
   // AGE431: an open question is drawn as its card (answer buttons), so its text line is dropped.
   const askCards = ticketAskCards(getState(), task);
   const hasCards = askCards.asks.length > 0 || askCards.interps.length > 0;
-  const lines = [...resultLines(task.result), ...askLines(task, { skip: cardAskKeys(task, askCards) })];
+  const lines = [...resultLines(task.result), ...askLines(task, { skip: cardAskKeys(task, ticketAskCards(getState(), task, { held: true })) })];
   if (!inReview && !showsChecks && !hasCards && !lines.length && !task.reviewOf && !followUps.length) return;
 
   const box = document.createElement('div');
@@ -2929,27 +2929,15 @@ function buildReviewPanel(task, body) {
       tickAll.disabled = true;
       tickAll.title = 'Send or dismiss the notes first';
     }
-    // AGE430: held ~7 s with an Undo like a card answer; the commit re-finds the ticket in the current state.
+    // AGE430: held 10 s with an Undo like a card answer (the bottom message, AGE576); the commit re-finds the ticket.
+    // aria-disabled, not hidden or disabled: the button keeps its place and focus while it waits.
     const holdKey = `tickall#${task.taskId}`;
     const paint = () => {
-      const held = pendingAnswer(holdKey);
-      tickAll.hidden = !!held;
-      head.querySelector('.td-review-held')?.remove();
-      if (!held) return;
-      const note = document.createElement('span');
-      note.className = 'td-review-held rp-ask-pending-bar';
-      note.setAttribute('role', 'status');
-      note.append(`${held.label} · `);
-      const undo = document.createElement('button');
-      undo.type = 'button';
-      undo.className = 'rp-btn rp-ask-undo';
-      undo.textContent = 'Undo';
-      undo.title = 'Undo (Cmd+Z)';
-      undo.addEventListener('click', () => undoAnswer(holdKey));
-      note.appendChild(undo);
-      head.appendChild(note);
+      const held = !!pendingAnswer(holdKey);
+      tickAll.setAttribute('aria-disabled', held ? 'true' : 'false');
+      tickAll.classList.toggle('td-review-tick-held', held);
     };
-    tickAll.addEventListener('click', () => holdAnswer({
+    tickAll.addEventListener('click', () => { if (!pendingAnswer(holdKey)) holdAnswer({
       handle: holdKey, label: 'Marked reviewed', ticketIds: [task.taskId],
       commit: () => {
         const now = storeGet(task.taskId) || task;
@@ -2957,7 +2945,7 @@ function buildReviewPanel(task, body) {
         commitReviewChange(now); // not commit(): the window may be closed by now
         finishReviewIfComplete(now, true);
       },
-    }));
+    }); });
     head.appendChild(tickAll);
     registerCard(holdKey, head, paint);
     paint();
@@ -3036,6 +3024,11 @@ function buildReviewOfPanel(task, body) {
     },
   });
   body.appendChild(sectionPanel('From review of', host));
+}
+
+/** AGE576: draw the open window again (an answer was held, undone or written); nothing when it is closed. */
+export function redrawTaskDetail() {
+  if (isTaskDetailOpen() && activeTask) openTaskDetail(activeTask, { focusTitle: false });
 }
 
 /* ── Init: wire up the shared overlay chrome ──────────────────── */

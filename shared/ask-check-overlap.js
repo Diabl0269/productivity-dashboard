@@ -4,7 +4,8 @@
  * A question (ask) and a check can put the same judgement to Tal twice ("Reverb Mix at 30% sounds
  * right?" as a decision and "taste: Reverb Mix 30%" as a check). `ch tasks ask` and `ch tasks review`
  * refuse the second one unless the caller links them (`--same-judgement`: the ask stores
- * `checkRefs`, the check hides while the ask is open and ticks itself when it is answered) or says
+ * `checkRefs`, the check's row draws the question while the ask is open, shared/check-list-rows.js, and ticks itself when it is
+ * answered) or says
  * they differ (`--not-same "<why>"`).
  *
  * Pure (no fs, no DOM); used by the CLI and the dashboard.
@@ -82,11 +83,4 @@ export function overlapsForCheck(check, asks) {
   if (!unticked(check)) return [];
   return (asks || []).filter(({ ask }) => sameJudgement(ask?.text, check.text)
     || (!!ask?.mergePr && !!check.heldPr?.pr && prKey(check.heldPr.pr) === prKey(ask.mergePr)));
-}
-
-/** The keys "<ticket id>\0<check text>" of every check an OPEN ask links (rows of taskAsks / openAsks with checkRefs). */
-export function linkedCheckKeys(rows) {
-  const keys = new Set();
-  for (const r of rows || []) for (const ref of r.checkRefs || []) keys.add(`${ref.id}\0${ref.text}`);
-  return keys;
 }

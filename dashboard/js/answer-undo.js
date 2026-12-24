@@ -1,6 +1,7 @@
-// answer-undo.js — AGE430: an answer on a question card waits ~7 s with an Undo before it is written.
-// A DOM-free hold store: holdAnswer({ handle, label, commit }) keeps the answer pending (the card draws a grey
-// "Saved: <label>" with Undo), and only when the window ends does commit() run. Undo (button or Cmd/Ctrl+Z) drops it
+// answer-undo.js — AGE430: an answer on a question card waits 10 s with an Undo before it is written.
+// A DOM-free hold store: holdAnswer({ handle, label, commit }) keeps the answer pending (the card leaves and a bottom
+// message says "Saved: <label>" with Undo, answer-toasts.js, AGE576), and only when the window ends, or the message is
+// closed, does commit() run. Undo (button or Cmd/Ctrl+Z) drops it
 // with nothing written. Leaving the page (pagehide, beforeunload, tab hidden) commits everything pending first, so a
 // quick reload never loses an answer.
 //
@@ -8,11 +9,13 @@
 // Holding a second answer leaves the first one waiting, unless both touch one ticket: then the earlier commits
 // first (its changes are in the state before the later one reads it). Commits run in hold order.
 
-export const UNDO_MS = 7000;
+export const ANSWER_UNDO_MS = 10000;
 
 /** @type {Map<string, {handle:string, label:string, commit:()=>void, ticketIds:string[], timer:any}>} */
 const pending = new Map();
 const listeners = new Set();
+/** handle -> when its Undo was used, so the card that comes back can fade in. */
+const undone = new Map();
 /** handle -> Set<{ node, redraw }>: the cards drawn for it, so a hold / undo / commit redraws each surface. */
 const cards = new Map();
 let timers = { setTimeout: (...a) => globalThis.setTimeout(...a), clearTimeout: (...a) => globalThis.clearTimeout(...a) };
@@ -30,7 +33,11 @@ export function setAfterFlush(fn) { afterFlush = fn; }
 export function pendingAnswer(handle) { return pending.get(handle) || null; }
 /** How many answers are waiting. */
 export function pendingCount() { return pending.size; }
-/** Subscribe to any hold / undo / commit; returns the unsubscribe function. */
+/** Every answer that is waiting, oldest first. */
+export function pendingEntries() { return [...pending.values()]; }
+/** Was this answer undone a moment ago (its card is coming back)? */
+export function justUndone(handle) { return Date.now() - (undone.get(handle) || 0) < 600; }
+/** Subscribe to any hold / undo / commit: fn(handle, 'held' | 'undone' | 'committed'). Returns the unsubscribe function. */
 export function onPendingChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
 /** A drawn card registers itself so the page can redraw it when its pending state changes. */
@@ -41,8 +48,8 @@ export function registerCard(handle, node, redraw) {
   set.add({ node, redraw });
 }
 
-function notify(handle) {
-  for (const fn of [...listeners]) { try { fn(handle); } catch (e) { onError(e); } }
+function notify(handle, reason) {
+  for (const fn of [...listeners]) { try { fn(handle, reason); } catch (e) { onError(e); } }
   const set = cards.get(handle);
   if (!set) return;
   for (const c of [...set]) {
@@ -56,8 +63,8 @@ function settle(handle, run) {
   if (!entry) return false;
   pending.delete(handle);
   timers.clearTimeout(entry.timer);
-  if (run) { try { entry.commit(); } catch (e) { onError(e); } }
-  notify(handle);
+  if (run) { try { entry.commit(); } catch (e) { onError(e); } } else undone.set(handle, Date.now());
+  notify(handle, run ? 'committed' : 'undone');
   return true;
 }
 
@@ -71,9 +78,9 @@ export function holdAnswer({ handle, label, commit, ticketIds = [] }) {
     if (h === handle || e.ticketIds.some(id => ticketIds.includes(id))) settle(h, true);
   }
   const entry = { handle, label, commit, ticketIds, timer: null, at: Date.now() };
-  entry.timer = timers.setTimeout(() => settle(handle, true), UNDO_MS);
+  entry.timer = timers.setTimeout(() => settle(handle, true), ANSWER_UNDO_MS);
   pending.set(handle, entry);
-  notify(handle);
+  notify(handle, 'held');
   return entry;
 }
 
@@ -82,6 +89,9 @@ export function undoAnswer(handle) {
   const h = handle ?? [...pending.keys()].pop();
   return h === undefined ? false : settle(h, false);
 }
+
+/** Write one waiting answer now (the message's close button). */
+export function commitAnswerNow(handle) { return settle(handle, true); }
 
 /** Commit every pending answer now, in hold order. */
 export function flushAnswers() {

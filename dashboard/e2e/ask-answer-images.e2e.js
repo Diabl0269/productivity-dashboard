@@ -34,7 +34,7 @@ async (page) => {
   ok(await page.locator('#tdBody .rp-ask-answer .td-note-thumb img').count() === 1, 'the pasted image shows as a thumbnail');
   await page.screenshot({ path: '/tmp/pro218-staged.png' });
   await box.press('Enter');
-  await page.waitForTimeout(8500); // the 7 s Undo window
+  await page.waitForTimeout(11500); // the 10 s Undo window
   const disk = await page.evaluate(async () => {
     const doc = await (await fetch('/tasks.json', { cache: 'no-store' })).json();
     const t = doc.sections.flatMap(s => s.tasks).find(x => x.id === 'BAK301');

@@ -21,6 +21,7 @@ const SHELL = [
   './styles/mobile.css',
   './styles/run-plan.css',
   './styles/checks.css',
+  './styles/answer-toasts.css',
   './styles/metrics.css',
   './styles/automations.css',
   './styles/home-runs-jobs.css',

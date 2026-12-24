@@ -6,7 +6,8 @@
 
 import { el, reveal } from './home-overview-cards.js';
 import { validateCreditsEdit } from '../../shared/api-credits.js';
-import { UNDO_MS } from './answer-undo.js';
+
+const UNDO_MS = 7000; // the Remove account Undo
 
 const FADE_MS = 200;
 

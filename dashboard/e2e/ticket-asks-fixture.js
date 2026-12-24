@@ -19,12 +19,21 @@ const section = (id) => {
 };
 const base = section('todo').tasks.find(t => t.project === 'bakery');
 const now = new Date().toISOString();
+const CASE_CHECK = 'The case material';
 const mk = (id, title, extra) => ({ ...base, id, title, type: 'task', reviewNotes: [], checks: [], asks: [], parentId: undefined, ...extra });
 const ask = (text) => ({ n: 1, state: 'open', text, at: '2026-11-01T09:00:00Z', options: [{ key: 'A', text: 'Round' }, { key: 'B', text: 'Square' }] });
 section('todo').tasks.push(
   mk('BAK301', 'Cake stand shape', { asks: [ask('Round or square stand?')] }),
-  mk('BAK303', 'Pastry case child', { parentId: 'BAK302', asks: [ask('Glass or steel case?')] }),
+  mk('BAK303', 'Pastry case child', { parentId: 'BAK302', asks: [{ ...ask('Glass or steel case?'), checkRefs: [{ id: 'BAK302', text: CASE_CHECK }] }] }),
+  mk('BAK306', 'Pastry light child', { parentId: 'BAK302', asks: [ask('Warm or cool light?')] }),
   mk('BAK304', 'Bread slicer', { description: 'Interpretation: the slicer means the bread cutter.' }),
   mk('BAK305', 'Plain ticket with no question'));
-section('in-progress').tasks.push(mk('BAK302', 'Pastry case epic', { type: 'epic', history: [{ event: 'moved', to: 'in-progress', at: now }] }));
+section('in-progress').tasks.push(mk('BAK302', 'Pastry case epic', {
+  type: 'epic', history: [{ event: 'moved', to: 'in-progress', at: now }],
+  checks: [{ text: 'Shelf height looks right', checked: true, addedAt: now }, { text: CASE_CHECK, checked: false, addedAt: now, noProject: 'synthetic' }],
+}));
+section('review').tasks.push(mk('BAK307', 'Oven timer', {
+  history: [{ event: 'moved', to: 'review', at: now }], result: { at: now, shipped: ['the timer'] },
+  checks: [{ text: 'The bell rings once', checked: false, addedAt: now, noProject: 'synthetic' }, { text: 'The dial turns', checked: false, addedAt: now, noProject: 'synthetic' }],
+}));
 fs.writeFileSync(file, JSON.stringify(doc, null, 2));

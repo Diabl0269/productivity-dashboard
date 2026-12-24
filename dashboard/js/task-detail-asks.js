@@ -2,8 +2,8 @@
 // (asks-strip.js renderAskCard, interpretation-card.js renderInterpretationCard), like its review checks
 // (task-detail-checks.js). One renderer, two places. An epic also shows its children's open questions.
 
-import { asksFromState, renderAskCard } from './asks-strip.js';
-import { interpretationsFromState, renderInterpretationCard } from './interpretation-card.js';
+import { asksFromState, allAsksFromState, renderAskCard } from './asks-strip.js';
+import { interpretationsFromState, allInterpretationsFromState, renderInterpretationCard } from './interpretation-card.js';
 import { list as storeList } from './ticket-store.js';
 
 const LEAVE_MS = 180;
@@ -20,14 +20,17 @@ export function ticketFamily(state, id) {
   return ids;
 }
 
-/** Open question and interpretation cards that belong to this ticket (an epic: and to its children). */
-export function ticketAskCards(state, task) {
+/**
+ * Open question and interpretation cards that belong to this ticket (an epic: and to its children).
+ * `held`: an answered one still waiting for its Undo too (its card is not drawn, but the question is still open).
+ */
+export function ticketAskCards(state, task, { held = false } = {}) {
   const id = task?.taskId;
   if (!id || !state?.tasks) return { asks: [], interps: [] };
   const family = task.type === 'epic' ? ticketFamily(state, id) : new Set([id]);
   return {
-    asks: asksFromState(state).filter(c => c.members.some(m => family.has(m.id))),
-    interps: interpretationsFromState(state).filter(i => family.has(i.id)),
+    asks: (held ? allAsksFromState : asksFromState)(state).filter(c => c.members.some(m => family.has(m.id))),
+    interps: (held ? allInterpretationsFromState : interpretationsFromState)(state).filter(i => family.has(i.id)),
   };
 }
 

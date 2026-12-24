@@ -3,6 +3,7 @@
 // to confirm and design picks, answered in place with the same cards Home uses. Data: checksPageItems (shared/open-checks.js).
 
 import { checksPageItems, checksPageCount } from '../../shared/open-checks.js';
+import { pendingAnswer } from './answer-undo.js';
 import { openTicket, idButton } from './ticket-id-button.js';
 import { doc as storeDoc } from './ticket-store.js';
 import { createPlanCtx, preparePlan } from './run-plan-page.js';
@@ -88,13 +89,19 @@ function fadeIn(li) {
   requestAnimationFrame(() => requestAnimationFrame(() => li.classList.remove('ck-entering')));
 }
 
+/** The page's items. An answered question or reading has left while its Undo window runs (AGE576). */
+function pageItems(doc, hideAllTicked) {
+  return checksPageItems(doc, { hideAllTicked })
+    .filter(r => !(r.type === 'ask' || r.type === 'interp') || !pendingAnswer(r.key.slice(r.key.indexOf(':') + 1)));
+}
+
 const tagOf = r => (r.type === 'ask' ? r.card.tag || {} : r.type === 'interp' ? {} : reviewTag(page, { id: r.id }));
 
 export function renderChecksView(opts = {}) {
   const root = document.getElementById('checksMain');
   if (!root) return;
   const layout = currentLayout();
-  const previous = new Set(root.dataset.layout === layout ? [...root.querySelectorAll('li[data-ck-id]')].map(li => li.dataset.ckId) : []);
+  const previous = new Set(root.dataset.layout === layout ? [...root.querySelectorAll('li[data-ck-id], li[data-ck-card]')].map(li => li.dataset.ckId || li.dataset.ckCard) : []);
   const focus = layout === 'side' ? captureFocus(root) : captureRowFocus(root);
   const panel = document.getElementById('checksPanel');
   const scroll = root.dataset.layout === layout ? panel?.scrollTop || 0 : 0;
@@ -111,8 +118,8 @@ export function renderChecksView(opts = {}) {
   }
   preparePlan(page, root, state);
   const hide = hideFinished();
-  const rows = checksPageItems(page.doc, { hideAllTicked: hide });
-  const allAskCards = rows.filter(r => r.type === 'ask').map(r => r.card);
+  const rows = pageItems(page.doc, hide);
+  const allAskCards = checksPageItems(page.doc, { hideAllTicked: hide }).filter(r => r.type === 'ask').map(r => r.card);
   const counts = checksPageCount(rows);
   const headRow = el('div', 'ck-head');
   const heading = el('h2', 'ck-title', `Checks (${counts.items})`);
@@ -146,6 +153,7 @@ export function renderChecksView(opts = {}) {
     root.appendChild(empty);
   } else if (layout === 'side') {
     root.appendChild(renderMasterDetail({ page, rows: shown.rows, sections: shown.sections, selectedId, onSelect: (id) => { selectedId = id; }, renderItem }));
+    if (previous.size && !reducedMotion()) for (const c of root.querySelectorAll('.ck-card')) if (!previous.has(c.dataset.ckCard)) fadeIn(c);
     restoreFocus(root, focus);
   } else {
     drawRows(root, shown.sections, {
@@ -167,10 +175,10 @@ function redrawChecks(opts = {}) {
   if (pending) { Object.assign(pending, opts); return; }
   const root = document.getElementById('checksMain');
   const state = getState?.();
-  if (!root || !state?.tasks || currentLayout() === 'side') { renderChecksView(opts); return; }
+  if (!root || !state?.tasks) { renderChecksView(opts); return; }
   page.doc = storeDoc(); // the tags read it
-  const next = new Set(applyControls(checksPageItems(page.doc, { hideAllTicked: hideFinished() }), tagOf).rows.map(i => i.key));
-  const leavers = [...root.querySelectorAll('li[data-ck-id]')].filter(li => !next.has(li.dataset.ckId));
+  const next = new Set(applyControls(pageItems(page.doc, hideFinished()), tagOf).rows.map(i => i.key));
+  const leavers = [...root.querySelectorAll('li[data-ck-id], li[data-ck-card]')].filter(li => !next.has(li.dataset.ckId || li.dataset.ckCard));
   if (!leavers.length || reducedMotion()) { renderChecksView(opts); return; }
   pending = { ...opts };
   let timer = null;
@@ -194,6 +202,12 @@ function redrawChecks(opts = {}) {
 window.addEventListener(LAYOUT_EVENT, () => {
   if (document.getElementById('checksPanel')?.classList.contains('active')) renderChecksView();
 });
+
+/** AGE576: an undone answer's item is shown again where it was: selected (sidebar) or open (top bar). */
+export function revealChecksItem(key) {
+  selectedId = key;
+  openRows.add(key); // also after a Close all: Undo is asking for the question again
+}
 
 /** Re-render when tasks change (called from renderTasks); only if the tab is showing. */
 export function refreshChecksView() {

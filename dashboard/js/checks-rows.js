@@ -6,7 +6,6 @@
 import { idButton } from './ticket-id-button.js';
 import { el, shortDate } from './run-plan-util.js';
 import { kindChips, effortChip, epicChip, unblocksChip, waitedText } from './checks-controls.js';
-import { pendingAnswer } from './answer-undo.js';
 import { isTextField, controlsOf, signature } from './checks-focus.js';
 
 const FOLD_MS = 280; // a little over .rp-fold's own .25s, for when transitionend never comes
@@ -24,9 +23,6 @@ const rowAt = node => node?.closest?.('.ck-row') || null;
 
 /** What the line says: the question itself for a question, else the ticket's title. */
 export const rowText = item => (item.type === 'ask' && item.card?.text ? String(item.card.text) : item.title || '');
-
-/** The answer of this item still waits for its Undo window: keep the row open so Undo stays in sight. */
-const held = item => (item.type === 'ask' ? !!pendingAnswer(item.key.slice(4)) : item.type === 'interp' ? !!pendingAnswer(item.key.slice(7)) : false);
 
 function fillCard(li) {
   const inner = innerOf(li);
@@ -59,13 +55,10 @@ function setOpen(lis, open) {
   }
 }
 
-/** Open all / Close all. Close all also forgets rows a filter hides; a held answer's row stays for its Undo. */
+/** Open all / Close all. Close all also forgets rows a filter hides. */
 export function setAllRows(root, open) {
-  if (open) { setOpen(rowsIn(root), true); return; }
-  const lis = rowsIn(root);
-  const keep = new Set(lis.filter(li => held(items.get(li))).map(li => items.get(li).key));
-  setOpen(lis.filter(li => !keep.has(items.get(li).key)), false);
-  for (const key of [...openKeys]) if (!keep.has(key)) openKeys.delete(key);
+  setOpen(rowsIn(root), open);
+  if (!open) openKeys.clear();
 }
 
 function renderRow(item) {

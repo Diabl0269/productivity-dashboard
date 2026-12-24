@@ -1,7 +1,7 @@
 // AGE430: the answer hold-with-undo store. A fake timer drives it; synthetic handles only.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { holdAnswer, undoAnswer, flushAnswers, pendingAnswer, pendingCount, setAnswerTimer, setAnswerErrorHandler, onPendingChange, registerCard, UNDO_MS, isUndoKey } from '../../dashboard/js/answer-undo.js';
+import { holdAnswer, undoAnswer, flushAnswers, pendingAnswer, pendingCount, setAnswerTimer, setAnswerErrorHandler, onPendingChange, registerCard, ANSWER_UNDO_MS, isUndoKey, commitAnswerNow, pendingEntries, justUndone } from '../../dashboard/js/answer-undo.js';
 
 let clock;
 beforeEach(() => {
@@ -22,12 +22,12 @@ test('nothing is committed before the window ends, then once', () => {
   let n = 0;
   holdAnswer({ handle: 'T1#1', label: 'A: Round', commit: () => n++ });
   assert.equal(pendingAnswer('T1#1').label, 'A: Round');
-  advance(UNDO_MS - 1);
+  advance(ANSWER_UNDO_MS - 1);
   assert.equal(n, 0);
   advance(1);
   assert.equal(n, 1);
   assert.equal(pendingAnswer('T1#1'), null);
-  advance(UNDO_MS * 3);
+  advance(ANSWER_UNDO_MS * 3);
   assert.equal(n, 1);
 });
 
@@ -36,7 +36,7 @@ test('undo runs nothing and clears pending', () => {
   holdAnswer({ handle: 'T1#1', label: 'x', commit: () => n++ });
   assert.equal(undoAnswer('T1#1'), true);
   assert.equal(pendingAnswer('T1#1'), null);
-  advance(UNDO_MS * 2);
+  advance(ANSWER_UNDO_MS * 2);
   assert.equal(n, 0);
   assert.equal(undoAnswer(), false);
 });
@@ -57,7 +57,7 @@ test('flushAnswers commits all pending now, in hold order', () => {
   flushAnswers();
   assert.deepEqual(order, ['a', 'b', 'c']);
   assert.equal(pendingCount(), 0);
-  advance(UNDO_MS);
+  advance(ANSWER_UNDO_MS);
   assert.deepEqual(order, ['a', 'b', 'c']);
 });
 
@@ -101,7 +101,7 @@ test('listeners and registered cards hear every hold, undo and commit', () => {
   holdAnswer({ handle: 'T1#1', label: 'a', commit: () => {} });
   undoAnswer('T1#1');
   holdAnswer({ handle: 'T1#1', label: 'a', commit: () => {} });
-  advance(UNDO_MS);
+  advance(ANSWER_UNDO_MS);
   off();
   assert.equal(seen.length, 4);
   assert.equal(redraws, 4);
@@ -117,4 +117,29 @@ test('isUndoKey: Cmd/Ctrl+Z only while something is pending and not in a field',
   assert.equal(isUndoKey({ ...key, target: { tagName: 'TEXTAREA' } }), false);
   assert.equal(isUndoKey({ ...key, target: { tagName: 'DIV', isContentEditable: true } }), false);
   assert.equal(isUndoKey({ key: 'z', target: { tagName: 'DIV' } }), false);
+});
+
+test('answers wait 10 s; close writes one now and leaves the others', () => {
+  assert.equal(ANSWER_UNDO_MS, 10000);
+  const done = [];
+  holdAnswer({ handle: 'T1#1', label: 'a', ticketIds: ['T1'], commit: () => done.push('a') });
+  holdAnswer({ handle: 'T2#1', label: 'b', ticketIds: ['T2'], commit: () => done.push('b') });
+  assert.deepEqual(pendingEntries().map(e => e.label), ['a', 'b']);
+  assert.equal(commitAnswerNow('T1#1'), true);
+  assert.deepEqual(done, ['a']);
+  assert.deepEqual(pendingEntries().map(e => e.label), ['b']);
+  assert.equal(commitAnswerNow('T1#1'), false);
+});
+
+test('listeners are told why, and an undone card knows it is coming back', () => {
+  const seen = [];
+  const off = onPendingChange((h, why) => seen.push(why));
+  holdAnswer({ handle: 'T3#1', label: 'a', commit: () => {} });
+  assert.equal(justUndone('T3#1'), false);
+  undoAnswer('T3#1');
+  assert.equal(justUndone('T3#1'), true);
+  holdAnswer({ handle: 'T3#1', label: 'a', commit: () => {} });
+  commitAnswerNow('T3#1');
+  off();
+  assert.deepEqual(seen, ['held', 'undone', 'held', 'committed']);
 });

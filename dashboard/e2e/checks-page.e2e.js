@@ -9,7 +9,7 @@
 // below is kind group by kind group (the fixture header lists it); the heading counts every ticket before the type filter.
 // AGE489: the page also lists what is answered in place: CREAD1 (Reading), CASK1 and CASK2 (Question), CPICK1 (Pick), in a first
 // Decisions group. Their rows are keyed ask:<id>#1, interp:<id>#I1, pick:<id>, so the id lists below hold those keys. Answering
-// is checked in both layouts: the pending Undo bar, Cmd+Z, then a second answer that commits (CASK2 in the sidebar layout, CASK1
+// is checked in both layouts: the bottom message's Undo, Cmd+Z, then a second answer that commits (CASK2 in the sidebar layout, CASK1
 // in the top bar one, so each layout starts from its own list).
 // PRO227: under Decisions the checks sit in two areas, Fully done (COPEN1, CDONE1) above In progress, each with its own
 // kind groups, and a filter (All epics / Fully done / In progress) keeps one area.
@@ -48,21 +48,23 @@ async (page) => {
     if (layout === 'side') await card(key).click(); else await toggle(key).click(); // AGE584: a question row starts closed too
     await askCard().waitFor();
     await askCard().locator('.rp-ask-option[data-option="B"]').click();
-    await page.waitForFunction((h) => !!document.querySelector(`#checksMain [data-ask="${h}"].rp-ask-pending, #checksMain [data-ask="${h}"] .rp-ask-pending`), handle, { timeout: 3000 });
-    const pending = page.locator('#checksMain .rp-ask-pending').first();
-    ok((await pending.innerText()).includes(text), `${layout}: the pending bar says what was saved: ${await pending.innerText()}`);
-    ok((await pending.locator('button', { hasText: 'Undo' }).count()) === 1, `${layout}: the pending bar has Undo`);
+    const message = page.locator('#answerToasts .answer-toast:not(.answer-toast-leaving)');
+    await message.waitFor({ timeout: 3000 });
+    ok((await message.innerText()).includes(text), `${layout}: the bottom message says what was saved: ${await message.innerText()}`);
+    ok((await message.locator('button', { hasText: 'Undo' }).count()) === 1, `${layout}: the message has Undo`);
+    await page.waitForFunction((h) => !document.querySelector(`#checksMain [data-ask="${h}"]`), handle, { timeout: 3000 });
+    ok((await page.evaluate(() => document.activeElement !== document.body)), `${layout}: focus did not fall to the page body`);
     await page.locator('#checksMain').click({ position: { x: 2, y: 2 } }); // focus off any field
     await page.keyboard.press('ControlOrMeta+z');
     await askCard().locator('.rp-ask-option[data-option="B"]').waitFor({ timeout: 3000 });
-    ok((await page.locator('#checksMain .rp-ask-pending').count()) === 0, `${layout}: Cmd+Z brings the card back`);
+    ok((await message.count()) === 0, `${layout}: Cmd+Z brings the card back`);
     await askCard().locator('.rp-ask-option[data-option="B"]').click();
-    await page.waitForFunction((h) => !document.querySelector(`#checksMain [data-ask="${h}"]`), handle, { timeout: 15000 }); // the ~7 s hold, then the commit
+    await page.waitForFunction((h) => !document.querySelector(`#checksMain [data-ask="${h}"]`), handle, { timeout: 15000 }); // the card leaves at once
     // The commit is saved a moment after the card leaves; leaving earlier would raise the unsaved-changes prompt.
     await page.waitForFunction(async (id) => {
       const t = (await (await fetch('/tasks.json', { cache: 'no-store' })).json()).sections.flatMap(x => x.tasks).find(x => x.id === id);
       return !!t && !(t.asks || []).some(a => a.state === 'open');
-    }, handle.split('#')[0], { timeout: 10000 });
+    }, handle.split('#')[0], { timeout: 20000 }); // the 10 s hold, then the commit
     decisions = decisions.filter(k => k !== key);
   };
   const TYPE_TABS = 'kind:all,kind:question,kind:reading,kind:pick,kind:look,kind:listen,kind:try,kind:person,kind:waiting';
