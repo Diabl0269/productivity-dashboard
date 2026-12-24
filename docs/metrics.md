@@ -175,6 +175,8 @@ pr records have no `seconds`: they never show in timing series, trends, fail rat
   next prompt that came from you (not a task notification or scheduled wake-up).
 - **Question**: an `AskUserQuestion` tool call. **Mid-run question**: one asked after the first
   15 minutes of active time (the up-front approvals question is expected; mid-run ones stall).
+- **Lines the app writes** are not activity: the tool summary (`turnCompanion`, AGE485) and the summary a compaction leaves
+  (`isCompactSummary`, AGE579: its timestamp is that of an old message, up to hours back) are skipped before any time is read.
 - **Silence**: no line written for at least `stallMinutes` while a turn is open, classified by what
   was pending when it began: an `AskUserQuestion` with no result yet is a **question wait**
   (`questionWaits`, `questionWaitMin`; waiting on you, not a stall); any other tool call with no
@@ -209,6 +211,12 @@ window is exactly one status, first match wins, so the four add up to `health.n`
   `byWake` (what ended the silence: `human` prompt, `task-notification`, `peer`, `assistant`, `system`, `other`; sessions store
   it as `missedWakeUnknownBy`, records from before it count as `not recorded`) and `byWeek` (week of the session start). Causes are only
   known for mid-turn stops, so "origin" here is what woke the session, not what stopped it.
+- **Runs that changed nothing** (`health.autorun`, `shared/autorun-runs.js`, AGE579): automatic runs (title `autorun <EPIC> [ids]`)
+  that ended (no line for 2 hours) with no pull request, no `git commit`, `git push` or `gh pr create|merge` (`repoWrites`, helpers
+  included), and, during the run, none of the epic's tickets moved to review, done, archive or backlog, filed or given a question for you.
+  A decision or a move to in progress alone is not a change. A short run is not counted for being short. `n` ended runs, `unchanged`,
+  `noTools` (of those, the ones that never ran a tool: an expired sign-in or a limit), `costUSD`, `repeats` (epics with more than one)
+  and `recent` (the latest 10). Work a run left uncommitted counts as unchanged.
 - **Actions** (`health.actions.stuck|unknown|silent|clean`): one line per card saying what to do (biggest known cause first;
   record causes when most are unknown; give the most-waited tool a timeout; start with the stuck ones). The stuck kinds and their
   guards are written in `docs/agent-notes/stuck-sessions.md` in the suite repo (named as text, it lives in another repo).

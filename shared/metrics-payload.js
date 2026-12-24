@@ -11,6 +11,7 @@ import { limitsBlock } from './plan-share.js';
 import { estimatorFor, estimatesSummary } from './cost-estimate.js';
 import { splitInProgress } from './time-split.js';
 import { healthBlock, backlogBlock, isSilent, statusOf } from './health-metrics.js';
+import { autorunBlock } from './autorun-runs.js';
 import { qualityBlock } from './quality-metrics.js';
 import { METRICS_SCHEMA } from './metrics-schema.js';
 
@@ -214,7 +215,7 @@ export function buildMetricsPayload({ doc, sessions = [], timings = [], cfg = {}
     filters: { project: project || null, projects, lanes },
     flow,
     sessions: sessionsBlock(sess, sinceMs, nowMs, costWindow),
-    health: healthBlock(sess, sinceMs, nowMs),
+    health: { ...healthBlock(sess, sinceMs, nowMs), autorun: autorunBlock({ sessions: sess, byId, nowMs }) },
     quality: qualityBlock({ tasks: [...byId.values()], flow, timings: timingsWin, sessions: sessions || [], sinceMs, untilMs: nowMs, project }),
     costs: { ...costsBlock({ sessions: sess, byId, sectionOf, cfg, sinceMs, nowMs, limit: costLimit, windowed: costWindow, project, weekUSD: limits.weekUSD }), limits },
     estimates: estimatesSummary(estimator),
