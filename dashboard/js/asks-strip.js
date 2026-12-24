@@ -1,5 +1,5 @@
-// asks-strip.js — decisions for Tal (PRO73, PRO86): one card per question, shown in Home > Lanes'
-// "For you" list next to the epics to review (run-plan-review.js mixes them, oldest first), and as the
+// asks-strip.js — decisions for Tal (PRO73, PRO86): one card per question, shown on the Checks page
+// next to the epics to review (run-plan-review.js mixes them, oldest first), and as the
 // count in the tab title, favicon and Home tab.
 // Cards come from shared/asks.js (own asks, older Left questions, tickets whose waitingOn names Tal),
 // only while the work is open; the same question on several tickets is one card. A card shows the
@@ -189,7 +189,7 @@ function commitAnswer(state, handle, action, reply, images = [], { held = false 
   touched.forEach(t => commitReviewChange(t));
   if (file.length) {
     if (filer) file.forEach(id => filer(id));
-    else showEvidenceToast('Answer saved as a review note on the done ticket: File review in Home > Lanes files it');
+    else showEvidenceToast('Answer saved as a review note on the done ticket: File review on the Checks page files it');
   }
   const what = action === 'park' ? 'Parked: moved to backlog' : action === 'dismiss' ? 'Dismissed' : file.length ? 'Answered: filed as a follow-up' : 'Answered: decision saved';
   // AGE576: a held answer already had its "Saved: ..." message; only the news of a filed follow-up is worth a second one.
