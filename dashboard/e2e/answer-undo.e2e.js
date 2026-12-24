@@ -103,17 +103,7 @@ async (page) => {
   await page.keyboard.press('Escape');
   await settle();
 
-  // 7. Lanes: the card leaves For you and Undo brings it back. Answer with the window closed, then Undo: it stays closed.
-  const lane = () => page.locator('#homePanel [data-ask="BAK306#1"]');
-  await page.goto(`${base}/dashboard/home/lanes`);
-  await page.waitForTimeout(1800);
-  await lane().first().locator('.rp-ask-option[data-option="A"]').click();
-  await settle();
-  ok(await lane().count() === 0, 'the card left Lanes');
-  ok(!(await active()).body, 'focus did not fall to the page body');
-  await lines().locator('.answer-toast-undo').click();
-  await settle();
-  ok(await lane().count() === 1, 'Undo brings it back in Lanes');
+  // 7. Answer with the window closed, then Undo: it stays closed.
   await open('BAK303');
   await page.locator('#tdBody .td-ask-list .rp-ask-option[data-option="A"]').click();
   await settle();

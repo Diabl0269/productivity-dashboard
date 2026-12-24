@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  scopeTest, scopePlan, scopeForYou, scopeLine, epicsFromSearch, fullQueueTarget, scopedQueue, scopeNotes,
+  scopeTest, scopePlan, scopeLine, epicsFromSearch, fullQueueTarget, scopedQueue,
 } from '../../shared/plan-scope.js';
 import { computeRunPlan } from '../../shared/run-plan.js';
 import { moveInQueue, stepTarget } from '../../shared/auto-queue.js';
@@ -92,15 +92,6 @@ test('scopePlan: a narrowed design card retells its title, why and command for t
   assert.equal(todo.why, 'Co-tasks: E2a');
 });
 
-test('scopeNotes: ticket notes in scope stay; a free note stays when its area is a scoped epic\'s lane', () => {
-  const pending = [
-    { id: 'E1a', type: 'task', notes: [1] }, { id: 'E3a', type: 'task', notes: [1, 2] },
-    { id: 'free', type: 'free', lane: 'cakes', notes: [1] }, { id: 'free', type: 'free', lane: null, notes: [1] },
-  ];
-  assert.deepEqual(scopeNotes(pending, doc(), new Set(['E3'])).map(e => e.id + ':' + (e.lane || '')), ['E3a:', 'free:cakes']);
-  assert.equal(scopeNotes(pending, doc(), null), pending, 'no scope: the same list');
-});
-
 test('scopePlan: review items, open checks and done epics follow the scope', () => {
   const plan = {
     lanes: [], readiness: [], picks: [],
@@ -110,15 +101,6 @@ test('scopePlan: review items, open checks and done epics follow the scope', () 
   assert.deepEqual(out.review.map(x => x.id), ['E1a']);
   assert.deepEqual(out.openChecks, []);
   assert.deepEqual(out.doneEpics, ['E1']);
-});
-
-test('scopeForYou: a decision stays when any of its tickets is in scope', () => {
-  const asks = [{ ids: ['E1a', 'E3a'] }, { ids: ['E2a'] }];
-  const interps = [{ id: 'E1b' }, { id: 'LONE' }];
-  const out = scopeForYou(doc(), new Set(['E3']), asks, interps);
-  assert.deepEqual(out.asks, [asks[0]]);
-  assert.deepEqual(out.interps, []);
-  assert.deepEqual(scopeForYou(doc(), null, asks, interps), { asks, interps });
 });
 
 test('scopeLine says in words what is shown', () => {

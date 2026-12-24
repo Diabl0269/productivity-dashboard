@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Synthetic CH_HOME for the Hide finished / Home notice e2e (AGE306, AGE307).
+// Synthetic CH_HOME for the Hide finished (Checks page) / Home notice e2e (AGE306, AGE307).
 //   node dashboard/e2e/hide-finished-fixture.js <dir>     (then CH_HOME=<dir> PORT=3144 node serve.js)
 // Review rows are the shapes real epics have (notes, asks, needs-tal lines on a card whose checks are all ticked):
 //   H-OPEN  one check unticked                          -> shows

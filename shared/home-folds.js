@@ -15,14 +15,16 @@ export function createFoldSet() {
       for (const f of live()) f.setOpen(open);
       return open;
     },
+    /** Open (true) or close every section. */
+    setAll(open) { for (const f of live()) f.setOpen(open); },
     /** What the one button offers next. */
     allLabel() { return live().some(f => f.isOpen()) ? 'Collapse all' : 'Expand all'; },
   };
 }
 
 /**
- * PRO148: what a remembered fold map (JSON text from localStorage) says: { [id]: open } for the ids given, true for any id
- * it does not name or names with anything but `false`. Bad or missing text means everything open.
+ * PRO148: what a remembered fold map (JSON text from localStorage) says: { [id]: open } for the ids given. AGE474: a section
+ * is open only when it was left open (`true`); one it does not name, and bad or missing text, mean closed.
  */
 export function parseFoldMap(raw, ids) {
   let saved = {};
@@ -30,5 +32,5 @@ export function parseFoldMap(raw, ids) {
     const v = JSON.parse(raw || '{}');
     if (v && typeof v === 'object' && !Array.isArray(v)) saved = v;
   } catch { /* nothing remembered */ }
-  return Object.fromEntries(ids.map(id => [id, saved[id] !== false]));
+  return Object.fromEntries(ids.map(id => [id, saved[id] === true]));
 }

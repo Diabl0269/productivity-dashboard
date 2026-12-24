@@ -1,6 +1,6 @@
 // checks-controls.js — AGE472: the Checks page's own controls (Group, Sort, Effort, Waited, Tag, epic-progress and type chips) and the chips each row
-// carries (kind, effort, epic still open). AGE489: rows are page items (checks, questions, merges, readings, picks). One setting per browser each (localStorage `checks.*`); the Lanes
-// "For you" tag filter (`forYou.tag`) is a different setting and stays untouched. Rules: shared/check-effort.js.
+// carries (kind, effort, epic still open). AGE489: rows are page items (checks, questions, merges, readings, picks). One setting per browser each (localStorage `checks.*`).
+// Rules: shared/check-effort.js.
 
 import { kindCounts, filterByKind, sortRows, groupByKind, groupByEffort, effortText, daysWaited, CHECK_KINDS, DECISION_KINDS, DECISIONS_GROUP, EFFORT_FILTERS, WAITED_FILTERS } from '../../shared/check-effort.js';
 import { tagCounts, filterByTag } from '../../shared/ask-tags.js';

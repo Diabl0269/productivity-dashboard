@@ -11,13 +11,13 @@ import { rowText } from './checks-rows.js';
 import { controlsOf, signature } from './checks-focus.js';
 
 /** The heading row's Open all / Close all (after the Hide finished switch in DOM order, so the switch stays the first Tab stop). */
-export function bulkButtons(onOpenAll, onCloseAll) {
+export function bulkButtons(onOpenAll, onCloseAll, tips = { open: 'Open every row (Shift+Right in the list)', close: 'Close every row (Shift+Left in the list)' }) {
   const box = el('div', 'ck-bulk');
   for (const [label, fn, key] of [['Open all', onOpenAll, 'open-all'], ['Close all', onCloseAll, 'close-all']]) {
     const b = el('button', 'ck-bulk-btn', label);
     b.type = 'button';
     b.dataset.ckBulk = key;
-    b.title = key === 'open-all' ? 'Open every row (Shift+Right in the list)' : 'Close every row (Shift+Left in the list)';
+    b.title = key === 'open-all' ? tips.open : tips.close;
     b.addEventListener('click', fn);
     box.appendChild(b);
   }

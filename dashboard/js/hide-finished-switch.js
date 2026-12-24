@@ -1,7 +1,7 @@
 // hide-finished-switch.js — PRO150: the "Hide finished" switch, one setting (localStorage `checks.hideFinished`,
-// default on) shown on the Checks tab heading and on the Plan page's For you heading, with a count beside it.
+// default on) shown on the Checks tab heading, with a count beside it.
 
-import { openCheckTickets, forYouFinishedCount } from '../../shared/open-checks.js';
+import { openCheckTickets } from '../../shared/open-checks.js';
 import { el } from './run-plan-util.js';
 
 export const HIDE_FINISHED_KEY = 'checks.hideFinished';
@@ -12,12 +12,8 @@ function safeSet(key, value) { try { localStorage.setItem(key, value); } catch {
 export const hideFinished = () => safeGet(HIDE_FINISHED_KEY) !== 'false';
 export const setHideFinished = on => safeSet(HIDE_FINISHED_KEY, on ? 'true' : 'false');
 
-/**
- * Finished tickets (every check ticked) as a number, whatever the switch says. AGE306: pass `forYou` to count what
- * the For you list hides (same predicate as the list, shared/open-checks.js).
- */
-export function finishedCount(doc, forYou = false) {
-  if (forYou) return forYouFinishedCount(doc);
+/** Finished tickets (every check ticked) as a number, whatever the switch says. */
+export function finishedCount(doc) {
   return openCheckTickets(doc, { hideAllTicked: false }).filter(r => r.finished).length;
 }
 

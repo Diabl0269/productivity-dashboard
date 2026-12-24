@@ -14,8 +14,26 @@ function el(tag, className, text) {
   return node;
 }
 
-// Set by a keyboard move before the Plan page redraws; the redraw slides rows from here and refocuses.
+// Set before the page redraws (a keyboard move, an Auto switch); the redraw slides rows from here and refocuses the row.
 let pending = null;
+
+/** Remember where every row of `sec` is now. `focus`: put focus back on row `id` after the redraw. */
+export function rememberRows(sec, id, focus = true) {
+  pending = { id, focus, rects: new Map([...sec.querySelectorAll('[data-epic]')].map(x => [x.dataset.epic, x.getBoundingClientRect()])) };
+}
+
+export function forgetRows() { pending = null; }
+
+/** After that redraw: slide the rows of the new `sec` from their old places, and refocus the moved one. */
+export function slideRows(sec) {
+  if (!pending) return;
+  const { id, rects, focus } = pending;
+  pending = null;
+  requestAnimationFrame(() => {
+    playFlip([...sec.querySelectorAll('[data-epic]')], rects);
+    if (focus) sec.querySelector(`[data-epic="${CSS.escape(id)}"]`)?.focus({ preventScroll: false });
+  });
+}
 
 /**
  * @param {object[]} readiness  plan.readiness
@@ -77,11 +95,8 @@ export function renderAutoQueue(readiness, ctx) {
           e.preventDefault();
           const target = stepTarget(queue, r.id, e.key === 'ArrowUp' ? -1 : 1);
           if (!target) { live.textContent = `${r.id} is already ${e.key === 'ArrowUp' ? 'first' : 'last'}.`; return; }
-          pending = {
-            id: r.id,
-            rects: new Map([...sec.querySelectorAll('[data-epic]')].map(x => [x.dataset.epic, x.getBoundingClientRect()])),
-          };
-          if (!move(r.id, target)) pending = null;
+          rememberRows(sec, r.id);
+          if (!move(r.id, target)) forgetRows();
         } else if (e.key === 'Enter') {
           e.preventDefault();
           ctx.openTicket(r.id);
@@ -99,15 +114,6 @@ export function renderAutoQueue(readiness, ctx) {
     onCancel: () => ctx.redraw(),
   });
 
-  // After a keyboard move the page redrew: slide rows from their old places and keep focus on the row.
-  if (pending) {
-    const { id, rects } = pending;
-    pending = null;
-    requestAnimationFrame(() => {
-      const rows = [...sec.querySelectorAll('[data-epic]')];
-      playFlip(rows, rects);
-      sec.querySelector(`[data-epic="${CSS.escape(id)}"]`)?.focus({ preventScroll: false });
-    });
-  }
+  slideRows(sec);
   return sec;
 }

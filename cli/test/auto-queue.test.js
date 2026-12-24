@@ -13,7 +13,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { autoQueueOrder, openEpicReadiness, autoPriorityOf, autoRankOf } from '../../shared/epic-ready.js';
-import { autoQueue, groupQueue, moveInQueue, stepTarget } from '../../shared/auto-queue.js';
+import { autoQueue, groupQueue, moveInQueue, stepTarget, flatTarget, flatStep } from '../../shared/auto-queue.js';
 import { migrateToSplit } from '../../shared/tasks-files.js';
 import { loadTasksJson, serializeTasksJson } from '../../dashboard/js/tasks-json.js';
 
@@ -147,6 +147,30 @@ test('lint rejects a hand-edited bad autoPriority / autoRank', () => {
   assert.notEqual(r.status, 0);
   assert.match(r.err + r.out, /autoPriority/);
   assert.match(r.err + r.out, /autoRank/);
+});
+
+// --- Up next: the queue drawn as one list (AGE474) --------------------------------------
+
+test('flatStep: every place up or down is one place in the start order, and gives the neighbour\'s priority only when needed', () => {
+  const q = [row('H1', 'high', 1), row('H2', 'high', 2), row('M1', 'normal', 1), row('M2', 'normal', 2), row('L1', 'low', 1)];
+  const after = (id, dir) => { const t = flatStep(q, id, dir); return t && { ids: moveInQueue(q, id, t).order, priority: t.priority }; };
+  assert.deepEqual(after('M2', -1), { ids: ['H1', 'H2', 'M2', 'M1', 'L1'], priority: 'normal' });
+  assert.deepEqual(after('M1', -1), { ids: ['H1', 'M1', 'H2', 'M2', 'L1'], priority: 'high' }, 'between two High rows it becomes High');
+  assert.deepEqual(after('H2', 1), { ids: ['H1', 'M1', 'H2', 'M2', 'L1'], priority: 'normal' });
+  assert.deepEqual(after('M2', 1), { ids: ['H1', 'H2', 'M1', 'L1', 'M2'], priority: 'low' });
+  assert.equal(after('H1', -1), null);
+  assert.equal(after('L1', 1), null);
+  assert.equal(flatStep(q, 'NOPE', 1), null);
+});
+
+test('flatTarget: a drop at any place lands exactly there', () => {
+  const q = [row('H1', 'high', 1), row('M1', 'normal', 1), row('M2', 'normal', 2), row('L1', 'low', 1)];
+  for (const r of q) for (let at = 0; at < q.length; at++) {
+    const want = q.map(x => x.id).filter(id => id !== r.id);
+    want.splice(at, 0, r.id);
+    assert.deepEqual(moveInQueue(q, r.id, flatTarget(q, r.id, at)).order, want, `${r.id} to ${at}`);
+  }
+  assert.equal(flatTarget(q, 'NOPE', 0), null);
 });
 
 // --- dashboard round trip ----------------------------------------------------------------

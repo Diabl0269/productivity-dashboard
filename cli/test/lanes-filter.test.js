@@ -10,7 +10,7 @@ import {
 import {
   parseLaneParams, laneParamsString, hasLaneParams, withLaneParams, stripLaneParams, stripTicketParams, parseTicketParams, hasTicketParams,
 } from '../../shared/home-ticket-params.js';
-import { scopePlan, scopeForYou, combineTests } from '../../shared/plan-scope.js';
+import { scopePlan, combineTests } from '../../shared/plan-scope.js';
 import { parseFoldMap } from '../../shared/home-folds.js';
 
 const row = (id, o = {}) => ({
@@ -100,9 +100,7 @@ test('scopePlan with a place and the extra test needs both; without either it is
   assert.deepEqual(scopePlan(plan, doc, null).lanes.map(l => l.lane), ['a', 'b']);
 });
 
-test('scopeForYou and combineTests take the extra test too', () => {
-  const asks = [{ ids: ['E1'] }, { ids: ['E2'] }];
-  assert.deepEqual(scopeForYou(doc, null, asks, [{ id: 'E1' }, { id: 'E2' }], id => id === 'E1'), { asks: [asks[0]], interps: [{ id: 'E1' }] });
+test('combineTests takes the extra test too', () => {
   assert.equal(combineTests(doc, null, null)('anything'), true);
   assert.equal(combineTests(doc, new Set(['E1']), id => id === 'T1')('T1'), true);
   assert.equal(combineTests(doc, new Set(['E1']), id => id === 'T1')('E2'), false);
@@ -150,8 +148,8 @@ test('routing: the l parameters stay on Home > Lanes and are dropped everywhere 
 
 // ===== folds =====
 
-test('the remembered fold map: everything open unless a section says false; bad text is all open', () => {
-  const ids = ['foryou', 'ready', 'auto', 'lanes'];
-  assert.deepEqual(parseFoldMap('{"ready":false,"auto":true,"x":false}', ids), { foryou: true, ready: false, auto: true, lanes: true });
-  for (const bad of [null, '', 'nope', '[1]', '3']) assert.deepEqual(parseFoldMap(bad, ids), { foryou: true, ready: true, auto: true, lanes: true });
+test('the remembered fold map: everything closed unless a section was opened; bad text is all closed', () => {
+  const ids = ['ready', 'auto', 'lanes'];
+  assert.deepEqual(parseFoldMap('{"ready":false,"auto":true,"x":true}', ids), { ready: false, auto: true, lanes: false });
+  for (const bad of [null, '', 'nope', '[1]', '3']) assert.deepEqual(parseFoldMap(bad, ids), { ready: false, auto: false, lanes: false });
 });

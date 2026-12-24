@@ -10,8 +10,7 @@
 /* PRO148: a section's heading row (fold arrow, label, count). The Plan renderers' own titles inside repeat it: hidden here only. */
 .hl-sec-title { margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; }
 .hl-sec-count { font-size: 12.5px; font-weight: var(--weight-medium); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
-.hl .rp-review-title, .hl .rp-ready-title, .hl .rp-aq-title { display: none; }
-.hl .ck-head { justify-content: flex-end; }
+.hl .rp-ready-title, .hl .rp-aq-title { display: none; }
 .hl .hl-sec-head { gap: 6px; }
 
 /* Sticky nav: sits at the top of the centre zone's scroll (which has 20px padding) */
@@ -29,10 +28,30 @@
 .hl .hl-nav-btn[aria-current="true"] { color: var(--text-primary); background: var(--surface-2); border-color: var(--border); }
 .hl-nav-count { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--text-tertiary); }
 
+/* AGE474: how many things wait, with the way to them; the same size as the filter's line in words */
+.hl-needs { margin: 0; font-size: 14px; font-weight: 600; }
+.hl .hl-needs .ht-linkbtn { font-size: inherit; font-weight: inherit; }
+
+/* One number on the page: the line above counts what Checks lists, the strip counts tickets, so the strip's is for the other views */
+#homeMain:has(.hm-view:not(.hm-leave)[data-view="lanes"]) > .hm-strip > [data-id="for-you"] { display: none; }
+/* and with no health problem to show, the strip has nothing left */
+#homeMain:has(.hm-view:not(.hm-leave)[data-view="lanes"]) > .hm-strip:not(:has(> .hr-health-on)) { display: none; }
+
+/* AGE474: Up next (up-next-ui.js), the run order as one list. Rows line up in columns; the reason gets what is left. */
+.un { display: flex; flex-direction: column; gap: 8px; }
+.un-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.un .un-row { display: grid; grid-template-columns: 14px 22px auto minmax(120px, 1fr) auto minmax(0, auto) auto; align-items: center; gap: 4px 10px; }
+.un .un-off { cursor: default; }
+.un-place { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-tertiary); }
+.un .rp-ready-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.un-chips { display: inline-flex; gap: 6px; min-width: 0; max-width: 340px; justify-content: flex-end; }
+.un .rp-ready-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.un .rp-fold-btn { align-self: flex-start; }
+
 /* The filter row sits in the sticky block, one line that wraps; its line in words scrolls with the page. */
 .hl .hl-filters { flex: 1 1 100%; margin-top: 6px; }
 .hl .hl-search { flex: 1 1 180px; min-width: 0; max-width: 260px; }
-.hl .hl-nav .hr-fold-all { align-self: center; }
+.hl .hl-nav .ck-bulk { margin-left: auto; align-self: center; }
 .hl .hl-filter-line { font-size: 12.5px; min-height: 20px; }
 
 /* "Showing Mixer: 4 of 61 epics. Clear" */
@@ -45,11 +64,9 @@
 /* Nothing pops: a filter change cross-fades the view; an opened review card and drawer slide in */
 @keyframes hl-fade { from { opacity: 0; transform: translateY(4px); } }
 .hl.hl-swap { animation: hl-fade 160ms var(--stagger-ease, ease) both; }
-.hl .rp-review-item.rp-open > .rp-checks,
-.hl .rp-review-item.rp-open > .rp-needs-tal,
 .hl .rp-drawer,
-.hl .rp-file-preview,
-.hl .rp-compact-note { animation: hl-fade 160ms ease both; }
+.hl .rp-compact-note,
+#checksMain .rp-file-preview { animation: hl-fade 160ms ease both; }
 
 /* Strip item: For you */
 .hl-strip-btn {
@@ -61,6 +78,10 @@
 .hl-strip-count { font-weight: 700; }
 
 @media (max-width: 720px) {
+  .un .un-row { grid-template-columns: 14px 22px auto minmax(0, 1fr) auto; }
+  .un .rp-ready-name { grid-column: 3 / -1; grid-row: 2; white-space: normal; }
+  .un-chips { grid-column: 3 / -1; grid-row: 3; justify-content: flex-start; max-width: none; }
+  .un .rp-auto-toggle { grid-column: 5; grid-row: 1; }
   .hl .rp-track { grid-template-columns: 1fr; }
   /* PRO148: the section row is the only sticky part on a phone; the filter row (3-4 lines there) scrolls with the page */
   .hl-nav { display: contents; }

@@ -60,7 +60,9 @@ export const SIDE_GROUPS = Object.freeze([
 
 /** The top bar: these in the bar, the rest in the More menu. */
 export const TOP_BAR_IDS = Object.freeze(['home', 'checks', 'lanes', 'tickets', 'map', 'how-it-runs', 'metrics']);
-export const MORE_IDS = Object.freeze(['projects', 'memory', 'settings', 'tasks']);
+export const MORE_IDS = Object.freeze(['projects', 'memory', 'settings']);
+/** AGE473: Tasks is part of Tickets in the top bar (the All tickets / Board / List switch); the sidebar keeps both. */
+export const TOP_BAR_MERGED = Object.freeze({ tasks: 'tickets' });
 
 /**
  * AGE488: Cmd+number follows the drawn order, one number per page and no bare digits. The sidebar numbers its entries
@@ -102,8 +104,12 @@ export function pageNumberFromEvent(e) {
 
 export function navEntry(id) { return NAV_ENTRIES.find(e => e.id === id) || null; }
 
-/** Is this entry the page being shown? A Home view entry also needs Home's current view. */
-export function entryActive(entry, { tab, view }) {
+/**
+ * Is this entry the page being shown? A Home view entry also needs Home's current view. In the top bar a merged page
+ * lights the entry it is part of.
+ */
+export function entryActive(entry, { tab, view }, layout = 'side') {
+  if (layout === 'top' && entry && TOP_BAR_MERGED[tab]) return entry.id === TOP_BAR_MERGED[tab];
   if (!entry || entry.tab !== tab) return false;
   return entry.view ? entry.view === view : true;
 }

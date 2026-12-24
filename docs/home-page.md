@@ -14,7 +14,9 @@ Arrows move inside the inspector tabs.
 **Page layout (AGE454).** The dashboard has two layouts, one button in the header (`Shift+L`; saved in the browser as
 `dashboard.layout`, `side` or `top`). **Sidebar** (default) is a 170 px column left of the pages: Now (Home, Checks,
 Lanes), Work (Tickets, Tasks, Projects, Map), System (Automations, Metrics, Memory, Settings). **Top bar**
-is Home, Checks, Lanes, Tickets, Map, Automations, Metrics and a More menu (Projects, Memory, Settings, Tasks).
+is Home, Checks, Lanes, Tickets, Map, Automations, Metrics and a More menu (Projects, Memory, Settings).
+**Tickets in the top bar (AGE473)** holds the old Tasks page too: a switch beside the bar says All tickets (the table), Board or List
+(the Tasks page), and Tickets stays lit on all three. The sidebar keeps Tickets and Tasks as two entries, and the palette opens either.
 There is one Automations page (PRO187: the old Automations tab is gone; `/dashboard/automations` opens it). Both come from one list (`dashboard/js/layout.js`); an entry is a main tab or one of Home's views, so Home's own
 second row of view tabs is hidden in both (the `Cmd/Ctrl+number` keys, `g` letters and the palette still switch views). **Page numbers (AGE488):** `Cmd/Ctrl+1` to `9` go to the page at that number in the order the layout draws, and the
 number shows on each button while Cmd/Ctrl is held. Sidebar: top to bottom, so 1 Home, 2 Checks, 3 Lanes, 4 Tickets,
@@ -32,7 +34,7 @@ card there (answer it in either place), and the ticket's or epic's other open qu
 
 **Checks: rows (AGE584).** In the top bar layout every item, questions, merges, readings and picks included, is one closed
 full-width line: chevron, id, what is needed (the question itself for a question, else the title), kind, time, the day it
-started waiting and n/m checked. A press anywhere on the line opens it in place into the same card Lanes draws; **Open all /
+started waiting and n/m checked. A press anywhere on the line opens it in place into its card; **Open all /
 Close all** act on every type. Open rows are remembered for the visit, not saved: a fresh load starts closed. An answered
 question or reading leaves the list at once and its Undo is in the bottom message (below); Undo brings it back. Keys, on a row: Up, Down, Home, End move; Right opens, Left
 closes; Shift+Right / Shift+Left do it to all; Enter goes into the card and Esc comes back (in the sidebar layout Enter and
@@ -65,28 +67,33 @@ step over the group heads.
 
 - **Overview (1)**: one sentence ("In Mixer: 1 thing needs you. 3 running, 2 ready.") and cards: Needs you,
   Running now, On the agenda, Finished lately, Open notes, Where the work is, Health. Every row opens its ticket.
-  A link goes to the thing it names: a "Needs you" reading opens in Lanes; a question row opens its ticket window on the question card
-  (the same card Lanes draws, option buttons included; an epic's window also shows its children's questions, and a
+  A link goes to the thing it names: a "Needs you" reading or design pick opens on the Checks page (its row opens in the top bar layout, its card
+  is selected in the sidebar one; Esc goes back to the Overview, on the link you followed); a question row opens its ticket window on the question card
+  (the same card Checks draws, option buttons included; an epic's window also shows its children's questions, and a
   ticket's window always shows its own open questions and readings at the top of Essentials; Shift+Enter opens the
   plain window); a review row opens the ticket window itself, on Essentials with the checks in
-  view and the first unticked check focused (the window draws the Plan page's own check grid: picture, video, audio,
-  design link, badges, build and project buttons, notes; Esc closes it and the focus returns to the row) and lands with the card's top just below the section nav (as far as the page scrolls), clearing a For you tag
-  filter that hides it. Esc goes back to the Overview, on the link you followed. An item the page does not show opens
+  view and the first unticked check focused (the window draws the Checks page's own check grid: picture, video, audio,
+  design link, badges, build and project buttons, notes; Esc closes it and the focus returns to the row). A link clears a Checks filter that hides its item. An item the page does not show opens
   as a ticket. "and N more" stays on the Overview and opens the card in place ("Show fewer" or Esc closes it); the
   card stays open until you close it or reload.
 - **Needs you and the middle state**: a ticket in review whose checks are all ticked, with no `needs-tal:` line, is
   finished: it is not counted under Needs you (Overview, Lanes, strip, Tickets) unless it has an open question or
-  reading. While it stays in review, Tickets, the For you card ("Hide finished" off) and the Checks tab say
+  reading. While it stays in review, Tickets and the Checks tab ("Hide finished" off) say
   "Waiting for the notes run", or "Waiting on open subtasks" when only a subtask holds it. A `needs-tal:` line keeps
   the ticket counted, and its card lists the line to tick.
 - **Map (2)**: the project drawn as boxes, from groups down to an area's parts, with live counts and dots.
-- **Lanes (3)**: Home > Lanes' For you, Ready, Auto queue and lanes, narrowed to the selected place. Ticking a
-  check, the Auto switch and Alt+arrow moves in the Auto queue save exactly as they did on the old Home > Lanes (same code).
-  (PRO148) It is easy to manage:
-  - **Folds.** Each of the four sections folds from its heading with the same arrow as How it runs; the nav's counts stay
-    visible when a section is folded. One button at the end of the section nav says Collapse all or Expand all. What is
-    folded is remembered per section in the browser (localStorage `ch.home.lanes.folds`) and survives redraws and reloads.
-    The fold slides in 180 ms (none with reduced motion). A link or the nav that goes to a folded section unfolds it.
+- **Lanes (3)**: what runs next, narrowed to the selected place. What waits for you is on the Checks page (AGE474): one line
+  at the top says "46 things need you: open Checks", with the number of the Checks heading, so the bottom strip leaves its own
+  For you count out here.
+  - **Sidebar layout:** three sections, Ready, Auto queue and Lanes, closed until you open them.
+  - **Top bar layout:** one **Up next** list (`dashboard/js/up-next-ui.js`): the Auto epics numbered in the order they start, then
+    the Ready epics with Auto off, then a button that shows the ones that are not ready. Drag an Auto row, or focus it and press
+    Alt+Up / Alt+Down; Enter opens it. A row moved between two priorities takes the priority of the row it lands next to.
+    It is the same queue as the sidebar's Auto queue (`shared/auto-queue.js`). The lanes are a closed section below.
+  - **Folds.** A section folds from its heading with the same arrow as How it runs; the nav's counts stay
+    visible when a section is closed. Open all / Close all sit at the end of the section nav (sidebar). What is
+    open is remembered per section in the browser (localStorage `ch.home.lanes.open`) and survives redraws and reloads.
+    The fold slides in 180 ms (none with reduced motion). A link or the nav that goes to a closed section opens it.
   - **Filter row.** Sticky under the section nav (on a phone only the section row is sticky; the filter row scrolls): a text box
     (id or title; `/` focuses it while Lanes is shown, Esc clears the text, then leaves), State chips, a Lane menu and a Model menu,
     the same controls as Tickets. The chips are For you (the Needs you flag), Ready, Waiting, Running and In review: the item
@@ -94,8 +101,8 @@ step over the group heads.
     Chips toggle and combine (any of the chosen states). A line in words says what is shown ("Showing 4 of 19 tickets: lane
     Frontend, model sonnet.") with Clear filters; the nav and heading counts are the filtered numbers.
   - **How it narrows.** At the data level: `shared/lanes-filter.js` picks ticket ids from the rows and `shared/plan-scope.js`
-    (`scopePlan` / `scopeForYou` with an `extra` test) drops everything else from the plan, the decision cards and the Auto
-    queue before the Plan renderers draw it. Nothing is hidden by the DOM, and the Plan tab is untouched.
+    (`scopePlan` with an `extra` test) drops everything else from the plan and the Auto
+    queue before the Plan renderers draw it. Nothing is hidden by the DOM.
   - **In the address.** `?lq=` text, `?lstate=` (comma list), `?llane=` (lane slug, `unassigned` for none), `?lmodel=`, kept like
     Tickets' `t*` parameters (`shared/home-ticket-params.js`); they are dropped off the Lanes view, written back when you return.
   - **Keeps its place.** A redraw (new tasks data, a tick, a filter, a fold, a closed ticket window) keeps the centre zone's
@@ -492,7 +499,7 @@ covers: [bakery-orders/till/**, bakery-orders/receipts.js]
 
 ## Needs you
 
-"Needs you" is one number, the same in Overview, the Lanes For you count, the bottom strip and the Tickets "Needs you" chip (rule: `shared/home-needs-you.js`). The unit is the ticket: the unique tickets with a review card, an open question (every ticket of a grouped question), a reading to confirm, a design pick at the pick stage, or a check to tick on open work. It splits into decisions (questions, readings, picks) and reviews (shipped work, checks), shown as "N to decide, M to review". In Tickets it is a flag on the row, not a state, so a running ticket can carry it and the Running count does not change.
+"Needs you" is one number, the same in Overview, the bottom strip and the Tickets "Needs you" chip (rule: `shared/home-needs-you.js`). The unit is the ticket (the Checks heading counts cards, and one card can ask for several tickets): the unique tickets with a review card, an open question (every ticket of a grouped question), a reading to confirm, a design pick at the pick stage, or a check to tick on open work. It splits into decisions (questions, readings, picks) and reviews (shipped work, checks), shown as "N to decide, M to review". In Tickets it is a flag on the row, not a state, so a running ticket can carry it and the Running count does not change.
 
 ## Tickets view
 
@@ -500,7 +507,7 @@ The Tickets view (key 4, `/dashboard/home/tickets`) is one dense table of every 
 
 **States, first match wins:**
 - **running**: a session is working on it, waiting on CI, or waiting on you. An idle session is only a quiet "idle" mark.
-- **needs you**: an open question or reading to confirm, or a check to tick, by Home > Lanes' rule (a ticket already in Ready for review stays "in review"). The Needs you chip counts and filters by the flag above, which also covers review cards, picks and running tickets.
+- **needs you**: an open question or reading to confirm, or a check to tick (a ticket already in Ready for review stays "in review"). The Needs you chip counts and filters by the flag above, which also covers review cards, picks and running tickets.
 - **in review**: in the Ready for review column.
 - **ready**: its epic is Ready and the ticket is free to run, by Home > Lanes' rule.
 - **waiting**: in To do or In progress but not free to run; hover the chip to see why.

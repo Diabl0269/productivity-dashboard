@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Synthetic CH_HOME for the For you tag e2e (AGE220).
+// Synthetic CH_HOME for the tag chip e2e (AGE220, on the Checks page since AGE474).
 //   node dashboard/e2e/ask-tags-fixture.js <dir>     (then CH_HOME=<dir> PORT=3143 node serve.js)
 //   MK1   in-progress marketing ticket with a Pick decision      -> Marketing · Pick
 //   CODE1 in-progress ticket with a merge ask                    -> Merge

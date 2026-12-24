@@ -99,6 +99,8 @@
     padding: 8px 12px;
   }
 
+  #taskViewToggle button { min-height: 44px; } /* AGE473: it switches pages, like the tabs */
+
   .sort-action-btn {
     flex-shrink: 0;
     min-height: 36px;

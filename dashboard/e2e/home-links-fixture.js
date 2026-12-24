@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Synthetic CH_HOME for the Home links e2e (PRO147, PRO158): the memory fixture plus six open questions (two with
-// a tag, for the For you chips), two tickets in review (one card taller than the window), and enough closed
+// a tag), a reading to confirm and a design pick (their rows jump to the Checks page), two tickets in review (one card taller than the window), and enough closed
 // tickets, Ready epics, idle in-progress epics and notes that every Overview card has an "and N more".
 //   node dashboard/e2e/home-links-fixture.js <dir>     (then CH_HOME=<dir> PORT=3146 node serve.js)
 'use strict';
@@ -41,6 +41,11 @@ todo.slice(10, 16).forEach((t, i) => {
 for (let i = 91; i < 99; i++) {
   section('done').tasks.push({ ...todo[1], id: `BAK${i}`, title: `Closed shelf ${i}`, reviewNotes: [], checked: true, history: [{ event: 'moved', to: 'done', at: now }] });
 }
+// AGE474: a reading to confirm and a design pick: their Overview rows jump to the Checks page.
+section('todo').tasks.push({ ...todo[2], id: 'BAK301', title: 'Shelf height', type: 'task', reviewNotes: [],
+  description: '## In plain words\nA shelf.\nInterpretation: the shelf means the top one' });
+section('in-progress').tasks.push({ ...todo[2], id: 'BAK302', title: 'Co-task: pick the look', type: 'task', parentId: 'BAK201', reviewNotes: [],
+  links: [{ label: 'Design canvas', url: 'https://claude.ai/artifact/example' }] });
 // Six Ready epics, so "On the agenda" has an "and N more".
 for (let i = 71; i < 77; i++) {
   section('todo').tasks.push({ ...todo[2], id: `BAK${i}`, title: `Oven shelf ${i}`, reviewNotes: [], labels: ['auto'] },

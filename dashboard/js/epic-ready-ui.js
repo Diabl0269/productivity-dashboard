@@ -155,29 +155,35 @@ export function renderReadyState(readiness, idButton, onAuto, { keyPrefix = '', 
   sec.appendChild(list);
 
   if (notReady.length) {
-    const key = keyPrefix + FOLD_KEY;
-    let open = readFold(key);
-    const btn = el('button', 'rp-btn rp-fold-btn');
-    btn.type = 'button';
-    const fold = el('div', 'rp-fold');
-    fold.id = `${idPrefix}rpNotReadyFold`;
-    btn.setAttribute('aria-controls', fold.id);
-    const inner = el('div', 'rp-fold-inner');
     const nrList = el('ul', 'rp-ready-list');
     notReady.forEach(r => nrList.appendChild(row(r)));
-    inner.appendChild(nrList);
-    fold.appendChild(inner);
-    const apply = () => {
-      btn.textContent = `${buttonLabel} ${open ? '▴' : '▾'}`;
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      btn.title = open ? 'Hide the Not-ready epics' : 'Show the Not-ready epics';
-      fold.classList.toggle('rp-fold-open', open);
-    };
-    apply();
-    // Toggle in place (no redraw) so the height transition runs.
-    btn.addEventListener('click', () => { open = !open; writeFold(key, open); apply(); });
-    sec.appendChild(btn);
-    sec.appendChild(fold);
+    sec.append(...notReadyFold(nrList, buttonLabel, { keyPrefix, idPrefix }));
   }
   return sec;
+}
+
+/** The Not-ready epics (`list`) behind one button that remembers whether they show. Returns [button, fold]. */
+export function notReadyFold(list, label, { keyPrefix = '', idPrefix = '' } = {}) {
+  const key = keyPrefix + FOLD_KEY;
+  let open = readFold(key);
+  const btn = el('button', 'rp-btn rp-fold-btn');
+  btn.type = 'button';
+  btn.dataset.hmKey = `${idPrefix}not-ready`;
+  const fold = el('div', 'rp-fold');
+  fold.id = `${idPrefix}rpNotReadyFold`;
+  btn.setAttribute('aria-controls', fold.id);
+  const inner = el('div', 'rp-fold-inner');
+  inner.appendChild(list);
+  fold.appendChild(inner);
+  const apply = () => {
+    btn.textContent = `${label} ${open ? '▴' : '▾'}`;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.title = open ? 'Hide the Not-ready epics' : 'Show the Not-ready epics';
+    fold.classList.toggle('rp-fold-open', open);
+    fold.inert = !open;
+  };
+  apply();
+  // Toggle in place (no redraw) so the height transition runs.
+  btn.addEventListener('click', () => { open = !open; writeFold(key, open); apply(); });
+  return [btn, fold];
 }
