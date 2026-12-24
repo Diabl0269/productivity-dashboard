@@ -1484,7 +1484,7 @@ function cmdReview(argv) {
       const allowDesign = values['allow-design-no-checks'] === undefined ? null : values['allow-design-no-checks'].trim();
       if (values['allow-design-no-checks'] !== undefined && !allowDesign) die('--allow-design-no-checks needs a reason: --allow-design-no-checks "<why Tal already answered elsewhere>"');
       if (!allowDesign) {
-        die(`${task.id} is a design pick: --no-checks would close it with Tal's pick shown nowhere. Pass --check "Comment A, B or C on the board" (with --design-link <board url>) so the pick shows in Home > Lanes, or --allow-design-no-checks "<why>" when Tal already answered elsewhere.`);
+        die(`${task.id} is a design pick: --no-checks would close it with Tal's pick shown nowhere. Pass --check "Comment A, B or C on the board" (with --design-link <board url>) so the pick shows on the Checks page, or --allow-design-no-checks "<why>" when Tal already answered elsewhere.`);
       }
       printErr(`review: warning: ${task.id} is a design pick closed with no check: ${allowDesign}`);
     }
@@ -3529,7 +3529,7 @@ Subcommands:
          [--result-json '<json>'] [--file-left] [--design-link URL] [--allow-check-owner] [--allow-parked "<why>"] [--allow-design-no-checks "<why>"] [--allow-no-report "<why>"] [--allow-unanswered-pick "<why>"] [--json]
          --check-project / --check-video / --check-audio attach a saved .agsproj / short .mp4 / .wav (or .mp3 .m4a .ogg .flac) to the Nth --check of this call; every audio clip is named (repeat N=<label>=<path>,
          e.g. 2=ours=a.wav 2="real tawny owl"=b.wav; FRO2816: two or more WAV clips of one check must be level-matched, RMS within 1 dB, else refused unless --allow-check-owner), the text uses each name, and a lone clip needs --check-no-ref N=<reason> (3-200 chars); every clip needs a passing <clip>.verdict.json beside it (the project's clip judge) or --check-measured N="<what was measured, with the number>" (FRO2979); --check-no-video N=<reason> (3-200 chars) says why a check has no video (not with a video on the same check) (Open project / Play video / audio player
-         in Home > Lanes); the path is absolute or relative to $CH_HOME/evidence, must lie inside it and exist; --result-json checks may be
+         on the Checks page); the path is absolute or relative to $CH_HOME/evidence, must lie inside it and exist; --result-json checks may be
          {"text","project","video","audio","clips":[{"label","audio"}],"noRef","noVideo","noProject"} objects
          every --check carries a project (--check-project N=<path>) or a reason there is none (--check-no-project N=<reason>, 3-200 chars,
          not both); a check with neither is refused, naming its number (--force "<why>" overrides; --no-checks needs none)
@@ -3543,12 +3543,12 @@ Subcommands:
          ship a ticket to "Ready for review": records the result and the checks to tick;
          --file-left files each left/unverified line as a follow-up ticket (same epic, review-of)
          a design ticket (label design) needs a design-board link: --design-link URL or an existing artifact link
-         [--ask "<question for Tal>"]... [--ask-by YYYY-MM-DD]   each --ask becomes a decision on the ticket (Home > Lanes: For you)
+         [--ask "<question for Tal>"]... [--ask-by YYYY-MM-DD]   each --ask becomes a decision on the ticket (on the Checks page)
          an --unverified "needs-tal: taste: <what to judge> | video=<path> project=<path>" line becomes a check
          (folded into an existing check on the same project); one with no media is refused (a taste question is never an ask)
   ask <id> "<question, max 140 chars>" [--option "A: ..."]... [--recommend A] [--details "..."]
       [--video|--image|--project <path>] [--audio [<label>=]<path>]... [--board <claude.ai artifact url>] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--build-app <path.app>]] [--json]
-         leave a decision for Tal and set the ticket's waitingOn; it shows in the "For you" list of Home > Lanes while the
+         leave a decision for Tal and set the ticket's waitingOn; it shows on the Checks page while the
          ticket or its epic is open, with option buttons (Park is always offered), the media and a Details fold;
          --same-as shows it as one card with another ticket's ask; --merge-pr closes it once that PR merges
          --build-app (with --merge-pr) is the branch build Open project opens; a frontend merge ask with --project needs it
@@ -3559,8 +3559,8 @@ Subcommands:
          line ending in '?' or saying 'Merge it', W for a ticket whose waitingOn names Tal; the key may be left out when
          the ticket has one). Records the decision and clears waitingOn; on a done ticket it files a follow-up ticket
          instead; --park moves the ticket to backlog with the reason
-  interpret <id> "<reading>" [--json]   record how you read a vague ticket (an 'Interpretation:' line in its description); the For you list
-         of Home > Lanes shows it with OK / Not this + text (a review note, newest on the ticket). Never blocks: no ask, no waitingOn
+  interpret <id> "<reading>" [--json]   record how you read a vague ticket (an 'Interpretation:' line in its description); the Checks page
+         shows it with OK / Not this + text (a review note, newest on the ticket). Never blocks: no ask, no waitingOn
   asks [--ticket ID] [--refresh] [--json]   every decision on open work; --refresh first closes merge asks whose PR merged (needs gh)
   add "<title>" [--section todo] [--priority medium] [--description "..." (non-epics need a '## In plain words' section with a **How to check it:** line, or --no-check-line "<reason>")] [--color "#RRGGBB"]
       [--due YYYY-MM-DD] [--start YYYY-MM-DD] [--jira PROJECT-123] [--issue URL]
