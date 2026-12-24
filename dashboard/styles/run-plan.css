@@ -175,6 +175,9 @@ button.rp-chip-toggle:focus-visible { outline: 2px solid var(--accent); outline-
 .ce-group-name { font-family: ui-monospace, Menlo, monospace; }
 .ce-video { display: block; width: 100%; max-width: 520px; margin-top: 6px; border-radius: 6px; background: var(--surface-0); }
 .ce-image { display: block; max-width: 100%; width: 520px; margin-top: 6px; border-radius: 6px; }
+/* AGE584: a check's still had no size of its own, so a full screenshot ran out of its card; a press opens it full size. */
+.ce-still-link { display: block; width: min(100%, 520px); margin-top: 6px; } /* a fixed box: nothing moves when the picture arrives */
+.ce-still { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: scale-down; object-position: 0 0; border-radius: 6px; }
 .td-review-checks .ce-video { margin: 4px 0 6px 26px; }
 .rp-build { font-size: 12px; margin-top: 4px; color: var(--text-muted, inherit); }
 .rp-build-slot { font-size: 12px; margin-top: 4px; min-height: 1lh; } /* PRO177: holds the note's line until it lands */
@@ -296,6 +299,7 @@ button.rp-chip-toggle:focus-visible { outline: 2px solid var(--accent); outline-
 .rp-ask-ticket { font-size: 12.5px; color: var(--text-secondary); }
 .rp-ask-q { font-weight: 600; }
 .rp-ask-media { display: flex; flex-direction: column; gap: 6px; }
+.rp-ask-media > .rp-ask-board-link { align-self: flex-start; }
 .rp-ask-image-link { align-self: flex-start; }
 .rp-ask-image { display: block; max-width: min(100%, 420px); max-height: 240px; border-radius: 6px; border: 1px solid var(--border); }
 .rp-ask-image-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

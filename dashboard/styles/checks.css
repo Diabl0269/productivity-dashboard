@@ -1,4 +1,4 @@
-/* Checks tab (PRO143): tickets with a check only you can tick. Rows reuse the Plan page's review cards (run-plan.css). */
+/* Checks tab (PRO143): everything that waits for you. An item's card is the Plan page's own review card (run-plan.css). */
 
 #checksPanel { overflow: auto; min-height: 0; }
 .ck-root { max-width: 1280px; margin: 0 auto; padding: 24px 20px 48px; display: flex; flex-direction: column; gap: 18px; color: var(--text-primary); width: 100%; box-sizing: border-box; }
@@ -21,17 +21,78 @@
 .ck-finished { opacity: .7; }
 .ck-finished-chip { color: var(--text-secondary); }
 
-/* Nothing pops: a row leaves by fading and collapsing, and one that appears fades in. */
-.ck-root .rp-review-item { transition: opacity 160ms ease-out; }
-.ck-root .rp-review-item.ck-leaving {
-  opacity: 0; max-height: 0 !important; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0;
-  overflow: hidden; pointer-events: none;
-  transition: opacity 180ms ease-out, max-height 180ms ease-out, margin 180ms ease-out, padding 180ms ease-out;
+/* AGE584 top bar layout: every item is one full-width line that opens into its card. */
+.ck-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ck-row {
+  border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface-2);
+  transition: opacity 160ms ease-out, background 140ms ease, border-color 140ms ease;
 }
-.ck-root .rp-review-item.ck-entering { opacity: 0; transition: none; }
+.ck-row:hover { background: var(--surface-3); }
+.ck-row.ck-open { background: var(--surface-2); border-color: var(--border); }
+.ck-row-head {
+  display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 12px 0 0; box-sizing: border-box;
+  cursor: pointer; border-radius: 8px; font-size: 13px;
+}
+.ck-row-head:has(> .ck-row-toggle:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ck-row-toggle {
+  flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center;
+  width: 32px; margin-right: -10px; padding: 0; border: 0; background: none; box-shadow: none;
+  color: var(--text-secondary); cursor: pointer; font-size: 17px; line-height: 1;
+}
+.ck-row-toggle:focus-visible { outline: none; box-shadow: none; }
+.ck-chevron { display: inline-block; transition: transform .25s ease; }
+.ck-open > .ck-row-head .ck-chevron { transform: rotate(90deg); }
+.ck-row-ids { flex: none; min-width: 84px; white-space: nowrap; }
+.ck-row-more { margin-left: 4px; font-size: 12px; color: var(--text-secondary); }
+.ck-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.ck-open > .ck-row-head .ck-row-title { font-weight: 600; white-space: normal; padding: 8px 0; line-height: 1.4; }
+.ck-row-chips { flex: none; display: inline-flex; justify-content: flex-end; gap: 5px; white-space: nowrap; }
+.ck-row-head > .ck-effort { flex: none; box-sizing: border-box; min-width: 62px; text-align: center; white-space: nowrap; }
+.ck-row-date { flex: none; width: 48px; text-align: right; white-space: nowrap; font-size: 12px; color: var(--text-tertiary); }
+.ck-row-count { flex: none; width: 40px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+/* The open part: the item's card without its frame, and without what the line above already says (a question that names
+   tickets keeps its own text: the ids in it are buttons). */
+.ck-row-card { display: block; padding: 2px 14px 14px 32px; }
+.ck-row-card > .rp-review-item { border: 0; background: none; padding: 0; }
+.ck-row-card > .rp-review-item > .rp-row { justify-content: flex-start; }
+.ck-row-card > .rp-review-item > .rp-row > :is(.rp-review-since, .rp-chip-toggle, .ck-finished-chip),
+.ck-row[data-ck-type="check"] .ck-row-card > .rp-review-item > .rp-title,
+.ck-row[data-ck-type="ask"] .ck-row-card > .rp-review-item > .rp-ask-q:not(:has(button)),
+.ck-row:not(.ck-row-many) .ck-row-card > .rp-review-item > .rp-row > .rp-id,
+.ck-row[data-ck-type="pick"] .ck-row-card > .rp-review-item > :is(.rp-title, .rp-row) { display: none; }
+.ck-row-card .rp-ask-details, .ck-row-card .rp-ask-next, .ck-row-card .rp-why, .ck-detail .rp-ask-details, .ck-detail .rp-ask-next { max-width: 88ch; }
 
+/* By the card's own width: with room, the check and its still get more of it than the note; without, the note goes under. */
+.ck-row-card > .rp-review-item, .ck-detail > .rp-review-list { container-type: inline-size; }
+@container (min-width: 760px) {
+  .rp-check-row { grid-template-columns: 44px minmax(0, 1.4fr) minmax(0, 1fr); }
+}
+@container (max-width: 759px) {
+  .rp-check-row { grid-template-columns: 32px minmax(0, 1fr); }
+  .rp-check-row > :nth-child(3) { grid-column: 2; }
+  .rp-check-head > :nth-child(3) { display: none; }
+}
+
+/* Nothing pops: a row leaves by fading and collapsing, and one that appears fades in. */
+.ck-row.ck-leaving {
+  opacity: 0; max-height: 0 !important; margin-bottom: -4px; border-width: 0; overflow: hidden; pointer-events: none;
+  transition: opacity 180ms ease-out, max-height 180ms ease-out, margin 180ms ease-out;
+}
+.ck-row.ck-entering { opacity: 0; transition: none; }
+@keyframes ck-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.ck-detail-in { animation: ck-fade-in 160ms ease-out; }
+
+@media (max-width: 760px) {
+  .ck-row-head { flex-wrap: wrap; gap: 4px 8px; padding: 6px 10px 8px 0; }
+  .ck-row-toggle { height: 26px; }
+  .ck-row-ids { margin-right: auto; }
+  .ck-row-title { order: 9; flex-basis: 100%; padding-left: 32px; }
+  .ck-row-date, .ck-row-count { width: auto; }
+  .ck-row-card { padding-left: 14px; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .ck-root .rp-review-item, .ck-root .rp-review-item.ck-leaving, .ck-root .rp-review-item.ck-entering { transition: none !important; }
+  .ck-row, .ck-row.ck-leaving, .ck-chevron { transition: none !important; }
+  .ck-detail-in { animation: none; }
 }
 
 /* AGE454 top bar layout: Open all / Close all sit with the Hide finished switch (after it in DOM order). */
@@ -47,26 +108,29 @@
 /* AGE454 sidebar layout: master-detail. Left, compact cards in a scrolling column; right, one ticket. */
 .ck-split { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 18px; align-items: start; }
 .ck-cards {
-  list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 8px;
+  list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 6px;
   max-height: calc(100vh - 230px); min-height: 120px; overflow-y: auto; position: sticky; top: 0;
 }
 .ck-card {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 8px 10px; cursor: pointer;
   background: var(--surface-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
   transition: background 140ms ease, box-shadow 140ms ease;
 }
 .ck-card:hover { background: var(--surface-3); }
 .ck-card.ck-selected { box-shadow: 0 0 0 2px var(--accent); background: var(--surface-3); }
 .ck-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.ck-card-top { display: flex; align-items: baseline; gap: 8px; width: 100%; font-size: 12px; }
+.ck-card-top { display: flex; align-items: center; gap: 5px; width: 100%; font-size: 12px; }
 .ck-card-id { font-weight: 600; color: var(--text-primary); }
-.ck-card-date { margin-left: auto; color: var(--text-tertiary); }
+.ck-card-date { margin-left: auto; white-space: nowrap; color: var(--text-tertiary); }
+.ck-card-top .rp-chip { padding: 1px 6px; font-size: 11px; white-space: nowrap; }
 .ck-card-title {
   font-size: 13px; color: var(--text-secondary); line-height: 1.35;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .ck-detail { min-width: 0; }
-.ck-detail .rp-review-list { margin: 0; }
+.ck-detail .rp-review-list { margin: 0; grid-template-columns: minmax(0, 1fr); } /* one card, the pane's full width */
+.ck-detail > .rp-review-list > .rp-review-item > .rp-row { justify-content: flex-start; }
+.ck-detail > .rp-review-list > .rp-review-item { padding: 14px 16px; gap: 8px; }
 /* the one ticket is always open: its "n/m checked" toggle is on its card instead */
 .ck-detail .rp-chip-toggle { display: none; }
 .ck-detail .ck-finished, .ck-cards .ck-finished { opacity: .7; }
@@ -80,6 +144,10 @@
 }
 .ck-select:focus-visible, .ck-type:focus-visible, .ck-show-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ck-types { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+/* PRO235: a divider between the two chip groups. Every group carries one on its left; the line clips it at a line's start, so a wrapped group shows none. */
+.ck-chip-line { flex-basis: 100%; overflow: clip; padding: 4px; margin: -4px; }
+.ck-chip-groups { display: flex; flex-wrap: wrap; row-gap: 8px; margin-left: -17px; }
+.ck-chip-groups > .ck-types { padding: 0 16px; border-left: 1px solid var(--border-strong, var(--border)); }
 .ck-type, .ck-show-all {
   padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
   color: var(--text-secondary); font-size: 12px; font-weight: 600; cursor: pointer; line-height: 1.3;
@@ -91,7 +159,7 @@
 .ck-group-head, .ck-card-group { margin: 0; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
 .ck-card-group { list-style: none; padding: 6px 4px 0; }
 .ck-area { display: flex; flex-direction: column; gap: 10px; }
-.ck-group + .ck-area, .ck-area + .ck-area, .rp-review-list + .ck-area { margin-top: 16px; }
+.ck-area + .ck-area { margin-top: 16px; }
 .ck-area-head, .ck-card-area { margin: 0; padding-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 700; color: var(--text-primary); }
 .ck-card-area { list-style: none; padding: 10px 4px 4px; }
 .ck-card-chips { display: flex; flex-wrap: wrap; gap: 5px; }

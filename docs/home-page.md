@@ -21,8 +21,17 @@ number shows on each button while Cmd/Ctrl is held. Sidebar: top to bottom, so 1
 5 Tasks, 6 Projects, 7 Map, 8 Automations, 9 Metrics; Memory and Settings are reached from the palette (`Cmd+K`), which
 lists every page. Top bar: 1 to 7 are the bar left to right and `Cmd+8` opens More. A bare number does nothing. The
 numbers come from `numberedIds` in `dashboard/js/layout.js`, one function for the keys and the badges. Below
-768 px wide the sidebar gives way to the top bar. The Checks page follows the layout: top bar = every ticket a closed
-row with Open all / Close all; sidebar = a list of ticket cards and one ticket's checks beside it.
+768 px wide the sidebar gives way to the top bar. The Checks page follows the layout: top bar = every item a closed
+row with Open all / Close all; sidebar = a list of cards and the selected item beside it, filling the pane.
+
+**Checks: rows (AGE584).** In the top bar layout every item, questions, merges, readings and picks included, is one closed
+full-width line: chevron, id, what is needed (the question itself for a question, else the title), kind, time, the day it
+started waiting and n/m checked. A press anywhere on the line opens it in place into the same card Lanes draws; **Open all /
+Close all** act on every type. Open rows are remembered for the visit, not saved: a fresh load starts closed. A row whose
+answer still waits for its Undo stays open through Close all. Keys, on a row: Up, Down, Home, End move; Right opens, Left
+closes; Shift+Right / Shift+Left do it to all; Enter goes into the card and Esc comes back (in the sidebar layout Enter and
+Esc do the same between list and pane). A toggle never redraws the page; a redraw (a tick, new data) puts back focus,
+scroll and the open rows. Code: `dashboard/js/checks-rows.js` (rows and keys), `checks-layout.js` (sidebar), `checks-view.js`.
 
 **Checks: kind and time (AGE472).** Every ticket says what kind of check it is and a rough time, worked out from what its
 unticked checks carry (`shared/check-effort.js`, never typed): **Look** (a clip or still, ~1 min), **Listen** (audio, ~3),
@@ -34,15 +43,19 @@ a look). **Short** (PRO236) is the one kind read from the ticket: a marketing sh
 and the video check of a short both carry it. It wins over look, listen and try (minutes stay the checks'); an in-person
 row and a short's questions (sound approval included, still under Decisions) keep their type chip and gain a second
 Short chip, and the Short filter lists them all. A ticket whose epic still has other tickets open carries an "epic still open" chip. The controls bar under the
-hint line: **Group** (Effort, the default, or None), **Sort** (Shortest first, the default, Oldest first, Newest first),
-type buttons (All, Look, Listen, ... with counts) and a **Tag** select (only when a ticket has an area). Each is saved per
-browser (`checks.group`, `checks.sort`, `checks.kind`, `checks.tag`); a saved type or tag no ticket carries any more counts as
-All. The heading still counts every ticket before the type and tag filter.
+hint line: **Group** (Effort, the default, Type or None), **Sort** (Shortest first, the default, Oldest first, Newest first),
+**Effort** (2 min or less, 5 min or less, over 5 min; a waiting item has no estimate and is in none), **Waited** (a day,
+3 days or a week or more), a **Tag** select (only when a ticket has an area) and, on their own line, the epic buttons and
+the type buttons (All, Look, Listen, ... with counts) with a divider between the two (PRO235). Each is saved per browser
+(`checks.group`, `checks.sort`, `checks.effort`, `checks.waited`, `checks.tag`, `checks.area`, `checks.kind`); a saved
+choice that matches nothing any more counts as All. Group by Effort goes by the item's own summed minutes (up to 2, 3 to 5,
+6 to 15, over 15, then what waits on a merge); Group by Type gives each kind a heading. The heading still counts every item
+before the filters.
 **Fully done and In progress (PRO227):** under Decisions the checks sit in two areas, Fully done (the ticket's epic, or
-a ticket under no epic, is in review or done) above In progress, each with its own effort groups. The **All epics / Fully
+a ticket under no epic, is in review or done) above In progress, each with its own groups. The **All epics / Fully
 done / In progress** buttons (`checks.area`, an empty area has no button) keep one area and hide decisions. All controls are native, Tab-reachable, in the order
-Hide finished, (Open all, Close all), Group, Sort, areas, types, Tag, then the list. In the top bar layout Up, Down, Home and End move
-between tickets across groups and Shift+Left / Shift+Right close or open all; in the sidebar layout the arrows step over the group heads.
+Hide finished, (Open all, Close all), Group, Sort, Effort, Waited, Tag, areas, types, then the list. In both layouts the arrows
+step over the group heads.
 
 - **Overview (1)**: one sentence ("In Mixer: 1 thing needs you. 3 running, 2 ready.") and cards: Needs you,
   Running now, On the agenda, Finished lately, Open notes, Where the work is, Health. Every row opens its ticket.
