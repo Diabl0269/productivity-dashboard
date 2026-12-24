@@ -247,6 +247,27 @@ test('api: a session started by `/ship-task <epic> auto api <ids>` is flagged, a
 // AGE485 (bug kind count-from-mentions): lines the app itself writes are not work and never a stall.
 const companion = (min) => base(min, { type: 'user', isMeta: true, turnCompanion: true, message: { content: '<tools-used-before-summary>x</tools-used-before-summary>' } });
 
+// AGE579: a compaction writes `compact_boundary` (the real time), then its summary as a user line with the time of an old message.
+const boundary = (min) => base(min, { type: 'system', subtype: 'compact_boundary' });
+const compactSummary = (min) => base(min, { type: 'user', isCompactSummary: true, isVisibleInTranscriptOnly: true, message: { content: 'This session is being continued from a previous conversation.' } });
+
+test('a compaction summary with an hours-old time is not a stall, a prompt or the start of the session', () => {
+  const lines = (summary) => [human(400), asst(401), use(402, 'Bash', 'b1'), toolResult(403, 'b1'), boundary(404), ...summary, asst(405), stop(406)];
+  const r = summarizeSession(lines([compactSummary(10)]));
+  assert.deepEqual([r.stalls, r.stallMin, r.missedWakes], [0, 0, 0]);
+  assert.deepEqual([r.userPrompts, r.turns, r.compactions, r.start], [1, 1, 1, at(400)]);
+  assert.deepEqual({ ...r }, { ...summarizeSession(lines([])) }, 'the same record as without the summary');
+  // a silence that is really there after a compaction still counts
+  const real = summarizeSession([human(400), asst(401), boundary(404), compactSummary(10), asst(440), stop(441)]);
+  assert.deepEqual([real.stalls, real.stallMin], [1, 36]);
+});
+
+test('repoWrites counts commands that commit, push, open or merge, not mentions', () => {
+  const bash = (min, command) => asst(min, [{ type: 'tool_use', id: `b${min}`, name: 'Bash', input: { command } }]);
+  const r = summarizeSession([human(0), bash(1, 'git commit -m x && git push'), bash(2, 'git -C "/a b" push'), bash(3, 'grep "git push" log'), bash(4, 'git log'), bash(5, 'gh pr merge 5 --squash'), stop(6)]);
+  assert.equal(r.repoWrites, 3);
+});
+
 test('a turnCompanion line followed by a 30 min gap is not a missed wake', () => {
   const r = summarizeSession([human(0), asst(1), stop(2), companion(3), asst(33), stop(34)]);
   assert.deepEqual([r.missedWakes, r.stalls, r.turns], [0, 0, 1]);
@@ -257,6 +278,7 @@ test('a turnCompanion line followed by a 30 min gap is not a missed wake', () =>
 test('sweep: every harness-written line kind (isMeta, turnCompanion) never counts as a stall or missed wake', () => {
   const kinds = {
     companion,
+    compactSummary,
     companionNoMeta: (min) => base(min, { type: 'user', turnCompanion: true, message: { content: 'text without the usual marker' } }),
   };
   for (const [name, mk] of Object.entries(kinds)) {

@@ -86,7 +86,7 @@ function userText(content) {
 export function classifyUser(line) {
   if (line.isSidechain) return null;
   // The app's own tool-summary line (`turnCompanion`): it is written by the harness, nothing answers it. Test the field, not its text.
-  if (line.turnCompanion) return null;
+  if (line.turnCompanion || line.isCompactSummary) return null;
   const text = userText(line.message && line.message.content);
   if (text === null) return null;
   if (line.isMeta) return 'other';
@@ -131,6 +131,9 @@ function usageOf(u) {
  * lines with the same `message.id` and the same usage, so each id counts once (field-wise max, in
  * case an early line carries a partial count). Tool calls dedupe by tool_use id.
  */
+// A command that writes to a repo, at the start of a command (not a mention inside a grep or a message).
+const REPO_WRITE_RE = /(?:^|[\n;&|(])\s*(?:\w+=\S*\s+)*(?:git(?:\s+-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+))*\s+(?:commit|push)|gh\s+pr\s+(?:create|merge))\b/;
+
 class UsageTracker {
   constructor() {
     this.msgs = new Map(); // message id -> {model, usage, ticket, ms}
@@ -140,6 +143,7 @@ class UsageTracker {
     this.toolCallsTotal = 0;
     this.agentCalls = 0;
     this.agentModels = {};
+    this.repoWrites = 0; // commands that commit, push, open or merge
     this.ticketTools = {}; // ticket -> tool call count
   }
 
@@ -170,6 +174,7 @@ class UsageTracker {
       this.toolCalls[name] = (this.toolCalls[name] || 0) + 1;
       this.toolCallsTotal += 1;
       if (ticket) this.ticketTools[ticket] = (this.ticketTools[ticket] || 0) + 1;
+      if (name === 'Bash' && b.input && typeof b.input.command === 'string' && REPO_WRITE_RE.test(b.input.command)) this.repoWrites += 1;
       if (name === 'Agent') {
         this.agentCalls += 1;
         const m = (b.input && typeof b.input.model === 'string' && b.input.model) || 'inherit';
@@ -254,7 +259,7 @@ export function summarizeHelperUsage(lines, { stallMinutes = 20 } = {}) {
     else spans.push([ms, ms]);
   }
   const t = tr.totals();
-  return { firstMs, spans: spans.filter(([a, b]) => b > a), tokens: t.tokens, byModel: t.byModel, costUSD: t.costUSD, costByHour: t.costByHour, parts: t.parts, toolCallsTotal: tr.toolCallsTotal };
+  return { firstMs, spans: spans.filter(([a, b]) => b > a), tokens: t.tokens, byModel: t.byModel, costUSD: t.costUSD, costByHour: t.costByHour, parts: t.parts, toolCallsTotal: tr.toolCallsTotal, repoWrites: tr.repoWrites };
 }
 
 /** The ticket current at `ms`: the last switch in `rec.ticketTimeline` ([[iso, id], ...]) at or before it, else the session's. */
@@ -285,6 +290,7 @@ export function applyHelpers(rec, helpers) {
     for (const [k, v] of Object.entries(h.costByHour || {})) helperCostByHour[k] = (helperCostByHour[k] || 0) + v;
     for (const k of Object.keys(tokens)) tokens[k] += h.tokens[k];
     calls += h.toolCallsTotal || 0;
+    if (h.repoWrites) rec.repoWrites = (rec.repoWrites || 0) + h.repoWrites;
     for (const k of Object.keys(parts)) parts[k] += (h.parts && h.parts[k]) || 0;
     for (const [name, m] of Object.entries(h.byModel || {})) {
       const x = byModel[name] || (byModel[name] = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUSD: 0 });
@@ -507,6 +513,9 @@ export function summarizeSession(rawLines, { stallMinutes = 20, midRunMinutes = 
     // Harness-written companion lines are not activity: they must not open a turn, set the previous-line
     // time or count as the line that ends a silence (AGE485, bug kind count-from-mentions).
     if (type === 'user' && line.turnCompanion) continue;
+    // The summary a compaction leaves behind carries the time of an old message (up to hours back), so the
+    // next line looked like the end of a long stall (AGE579). The `compact_boundary` line before it has the real time.
+    if (type === 'user' && line.isCompactSummary) continue;
     const ms = Date.parse(line.timestamp);
     if (Number.isNaN(ms)) continue;
     if (line.gitBranch && line.gitBranch !== 'HEAD') branch = line.gitBranch;
@@ -734,6 +743,7 @@ export function summarizeSession(rawLines, { stallMinutes = 20, midRunMinutes = 
     costUSD: ut.costUSD === null ? null : rUSD(ut.costUSD),
     toolCalls: usage.toolCalls,
     toolCallsTotal: usage.toolCallsTotal,
+    repoWrites: usage.repoWrites, // main thread; applyHelpers adds the helpers'
     agentCalls: usage.agentCalls,
     agentModels: usage.agentModels,
     byTicket,

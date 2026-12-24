@@ -23,6 +23,8 @@ export function renderHealth(d, h) {
   tiles.appendChild(tile('Stuck', String(st.stuck), `${e.midTurnStops} stopped mid-turn · ${e.unansweredTotal} unanswered`, null, 'At least one missed wake-up', `mc-tile-wide${st.stuck ? ' is-alert' : ''}`));
   tiles.appendChild(tile('Silent', String(st.silent), `${e.stalls} model silences · ${e.toolWaits} tool waits`, null, 'Not stuck, but a model stall or a tool or permission prompt left open 20+ minutes'));
   tiles.appendChild(tile('Asked you', String(st.asked), `${e.questionsMidRun} mid-run questions`, null, 'Only mid-run questions, nothing stuck or silent'));
+  const ar = x.autorun; // missing from an older running server
+  if (ar) tiles.appendChild(tile('Runs that changed nothing', String(ar.unchanged), `of ${ar.n} automatic runs · $${ar.costUSD.toFixed(2)}`, null, 'Automatic runs that ended with no commit, no pull request, no ticket moved on and no question asked'));
   s.appendChild(tiles);
 
   const grid = el('div', 'mc-grid2');
@@ -77,7 +79,19 @@ export function renderHealth(d, h) {
     el('p', 'mc-counts', `${st.silent} sessions · ${e.stalls} model silences · ${e.toolWaits} tool waits${Object.keys(e.toolWaitTools).length ? ` (${Object.entries(e.toolWaitTools).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}${e.helperWaits ? ` · ${e.helperWaits} waits on a running helper, not counted` : ''}`),
     action(x.actions.silent)));
   s.appendChild(grid2);
+  if (ar) s.appendChild(autorunCard(ar, h));
   return s;
+}
+
+/** Automatic runs that ended without changing anything: the latest ones, and epics where it happened again. */
+function autorunCard(ar, { el, table, empty, card }) {
+  const why = 'No commit, no pull request, no ticket moved on and no question asked. A short run that closed a ticket is not counted.';
+  if (!ar.unchanged) return card('Automatic runs that changed nothing', why, empty(ar.n ? 'Every automatic run in this range changed something.' : 'No automatic runs in this range.'));
+  const again = ar.repeats.map((r) => `${r.epic} ${r.runs}`).join(', ');
+  return card('Automatic runs that changed nothing', why,
+    el('p', 'mc-counts', `${ar.unchanged} of ${ar.n} runs${ar.noTools ? ` · ${ar.noTools} never got going (sign-in or limit)` : ''}${again ? ` · more than once: ${again}` : ''}`),
+    table('Latest automatic runs that changed nothing', [{ label: 'Started' }, { label: 'Tickets' }, { label: 'Model' }, { label: 'Active min', num: true }, { label: 'Cost', num: true }],
+      ar.recent.map((r) => [fmtDay(ms(r.start)), r.ids.join(' '), (r.model || '–').replace(/^claude-/, ''), r.activeMin ?? '–', `$${r.costUSD.toFixed(2)}`])));
 }
 
 /** The Backlog card: created vs shipped per week, closed without work and the growing-backlog hint. */
