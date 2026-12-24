@@ -213,6 +213,7 @@ registerStripItem({
       const show = !!line;
       if (show && root.hidden) { root.classList.remove('hr-health-in'); void root.offsetWidth; root.classList.add('hr-health-in'); }
       root.hidden = !show;
+      root.classList.toggle('hr-health-on', show); // the strip on Lanes shows only for this (home-lanes.css)
       text.textContent = line;
       syncTicketButtons(tickets, [...new Map(h.problems.flatMap(p => p.tickets || []).map(t => [t.id, t])).values()], 'strip-ticket');
       btn.dataset.level = h.automations.failed || h.services.failed ? 'failed' : 'late';

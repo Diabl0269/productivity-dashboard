@@ -35,7 +35,7 @@
 /* One number on the page: the line above counts what Checks lists, the strip counts tickets, so the strip's is for the other views */
 #homeMain:has(.hm-view:not(.hm-leave)[data-view="lanes"]) > .hm-strip > [data-id="for-you"] { display: none; }
 /* and with no health problem to show, the strip has nothing left */
-#homeMain:has(.hm-view:not(.hm-leave)[data-view="lanes"]) > .hm-strip:has(> [data-id="health"][hidden]) { display: none; }
+#homeMain:has(.hm-view:not(.hm-leave)[data-view="lanes"]) > .hm-strip:not(:has(> .hr-health-on)) { display: none; }
 
 /* AGE474: Up next (up-next-ui.js), the run order as one list. Rows line up in columns; the reason gets what is left. */
 .un { display: flex; flex-direction: column; gap: 8px; }
