@@ -1,5 +1,6 @@
 // PRO146: under 900 px the Home inspector is a closable bottom sheet (shut by default, never saved), and no page
 // scrolls sideways at phone width (390x844) on any main tab or Home view. Stills go to $PRO146_OUT, else /private/tmp/claude/pro146.
+// AGE473: at phone width the Tickets switch (All tickets / Board / List) stands in for a Tasks entry.
 //   D=$(mktemp -d); node dashboard/e2e/home-links-fixture.js $D
 //   CH_HOME=$D PORT=3246 node serve.js &
 //   playwright-cli open http://127.0.0.1:3246/dashboard/home
@@ -12,6 +13,11 @@ async (page) => {
   page.on('pageerror', (e) => errors.push(String(e)));
   const settle = () => page.waitForTimeout(700);
   const anim = () => page.waitForTimeout(350);
+  // True as soon as fn() is `want`; a busy machine may take longer than the motion itself.
+  const until = async (fn, want = true) => {
+    for (const end = Date.now() + 8000; Date.now() < end;) { if ((await fn()) === want) return true; await page.waitForTimeout(100); }
+    return false;
+  };
   const shot = (name) => page.screenshot({ path: `${out}/${name}.png` });
   const theme = (t) => page.evaluate((v) => document.documentElement.setAttribute('data-theme', v), t);
   const vis = (sel) => page.locator(sel).first().isVisible();
@@ -28,7 +34,7 @@ async (page) => {
   await page.locator('.hm-inspector').waitFor({ state: 'attached' });
   await theme('light');
   await settle();
-  ok(!(await sheetShown()), 'the inspector is hidden on a phone at first');
+  ok(await until(sheetShown, false), 'the inspector is hidden on a phone at first');
   const openBtn = page.locator('[data-hm-key="insp-open-sheet"]');
   ok(await openBtn.isVisible(), 'the open button shows');
   ok(await openBtn.getAttribute('aria-label') === 'Show the inspector', 'the open button is labelled');
@@ -38,7 +44,7 @@ async (page) => {
   await shot('narrow-closed');
 
   const closeBtn = page.locator('.hm-insp-toggle');
-  const open = async () => { await openBtn.click(); await anim(); ok(await sheetShown(), 'the sheet opens'); };
+  const open = async () => { await openBtn.click(); await anim(); ok(await until(sheetShown), 'the sheet opens'); };
   await open();
   ok(await closeBtn.isVisible(), 'the sheet has a visible close control');
   ok(await closeBtn.getAttribute('aria-label') === 'Hide the inspector', 'the close control is labelled');
@@ -55,34 +61,34 @@ async (page) => {
 
   // Close: button, Esc (view unchanged, focus back on the open button), backdrop.
   await closeBtn.click(); await anim();
-  ok(!(await sheetShown()), 'the close button closes the sheet');
+  ok(await until(sheetShown, false), 'the close button closes the sheet');
   ok(await page.evaluate(() => document.activeElement?.dataset.hmKey) === 'insp-open-sheet', 'focus returns to the open button');
   const v0 = await view();
   await open();
   await page.keyboard.press('Escape'); await anim();
-  ok(!(await sheetShown()), 'Esc closes the sheet');
+  ok(await until(sheetShown, false), 'Esc closes the sheet');
   ok(await view() === v0, `Esc did not change the view (${v0} -> ${await view()})`);
   ok(await page.evaluate(() => document.activeElement?.dataset.hmKey) === 'insp-open-sheet', 'focus returns after Esc');
   await open();
   await page.mouse.click(195, 60); await anim();
-  ok(!(await sheetShown()), 'a tap on the backdrop closes the sheet');
+  ok(await until(sheetShown, false), 'a tap on the backdrop closes the sheet');
   ok(await page.evaluate(() => localStorage.getItem('home.inspectorOpen')) === null, 'closing on a phone does not save the desktop preference');
 
   // Crossing the breakpoint: the desktop column is back, with its own arrow and saved choice.
   await page.setViewportSize({ width: 1280, height: 720 });
   await settle();
-  ok(await sheetShown(), 'at 1280 the inspector column shows');
+  ok(await until(sheetShown), 'at 1280 the inspector column shows');
   ok(!(await openBtn.isVisible()), 'no floating button on desktop');
   const w = () => page.evaluate(() => document.querySelector('.hm-inspector').getBoundingClientRect().width);
-  ok(await w() > 200, `the desktop column is wide: ${await w()}`);
+  ok(await until(async () => await w() > 200), `the desktop column is wide: ${await w()}`);
   await page.locator('.hm-insp-toggle').click(); await settle();
-  ok(await w() < 80, `the arrow collapses the desktop column: ${await w()}`);
+  ok(await until(async () => await w() < 80), `the arrow collapses the desktop column: ${await w()}`);
   ok(await page.evaluate(() => localStorage.getItem('home.inspectorOpen')) === 'closed', 'the desktop collapse is saved');
   await page.locator('.hm-insp-toggle').click(); await settle();
-  ok(await w() > 200, 'the arrow opens it again');
+  ok(await until(async () => await w() > 200), 'the arrow opens it again');
   await page.setViewportSize({ width: 390, height: 844 });
   await settle();
-  ok(!(await sheetShown()), 'back at 390 the sheet is shut again');
+  ok(await until(sheetShown, false), 'back at 390 the sheet is shut again');
 
   // Phone sweep: every main tab, then every Home view.
   const tabs = await page.evaluate(() => [...document.querySelectorAll('#mainTabToggle button[role="tab"]')].map(b => ({ id: b.id, label: b.textContent.trim() })));
@@ -100,10 +106,31 @@ async (page) => {
     ok(h.height >= 44, `tab button ${t.label} is at least 44 px tall: ${h.height}`);
   }
   // AGE454: Home's own row of view tabs is gone (the views are top bar entries now: Lanes, Tickets, Map above), so the
-  // rest of the sweep is the More menu: Projects, Memory, Settings and Tasks (PRO187: Automations is in the bar).
+  // rest of the sweep is the More menu: Projects, Memory and Settings (AGE473: Tasks is part of Tickets).
   ok((await page.evaluate(() => getComputedStyle(document.querySelector('.hm-views') || document.body).display)) === 'none', "Home's view row is hidden");
   ok(!(await vis('#sideNav')), 'at phone width the sidebar gives way to the top bar');
-  for (const id of ['projects', 'memory', 'settings', 'tasks']) {
+  // AGE473: the Tickets switch (All tickets / Board / List) stands in for the Tasks entry.
+  await page.locator('#navMoreBtn').click();
+  ok(await page.locator('#navMoreMenu [data-nav="tasks"]').count() === 0, 'Tasks is not in More');
+  await page.keyboard.press('Escape');
+  await page.locator('#mainTabToggle > [data-nav="tickets"]').scrollIntoViewIfNeeded();
+  await page.locator('#mainTabToggle > [data-nav="tickets"]').click();
+  await settle();
+  for (const [id, name] of [['listViewBtn', 'List'], ['boardViewBtn', 'Board'], ['allTicketsBtn', 'All tickets']]) {
+    await page.locator(`#${id}`).click();
+    await settle();
+    for (const other of ['allTicketsBtn', 'boardViewBtn', 'listViewBtn']) {
+      const b = await page.locator(`#${other}`).boundingBox();
+      ok(b && b.x >= 0 && b.x + b.width <= 390, `${name}: ${other} is inside the window: ${JSON.stringify(b)}`);
+      ok(b.height >= 44, `${name}: ${other} is at least 44 px tall: ${b.height}`);
+    }
+    ok(await page.locator(`#${id}`).evaluate(n => n.classList.contains('active')), `${name} is lit`);
+    ok(await page.locator('#mainTabToggle > [data-nav="tickets"]').evaluate(n => n.classList.contains('active')), `${name}: Tickets stays lit`);
+    await noSideways(`Tickets ${name}`);
+    await shot(`tickets-${id}`);
+    report.push(`Tickets/${name}: ok (button ${Math.round((await page.locator(`#${id}`).boundingBox()).height)}px tall)`);
+  }
+  for (const id of ['projects', 'memory', 'settings']) {
     await page.locator('#navMoreBtn').scrollIntoViewIfNeeded();
     await page.locator('#navMoreBtn').click();
     const item = page.locator(`#navMoreMenu [data-nav="${id}"]`);
@@ -123,15 +150,16 @@ async (page) => {
     await page.evaluate((nav) => document.querySelector(`[data-nav="${nav}"]`).click(), id);
     await settle();
     ok(await vis('[data-hm-key="insp-open-sheet"]'), `${id}: the open button is there`);
-    ok(!(await sheetShown()), `${id}: the sheet is shut on arrival`);
+    ok(await until(sheetShown, false), `${id}: the sheet is shut on arrival`);
     await page.evaluate(() => document.activeElement?.blur());
     await page.keyboard.press('\\'); await anim();
-    ok(await sheetShown(), `${id}: \\ opens the sheet`);
+    ok(await until(sheetShown), `${id}: \\ opens the sheet`);
+    await anim();
     const sh = await page.locator('.hm-inspector').boundingBox();
     ok(sh.height <= 844 * 0.71 && sh.x === 0 && sh.width === 390, `${id}: the sheet is a bottom sheet: ${JSON.stringify(sh)}`);
     await shot(`sheet-${id}`);
     await page.keyboard.press('Escape'); await anim();
-    ok(!(await sheetShown()), `${id}: Esc shuts the sheet`);
+    ok(await until(sheetShown, false), `${id}: Esc shuts the sheet`);
     await noSideways(`${id} with the panel`);
     report.push(`panel/${id}: ok`);
   }

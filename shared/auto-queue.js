@@ -70,3 +70,25 @@ export function stepTarget(queue, id, dir) {
   if (g === AUTO_PRIORITIES.length - 1) return null;
   return { priority: AUTO_PRIORITIES[g + 1], index: 0 };
 }
+
+/**
+ * AGE474: the queue drawn as one list (Up next). Where row `id` lands when it is put at `index` among the other rows:
+ * { priority, index } for moveInQueue. Between two priorities the row keeps its own when one neighbour has it, else it
+ * takes the one of the row above (at the very top: of the row below).
+ */
+export function flatTarget(queue, id, index) {
+  const row = (queue || []).find(r => r.id === id);
+  if (!row) return null;
+  const others = queue.filter(r => r.id !== id);
+  const at = Math.max(0, Math.min(index, others.length));
+  const [above, below] = [others[at - 1], others[at]];
+  const priority = [above, below].some(r => r?.priority === row.priority) ? row.priority : (above || below || row).priority;
+  return { priority, index: others.slice(0, at).filter(r => r.priority === priority).length };
+}
+
+/** Alt+ArrowUp (dir -1) or Alt+ArrowDown (+1) in that one list: one place up or down; null at the ends. */
+export function flatStep(queue, id, dir) {
+  const at = (queue || []).findIndex(r => r.id === id);
+  const to = at + dir;
+  return at < 0 || to < 0 || to >= queue.length ? null : flatTarget(queue, id, to);
+}

@@ -1,48 +1,57 @@
-// AGE306 + AGE307: 'Hide finished' on the Plan page and Home > Lanes, and the Home notice card's bottom edge,
+// AGE306 + AGE307: 'Hide finished' on the Checks page (and the count of Lanes' needs line with it, AGE474), and the Home
+// notice card's bottom edge on Lanes,
 // against the real serve.js on a synthetic CH_HOME (the unit tests alone missed AGE306 in the browser).
 //   D=$(mktemp -d); node dashboard/e2e/hide-finished-fixture.js $D
 //   CH_HOME=$D PORT=3144 node serve.js &
-//   playwright-cli open http://127.0.0.1:3144/dashboard/home/lanes
+//   playwright-cli open http://127.0.0.1:3144/dashboard/checks
 //   playwright-cli run-code --filename=dashboard/e2e/hide-finished.e2e.js    (throws on failure)
 async (page) => {
   const ok = (cond, msg) => { if (!cond) throw new Error(`hide-finished e2e: ${msg}`); };
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.setViewportSize({ width: 1280, height: 800 });
+  const base = 'http://127.0.0.1:3144';
   const FINISHED = ['H-NOTE', 'H-ASK', 'H-PLAIN'];
-  const open = async (url) => {
-    await page.goto(url);
-    await page.evaluate(() => { try { localStorage.removeItem('checks.hideFinished'); } catch { /* ignore */ } });
-    await page.reload();
-    await page.locator('.rp-for-you .ck-switch').waitFor();
-  };
-  // What the For you list shows: review cards (data-ticket) and ask cards (data-ask), by ticket id.
-  const shownText = () => page.locator('.rp-for-you').first().innerText();
-  const check = async (where) => {
-    const sw = page.locator('.rp-for-you .ck-switch');
-    ok((await sw.getAttribute('aria-checked')) === 'true', `${where}: Hide finished is on by default`);
-    let text = await shownText();
-    ok(text.includes('H-OPEN') && text.includes('H-ZERO'), `${where}: the open and the 0-check rows show`);
-    ok(text.includes('H-LINE') && text.includes('1 line only you can judge'), `${where}: a line only you can judge keeps its card (PRO159)`);
-    ok(text.includes('Which loaf?'), `${where}: the open ask keeps its own card while its ticket's card is hidden`);
-    // Every review card prints its "shipped something" line; only H-OPEN's and H-LINE's cards may show.
-    ok((text.match(/shipped something/g) || []).length === 2, `${where}: no all-ticked review card shows:\n${text}`);
-    ok(/^3 finished hidden$/.test(await page.locator('.rp-for-you .ck-switch-count').innerText()), `${where}: the count reads "3 finished hidden"`);
-    await sw.click();
-    text = await shownText();
-    ok(/^3 finished shown$/.test(await page.locator('.rp-for-you .ck-switch-count').innerText()), `${where}: switched off, the count reads "3 finished shown"`);
-    for (const id of FINISHED) ok(text.includes(id), `${where}: ${id} comes back with the switch off`);
-    await sw.click();
-    ok(!(await shownText()).includes('Ticket H-PLAIN'), `${where}: switched on again, H-PLAIN is hidden`);
+  const rows = () => page.$$eval('#checksMain li[data-ck-id]', ns => ns.map(n => n.dataset.ckId).sort().join());
+  const sw = page.locator('#checksMain .ck-switch');
+  const shownText = () => page.locator('#checksMain').innerText();
+  const openAll = () => page.locator('#checksMain [data-ck-bulk="open-all"]').click();
+  const count = () => page.locator('#checksMain .ck-switch-count').innerText();
+  const needs = async () => {
+    await page.goto(`${base}/dashboard/home/lanes?hproject=bakery`);
+    await page.locator('.hl-needs').waitFor();
+    return (await page.locator('.hl-needs').innerText()).replace(/\s+/g, ' ');
   };
 
-  await open('http://127.0.0.1:3144/dashboard/home/lanes');
-  await check('Plan');
-  // One setting: what Plan saved is what Home > Lanes reads.
-  await open('http://127.0.0.1:3144/dashboard/home/lanes?hproject=bakery');
-  await check('Home > Lanes');
+  await page.goto(`${base}/dashboard/checks`);
+  await page.evaluate(() => { try { localStorage.removeItem('checks.hideFinished'); localStorage.setItem('dashboard.layout', 'top'); } catch { /* ignore */ } });
+  await page.reload();
+  await sw.waitFor();
+  ok((await sw.getAttribute('aria-checked')) === 'true', 'Hide finished is on by default');
+  ok((await rows()) === 'H-LINE,H-OPEN,H-ZERO,ask:H-ASK#1', `the open, the 0-check and the needs-tal rows show, and the open ask: ${await rows()}`);
+  ok((await count()) === '3 finished hidden', `the count reads "3 finished hidden": ${await count()}`);
+  await openAll();
+  let text = await shownText();
+  ok(text.includes('1 line only you can judge'), 'a line only you can judge keeps its card (PRO159)');
+  ok(text.includes('Which loaf?'), 'the open ask keeps its own card while its ticket\'s card is hidden');
+  // Every review card prints its "shipped something" line; only H-OPEN's and H-LINE's cards may show.
+  ok((text.match(/shipped something/g) || []).length === 2, `no all-ticked review card shows:\n${text}`);
+  await sw.click();
+  await page.locator('#checksMain li[data-ck-id="H-PLAIN"]').waitFor();
+  ok((await count()) === '3 finished shown', `switched off, the count reads "3 finished shown": ${await count()}`);
+  const all = (await rows()).split(',');
+  for (const id of FINISHED) ok(all.includes(id), `${id} comes back with the switch off`);
+  ok((await needs()) === '7 things need you: open Checks', `Lanes' needs line follows the switch: ${await needs()}`);
+  await page.locator('[data-hm-key="hl-open-checks"]').click();
+  await sw.waitFor();
+  ok((await sw.getAttribute('aria-checked')) === 'false' && (await page.locator('#checksMain h2').innerText()) === 'Checks (7)', 'and matches the Checks heading');
+  await sw.click();
+  await page.waitForFunction(() => !document.querySelector('#checksMain li[data-ck-id="H-PLAIN"]'), null, { timeout: 5000 });
+  ok((await needs()) === '4 things need you: open Checks', `switched on again, H-PLAIN is hidden: ${await needs()}`);
 
   // AGE307: the notice card is fully visible: its bottom edge is above the Lanes nav, and inside the scroll zone.
+  await page.evaluate(() => localStorage.setItem('dashboard.layout', 'side')); // the section nav is the sidebar look's
+  await needs();
   const note = page.locator('.hm-problems');
   await note.waitFor();
   await note.locator('summary').click();

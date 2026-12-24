@@ -1,22 +1,26 @@
 // home-lanes.js — Home's Lanes view (PRO118): everything the Plan tab does, in Home's centre zone, narrowed
-// to the selected place. Same pipeline (toDoc -> computeRunPlan, in run-plan-page.js preparePlan) and the
-// same renderers as the Plan tab (run-plan-review / -notes-bar / -lanes), with this view's own ctx, so
-// open cards, folds and pending focus never leak between the two pages. Also the strip's "For you" item.
+// to the selected place. Same pipeline (toDoc -> computeRunPlan, in run-plan-page.js preparePlan) with this view's
+// own ctx, so folds and pending focus never leak between pages. Also the strip's "For you" item.
+//
+// AGE474: Lanes is the run order. What waits for the person is on the Checks page: a line here says how many and opens
+// it. The sidebar layout has three sections (Ready, Auto queue, Lanes), closed until opened, with Open all / Close all;
+// the top bar layout has one Up next list (up-next-ui.js) and the Lanes section, closed until opened.
 //
 // The place filter comes from ONE function, placeScope(): `?hmEpics=ID1,ID2` in the address forces a
 // set (a link or test hook; kept for the session until Clear, even when a tab switch drops it from the
 // address); else ./home-where.js selectedEpicIds(ctx), the selected place; else the Home project's tickets.
 //
 // PRO148: the page is easy to manage. Each section folds from its heading (the shared fold arrow of Home > How it runs;
-// what is folded is remembered in localStorage). A filter row under the section nav (text, State chips, Lane, Model;
+// what is open is remembered in localStorage). A filter row under the section nav (text, State chips, Lane, Model;
 // shared/lanes-filter.js, kept in the address as lq, lstate, llane, lmodel) narrows every section at the DATA level: the
 // filter picks ticket ids from the Home Tickets rows (one state per ticket, so the chips mean what they mean there) and
-// shared/plan-scope.js drops everything else from the plan, the decision cards and the Auto queue before the Plan
+// shared/plan-scope.js drops everything else from the plan and the Auto queue before the Plan
 // renderers draw it, so no renderer needed a hook and no rendered item is hidden by DOM. A redraw (new tasks data, a
 // tick, a filter, a closed ticket window) keeps the centre zone's scroll offset and the focused control.
 
-import { registerHomeView, registerStripItem, setView } from './home-state.js';
-import { scopePlan, scopeForYou, scopeLine, scopeTest, scopeNotes, epicsFromSearch, combineTests } from '../../shared/plan-scope.js';
+import { registerHomeView, registerStripItem, getHomeView } from './home-state.js';
+import { rememberReturn } from './home-jump.js';
+import { scopePlan, scopeLine, scopeTest, epicsFromSearch, combineTests } from '../../shared/plan-scope.js';
 import {
   DEFAULT_LANE_FILTER, laneFilterOn, laneFilterIds, laneStateCounts, laneSummary, laneOptions, modelOptions, laneCounts,
 } from '../../shared/lanes-filter.js';
@@ -28,21 +32,27 @@ import { renderFilterRow } from './home-lanes-filter.js';
 import { isTaskDetailOpen } from './task-detail.js';
 import { isTaskCreateOpen } from './task-create.js';
 import { needsYou } from '../../shared/home-needs-you.js';
-import { landOn } from './home-jump.js';
+import { checksPageItems, checksPageCount } from '../../shared/open-checks.js';
 import { holdForData, lanesDataReady } from './loading.js';
-import { selectedTag, setSelectedTag } from './ask-tag-ui.js';
+import { hideFinished } from './hide-finished-switch.js';
+import { openChecksPage } from './checks-view.js';
+import { bulkButtons } from './checks-layout.js';
+import { currentLayout, LAYOUT_EVENT } from './layout-mode.js';
 import { selectedEpicIds, projectScopeOf, scopeIds, selectedPlaceName } from './home-where.js';
 import { fillEpicEstimates } from './ticket-cost-ui.js';
 import { renderNextStartLine } from './next-start-line.js';
-import { createPlanCtx, preparePlan, renderPlanAutoQueue, renderPlanReady, restoreAutoFocus } from './run-plan-page.js';
-import { renderReview } from './run-plan-review.js';
+import { createPlanCtx, preparePlan, renderPlanAutoQueue, renderPlanReady, renderPlanUpNext, restoreAutoFocus } from './run-plan-page.js';
 import { renderRules, renderLegend, renderTotals, renderTracks, renderDoneNote } from './run-plan-lanes.js';
 import { installHover, hidePreview } from './run-plan-hover.js';
 import { el, makeToast } from './run-plan-util.js';
 
-const SECTIONS = [['foryou', 'For you'], ['ready', 'Ready'], ['auto', 'Auto queue'], ['lanes', 'Lanes']];
+const SECTIONS = {
+  side: [['ready', 'Ready'], ['auto', 'Auto queue'], ['lanes', 'Lanes']],
+  top: [['upnext', 'Up next'], ['lanes', 'Lanes']],
+};
+const FOLD_IDS = SECTIONS.side.map(([id]) => id); // Up next never folds: it is the page
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const FOLD_KEY = 'ch.home.lanes.folds';
+const FOLD_KEY = 'ch.home.lanes.open'; // AGE474: a new key, so a map saved when sections started open does not open them
 const isTyping = (n) => !!n && (n.tagName === 'INPUT' || n.tagName === 'TEXTAREA' || n.tagName === 'SELECT' || n.isContentEditable);
 const somethingOnTop = () => isTaskDetailOpen() || isTaskCreateOpen() || !!document.querySelector('dialog[open], .modal-overlay.visible, .modal.visible');
 
@@ -56,8 +66,8 @@ let foldMap = null; // { [section id]: open }, from localStorage
 function foldsOpen() {
   if (!foldMap) {
     let raw = null;
-    try { raw = localStorage.getItem(FOLD_KEY); } catch { /* storage blocked: all open */ }
-    foldMap = parseFoldMap(raw, SECTIONS.map(([id]) => id));
+    try { raw = localStorage.getItem(FOLD_KEY); } catch { /* storage blocked: all closed */ }
+    foldMap = parseFoldMap(raw, FOLD_IDS);
   }
   return foldMap;
 }
@@ -117,16 +127,10 @@ function clearForced(redraw) {
   redraw();
 }
 
-/** The one call both For you counts (the Lanes nav and the strip) make: same rule, same arguments (PRO134). */
-function forYouNeeds(doc, shows) {
-  return needsYou(doc, shows);
-}
-
 // ===== the view =====
 
 let mounted = null; // { root, ctx, page, cleanup: [] } of the mounted Lanes view
 let pendingSection = null; // a section to scroll to after the next draw (from the strip)
-let pendingItem = null; // PRO147: "ask:<handle>" | "interp:<handle>" | "ticket:<id>" to land on
 let restoredFolds = null; // what saveState kept, for the next render (PRO141)
 let lastNextStart = { key: '', text: '' }; // per project and place, so a switch never shows another's line
 
@@ -149,49 +153,17 @@ function scrollToSection(root, id, { focus = true } = {}) {
   markNav(root, id);
 }
 
-// A card heading names a section.
-const HEADS = { 'for-you': 'foryou', ready: 'ready', 'auto-queue': 'auto', running: 'lanes' };
-
-function findItem(root, kind, value) {
-  const v = CSS.escape(value);
-  if (kind === 'ask') return root.querySelector(`li[data-ask="${v}"]`);
-  if (kind === 'interp') return root.querySelector(`li[data-interpretation="${v}"]`);
-  const button = [...root.querySelectorAll(`[data-ticket="${v}"]`)].find(n => n.offsetParent !== null);
-  return root.querySelector(`li[data-review="${v}"]`) || button?.closest('li, article') || button;
-}
-
-/** Land on the pending item once the view has drawn; an item this page does not show opens as a ticket. */
-function landPending() {
-  if (!pendingItem || !mounted?.root.querySelector('[data-hl-sec]')) return;
-  const [kind, value] = pendingItem.split(/:(.*)/s);
-  pendingItem = null;
-  const { root, ctx, page } = mounted;
-  const card = () => (kind === 'ticket' ? root.querySelector(`li[data-review="${CSS.escape(value)}"]`) : findItem(root, kind, value));
-  // PRO159: a card the For you tag chips hide is still what the link named: clear the filter.
-  const tag = selectedTag();
-  if (tag && !card()) {
-    setSelectedTag('');
-    ctx.redraw();
-    if (!card()) { setSelectedTag(tag); ctx.redraw(); }
-  }
-  const review = kind === 'ticket' && card();
-  if (review && !review.classList.contains('rp-open') && review.querySelector('.rp-chip-toggle')) {
-    page.ui.openReview.add(value); // its checks, ready to tick
-    ctx.redraw();
-  }
-  const node = findItem(root, kind, value);
-  if (node) { node.closest('[data-hl-sec]')?._hlFold?.setOpen(true); landOn(node); }
-  else ctx.openTicket(value.split('#')[0]);
-}
+// What a link names, as a section of the layout being drawn.
+const HEADS = { ready: 'ready', 'auto-queue': 'auto', running: 'lanes' };
+const sectionNamed = focus => (currentLayout() === 'top' && focus !== 'running' ? 'upnext' : HEADS[focus]);
 
 document.addEventListener('hm:open', (e) => {
   const { view, focus } = e.detail || {};
   if (view !== 'lanes' || !focus) return;
-  if (HEADS[focus]) pendingSection = HEADS[focus];
-  else pendingItem = focus;
+  if (!HEADS[focus]) return;
+  pendingSection = sectionNamed(focus);
   requestAnimationFrame(() => {
     if (pendingSection && mounted?.root.querySelector('[data-hl-sec]')) { scrollToSection(mounted.root, pendingSection); pendingSection = null; }
-    landPending();
   });
 });
 
@@ -200,12 +172,13 @@ function markNav(root, id) {
 }
 
 /** Sticky section nav: one Tab stop, arrows move between buttons, Enter/click scrolls to the section. */
-function renderNav(root, counts, allBtn) {
+function renderNav(root, counts, folds) {
   const nav = el('nav', 'hl-nav');
   nav.setAttribute('aria-label', 'Sections of the Lanes view');
+  if (currentLayout() === 'top') return nav; // two sections: only the filter row goes in
   const row = el('div', 'hl-nav-row'); // on a phone only this row stays sticky (home-lanes.css); the filter row scrolls
   nav.appendChild(row);
-  const buttons = SECTIONS.map(([id, label], i) => {
+  const buttons = SECTIONS.side.map(([id, label], i) => {
     const b = el('button', 'hl-nav-btn');
     b.type = 'button';
     b.dataset.sec = id;
@@ -217,7 +190,9 @@ function renderNav(root, counts, allBtn) {
     row.appendChild(b);
     return b;
   });
-  row.appendChild(allBtn);
+  const bulk = bulkButtons(() => folds.setAll(true), () => folds.setAll(false), { open: 'Open every section', close: 'Close every section' });
+  bulk.querySelectorAll('button').forEach((b) => { b.dataset.hmKey = `hl-${b.dataset.ckBulk}`; });
+  row.appendChild(bulk);
   nav.addEventListener('keydown', (e) => {
     const i = buttons.indexOf(document.activeElement);
     if (i < 0) return;
@@ -257,16 +232,35 @@ function nextStartLine(key, shows) {
 }
 
 /** A section's heading row (the fold arrow, the label and its count) is made by makeFoldable around `sec`'s content. */
-function foldSection(sec, id, label, count, folds, onFold) {
+function foldSection(sec, id, label, count, folds) {
   const title = el('h2', 'hl-sec-title');
   title.append(el('span', null, label), el('span', 'hl-sec-count', String(count)));
   let handle = null;
   handle = makeFoldable(sec, {
     label, set: folds, key: `lanes-${id}`, titleEl: title, open: foldsOpen()[id],
-    onToggle: () => { if (handle) rememberFold(id, handle.isOpen()); onFold(); },
+    onToggle: () => { if (handle) rememberFold(id, handle.isOpen()); },
   });
   sec._hlFold = handle;
   sec.querySelector(':scope > .hr-fold-row')?.classList.add('hl-sec-head');
+}
+
+/** Open Checks from a link here; Esc there comes back to it. */
+function toChecks(link) {
+  const from = getHomeView();
+  openChecksPage();
+  rememberReturn('checks', link.dataset.hmKey, from);
+}
+
+/** "46 things need you: open Checks". The number is the Checks page's own (its heading), whatever place is selected here. */
+function needsLine(doc) {
+  const n = checksPageCount(checksPageItems(doc, { hideAllTicked: hideFinished() })).items;
+  const p = el('p', 'hl-needs', n ? `${n} ${n === 1 ? 'thing needs' : 'things need'} you: ` : 'Nothing needs you right now. ');
+  const b = el('button', 'ht-linkbtn', 'open Checks');
+  b.type = 'button';
+  b.dataset.hmKey = 'hl-open-checks';
+  b.addEventListener('click', () => toChecks(b));
+  p.appendChild(b);
+  return p;
 }
 
 function draw(root, ctx, page, { animate = false } = {}) {
@@ -287,10 +281,9 @@ function draw(root, ctx, page, { animate = false } = {}) {
     wrap.appendChild(el('p', 'rp-empty', 'Load tasks to see the lanes.'));
     return;
   }
-  const { plan: whole, asks: allAsks, interps: allInterps } = preparePlan(page, wrap, state);
+  const { plan: whole } = preparePlan(page, wrap, state);
   const scope = placeScope(ctx);
   const set = scope?.set || null;
-  page.notesShown = set ? pending => scopeNotes(pending, page.doc, set) : null;
 
   // PRO148: the filter row picks ticket ids from the Home Tickets rows of this place; the plan is narrowed to them (data level).
   let rows = [];
@@ -303,22 +296,16 @@ function draw(root, ctx, page, { animate = false } = {}) {
   const only = ids ? id => ids.has(id) : null;
   const placePlan = scopePlan(whole, page.doc, set);
   const plan = scopePlan(whole, page.doc, set, only);
-  const { asks, interps } = scopeForYou(page.doc, set, allAsks, allInterps, only);
-  const review = plan.review || [];
   const shows = set || only ? combineTests(page.doc, set, only) : undefined;
   const filtering = laneFilterOn(lf);
-  const forYouCount = forYouNeeds(page.doc, shows).count; // the one Needs you rule (PRO130), same call as the strip (PRO134)
   const autoCount = (whole.readiness || []).filter(r => r.auto && (!shows || shows(r.id))).length;
   const readyCount = (plan.readiness || []).filter(r => r.ready).length;
 
   const folds = createFoldSet();
-  const allBtn = el('button', 'hr-btn hr-fold-all', 'Collapse all');
-  allBtn.type = 'button';
-  allBtn.dataset.hmKey = 'hl-fold-all';
-  const syncAll = () => { allBtn.textContent = folds.allLabel(); };
-  allBtn.addEventListener('click', () => { folds.toggleAll(); syncAll(); });
-
-  const nav = renderNav(wrap, { foryou: forYouCount, ready: readyCount, auto: autoCount, lanes: plan.lanes.length }, allBtn);
+  const top = currentLayout() === 'top';
+  wrap.dataset.layout = top ? 'top' : 'side';
+  wrap.appendChild(needsLine(page.doc));
+  const nav = renderNav(wrap, { ready: readyCount, auto: autoCount, lanes: plan.lanes.length }, folds);
   const laneChoices = laneOptions(placePlan.lanes);
   const bar = renderFilterRow({
     f: lf, counts: laneStateCounts(rows, lf), lanes: laneChoices, models: modelOptions(rows),
@@ -330,18 +317,22 @@ function draw(root, ctx, page, { animate = false } = {}) {
   wrap.appendChild(renderFilterLine(laneSummary({ shown, total, f: lf, laneName: laneChoices.find(([v]) => v === lf.lane)?.[1] || '' }), filtering));
   if (scope?.place) wrap.appendChild(renderScopeLine(ctx, scope, (plan.readiness || []).length, (whole.readiness || []).length));
 
-  const forYou = section('foryou', 'For you');
-  forYou.appendChild(renderReview(page, review, plan.openChecks || [], asks, interps));
-  wrap.appendChild(forYou);
-
-  const ready = section('ready', 'Ready');
-  ready.appendChild(renderPlanReady(page, plan.readiness || []));
-  wrap.appendChild(ready);
-
-  const auto = section('auto', 'Auto queue');
-  auto.appendChild(nextStartLine(`${ctx.allProjects?.() ? '*' : ctx.project?.() || ''}|${scope?.place || ''}`, shows));
-  auto.appendChild(renderPlanAutoQueue(page, whole.readiness || [], shows));
-  wrap.appendChild(auto);
+  const nextStart = () => nextStartLine(`${ctx.allProjects?.() ? '*' : ctx.project?.() || ''}|${scope?.place || ''}`, shows);
+  if (top) {
+    const upNext = section('upnext', 'Up next');
+    const title = el('h2', 'hl-sec-title');
+    title.append(el('span', null, 'Up next'), el('span', 'hl-sec-count', `${autoCount} on Auto, ${readyCount} ready`));
+    upNext.append(title, nextStart(), renderPlanUpNext(page, whole.readiness || [], shows));
+    wrap.appendChild(upNext);
+  } else {
+    const ready = section('ready', 'Ready');
+    ready.appendChild(renderPlanReady(page, plan.readiness || []));
+    foldSection(ready, 'ready', 'Ready', readyCount, folds);
+    const auto = section('auto', 'Auto queue');
+    auto.append(nextStart(), renderPlanAutoQueue(page, whole.readiness || [], shows));
+    foldSection(auto, 'auto', 'Auto queue', autoCount, folds);
+    wrap.append(ready, auto);
+  }
 
   const lanes = section('lanes', 'Lanes');
   if (!plan.lanes.length) {
@@ -359,16 +350,12 @@ function draw(root, ctx, page, { animate = false } = {}) {
   }
   wrap.appendChild(lanes);
   // Each section folds from a heading row (PRO148); the Plan renderers' own titles inside are hidden by home-lanes.css.
-  foldSection(forYou, 'foryou', 'For you', forYouCount, folds, syncAll);
-  foldSection(ready, 'ready', 'Ready', readyCount, folds, syncAll);
-  foldSection(auto, 'auto', 'Auto queue', autoCount, folds, syncAll);
-  foldSection(lanes, 'lanes', 'Lanes', plan.lanes.length, folds, syncAll);
-  syncAll();
+  foldSection(lanes, 'lanes', 'Lanes', plan.lanes.length, folds);
   fillEpicEstimates(wrap);
   restoreAutoFocus(page, wrap);
   if (scroller) scroller.scrollTop = keepTop;
   const stuck = nav.querySelector('.hl-nav-row');
-  const setNavHeight = () => wrap.style.setProperty('--hl-nav-h', `${nav.offsetHeight || stuck.offsetHeight}px`); // nav is display: contents on a phone
+  const setNavHeight = () => wrap.style.setProperty('--hl-nav-h', `${nav.offsetHeight || stuck?.offsetHeight || 0}px`); // nav is display: contents on a phone
   setNavHeight();
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(setNavHeight).observe(nav);
   if (pendingSection) {
@@ -376,7 +363,6 @@ function draw(root, ctx, page, { animate = false } = {}) {
     pendingSection = null;
     requestAnimationFrame(() => scrollToSection(wrap, id));
   }
-  if (pendingItem) requestAnimationFrame(landPending); // tasks that loaded after the link was followed
 }
 
 /** The filter row's line in words ("Showing 4 of 19 tickets: lane Frontend, model sonnet.") and its Clear filters button. */
@@ -404,7 +390,7 @@ function watchScroll(root) {
     raf = requestAnimationFrame(() => {
       const nav = root.querySelector('.hl-nav');
       const line = (nav?.getBoundingClientRect().bottom ?? scroller.getBoundingClientRect().top) + 8;
-      let current = SECTIONS[0][0];
+      let current = SECTIONS.side[0][0];
       root.querySelectorAll('[data-hl-sec]').forEach((s) => { if (s.getBoundingClientRect().top <= line) current = s.dataset.hlSec; });
       markNav(root, current);
     });
@@ -441,11 +427,10 @@ registerHomeView({
       surface: 'home',
       keyPrefix: 'home:',
       idPrefix: 'hl-',
+      scopes: { ready: ':is(.rp-ready, .un)' },
     });
     if (restoredFolds) {
-      page.ui.openReview = new Set(restoredFolds.openReview || []);
       page.ui.openDrawer = restoredFolds.openDrawer || null;
-      page.ui.notesListOpen = !!restoredFolds.notesListOpen;
       restoredFolds = null;
     }
     // The filter comes from the address; with none there (a tab switch drops it) the last one is written back.
@@ -465,7 +450,9 @@ registerHomeView({
       box.select();
     };
     document.addEventListener('keydown', onKey);
-    mounted.cleanup.push(() => document.removeEventListener('keydown', onKey), watchScroll(root), watchTabShown(ctx));
+    const onLayout = () => { if (mounted?.root === root) { swapNext = true; ctx.redraw(); } };
+    window.addEventListener(LAYOUT_EVENT, onLayout);
+    mounted.cleanup.push(() => document.removeEventListener('keydown', onKey), () => window.removeEventListener(LAYOUT_EVENT, onLayout), watchScroll(root), watchTabShown(ctx));
     ctx.subscribe((e) => { if (e.type === 'selection') ctx.redraw(); });
   },
   update(root, ctx) {
@@ -478,8 +465,7 @@ registerHomeView({
   },
   saveState(root) {
     if (mounted?.root !== root) return null;
-    const { openReview, openDrawer, notesListOpen } = mounted.page.ui;
-    return { openReview: [...openReview], openDrawer, notesListOpen };
+    return { openDrawer: mounted.page.ui.openDrawer };
   },
   restoreState(s) { restoredFolds = s; },
   dispose(root) {
@@ -497,23 +483,19 @@ registerStripItem({
   render(root, ctx) {
     const state = ctx.state();
     // Same scope as every Home view (the place, else the project), so this count matches Overview's Needs you.
-    // While Lanes is open it is the scope Lanes shows (a linked ?hmEpics= set included), so the strip equals the page's For you (PRO134).
+    // While Lanes is open it is the scope Lanes shows (a linked ?hmEpics= set included).
     const set = mounted ? (placeScope(ctx)?.set || null) : scopeIds(ctx);
     const shows = set ? scopeTest(ctx.doc(), set) : () => true;
     let n = { count: 0, decisions: 0, reviews: 0 };
     const waiting = !state?.sections?.length && !state?.loadFailed; // PRO177: no "0" before the tasks are in
-    try { if (!waiting && state?.tasks) n = forYouNeeds(ctx.doc(), shows); } catch { /* stays 0 */ }
+    try { if (!waiting && state?.tasks) n = needsYou(ctx.doc(), shows); } catch { /* stays 0 */ }
     const btn = el('button', 'hl-strip-btn');
     btn.type = 'button';
     btn.dataset.hmKey = 'strip-for-you';
     btn.append(el('span', 'hm-strip-label', 'For you'), el('span', 'hm-strip-count hl-strip-count', waiting ? '…' : String(n.count)));
     btn.appendChild(el('span', 'hm-strip-note', waiting ? 'loading' : `${n.decisions} ${n.decisions === 1 ? 'decision' : 'decisions'} · ${n.reviews} to review`));
-    btn.setAttribute('aria-label', `For you: ${n.count} in all, ${n.decisions} decision${n.decisions === 1 ? '' : 's'} and ${n.reviews} to review. Open the Lanes view at For you`);
-    btn.addEventListener('click', () => {
-      if (mounted) { scrollToSection(mounted.root.querySelector('.hl') || mounted.root, 'foryou'); return; }
-      pendingSection = 'foryou';
-      setView('lanes');
-    });
+    btn.setAttribute('aria-label', `For you: ${n.count} in all, ${n.decisions} decision${n.decisions === 1 ? '' : 's'} and ${n.reviews} to review. Open Checks`);
+    btn.addEventListener('click', () => toChecks(btn));
     root.appendChild(btn);
   },
 });

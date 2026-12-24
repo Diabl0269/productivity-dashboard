@@ -51,14 +51,6 @@ export function finishedWaitText(task) {
   return openSubtask && !hasUnsentNotes(task) ? 'Waiting on open subtasks' : 'Waiting for the notes run';
 }
 
-/**
- * Does the 'Hide finished' switch drop this review row? Every `finished` row. Rows with 0 checks stay: moving
- * them to Done is the action.
- */
-export function hiddenAsFinished(item) {
-  return !!item?.finished;
-}
-
 /** { done, total } for a ticket's checks. A handed-over check counts as done: the check list draws it ticked (BAC305). */
 export function checkProgress(task) {
   const checks = (task?.checks || []).filter(Boolean);

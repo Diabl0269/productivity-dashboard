@@ -77,7 +77,7 @@ export function makeCard({ id, title, follow, target, label, onMore }) {
   const count = el('span', 'hm-ov-count');
   btn.append(el('span', 'hm-ov-name', title), count);
   btn.title = label || `Open ${title}`;
-  btn.addEventListener('click', () => follow(card._target || target));
+  btn.addEventListener('click', () => follow(card._target || target, btn));
   const sub = el('span', 'hm-ov-sub');
   head.append(btn, sub);
   card.setAttribute('aria-label', title);

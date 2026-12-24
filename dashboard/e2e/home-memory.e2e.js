@@ -28,6 +28,7 @@ async (page) => {
   await page.evaluate(() => { document.querySelector('.ht-scroll').scrollTop = 600; });
   await page.locator('#sideNav [data-nav="lanes"]').click();
   await page.locator('.hl-sec').first().waitFor();
+  await page.locator('.hl [data-ck-bulk="open-all"]').click(); // AGE474: sections start closed; opened ones are remembered
   await settle();
   await page.evaluate(() => { document.querySelector('.hm-centre').scrollTop = 300; });
   await settle();
@@ -64,11 +65,26 @@ async (page) => {
   const tableTop = await page.evaluate(() => document.querySelector('.ht-scroll').scrollTop);
   ok(tableTop > 300, `the ticket table scroll is back (got ${tableTop})`);
 
-  // An open Lanes fold comes back too.
+  // An open Lanes fold comes back too, and a closed one stays closed.
   await page.locator('#sideNav [data-nav="lanes"]').click();
+  const fold = (id) => page.locator(`[data-hl-sec="${id}"] > .hr-fold`).getAttribute('data-open');
+  await page.locator('[data-hl-sec="auto"] > .hr-fold-row .hr-fold-btn').click();
+  await page.waitForTimeout(400);
+  await page.reload();
+  await page.locator('[data-hl-sec="lanes"] > .hr-fold').waitFor({ state: 'attached' });
+  await settle();
+  ok(await fold('ready') === 'true' && await fold('lanes') === 'true' && await fold('auto') === 'false', `the folds come back: ${await fold('ready')} ${await fold('auto')} ${await fold('lanes')}`);
+  // The notes list (on the Checks page since AGE474) is still open after leaving it, and after a reload there.
+  await page.locator('#sideNav [data-nav="checks"]').click();
   await page.getByRole('button', { name: 'Show notes' }).click();
+  await page.locator('#sideNav [data-nav="lanes"]').click();
+  await settle();
+  await page.locator('#sideNav [data-nav="checks"]').click();
+  await page.getByRole('button', { name: 'Hide notes' }).waitFor({ timeout: 5000 });
   await page.reload();
   await page.getByRole('button', { name: 'Hide notes' }).waitFor({ timeout: 5000 });
+  await page.locator('#sideNav [data-nav="lanes"]').click();
+  await settle();
 
   // A link that names a place wins over what is remembered.
   await page.goto(`${base}/dashboard/home/map?where=display&hproject=bakery`);

@@ -1,8 +1,8 @@
-// run-plan-review.js — the "For you" block of the Plan page (and Home's Lanes view): review cards with
+// run-plan-review.js — the parts of a check on the Checks page and in the ticket window: review cards with
 // their check grids, compact review rows, needs-you lines, decision and interpretation cards.
 // Every function takes the page's ctx (run-plan-page.js createPlanCtx) instead of module state.
 
-import { groupChecksByProject, isCompactReview, hiddenAsFinished, finishedWaitText } from '../../shared/review.js';
+import { groupChecksByProject, isCompactReview, finishedWaitText } from '../../shared/review.js';
 import { openInterpretations } from '../../shared/interpretations.js';
 import { noteArea, areaOptions } from '../../shared/review-filing.js';
 import { resolveNeedsTalLine, parseNeedsTalLine } from '../../shared/needs-tal-lines.js';
@@ -24,15 +24,13 @@ import { allAsksFromState, renderAskCard } from './asks-strip.js';
 import { pendingAnswer } from './answer-undo.js';
 import { questionRow } from './check-question-row.js';
 import { ticketAskCards } from './task-detail-asks.js';
-import { tagChip, reviewTag, renderTagFilter, effectiveTag, filterByTag } from './ask-tag-ui.js';
+import { tagChip, reviewTag } from './ask-tag-ui.js';
 import { renderInterpretationCard } from './interpretation-card.js';
 import { markChanged } from './tasks-io.js';
 import { ensureFull, list as storeList } from './ticket-store.js';
 import { isStub } from '../../shared/ticket-summary.js';
 import { loadingNode } from './loading.js';
 import { showStatus } from './state.js';
-import { renderFileBar } from './run-plan-notes-bar.js';
-import { hideFinished, setHideFinished, buildSwitch, switchGroup, finishedCount } from './hide-finished-switch.js';
 import { el, truncate, shortDate, threadAnchor, reviewOfNote, SHIPPED_MAX } from './run-plan-util.js';
 
 const allTasks = () => storeList();
@@ -171,51 +169,6 @@ export function renderCheckGrid(ctx, task) {
   }));
   grid.appendChild(general);
   return grid;
-}
-
-/**
- * PRO86: the "For you" block above the lanes, one list oldest first with two kinds of item:
- * epics (and standalone tickets) ready for review, their checks inside, and decisions (asks-strip.js
- * cards with option buttons). Every item carries its media.
- */
-export function renderReview(ctx, review, openChecks, asks, interps = []) {
-  const block = el('section', 'rp-review rp-for-you');
-  // AGE240/AGE306: 'Hide finished' also drops finished review rows (same predicate as the count beside the switch).
-  const hide = ctx.doc ? hideFinished() : false;
-  if (hide) review = review.filter(item => !hiddenAsFinished(item));
-  const total = review.length + asks.length + interps.length;
-  // AGE220: filter chips by tag; cards with no tag and interpretations hide while a tag is chosen.
-  const tagOfReviewItem = item => reviewTag(ctx, item);
-  const tags = [...review.map(tagOfReviewItem), ...asks.map(c => c.tag || {})];
-  const chosen = effectiveTag(tags);
-  if (chosen) {
-    review = filterByTag(review, chosen, tagOfReviewItem);
-    asks = filterByTag(asks, chosen, c => c.tag);
-    interps = [];
-  }
-  block.setAttribute('aria-label', `For you (${total})`);
-  const head = el('div', 'ck-head');
-  head.appendChild(el('h2', 'rp-review-title', total ? `For you (${total})` : 'For you'));
-  if (ctx.doc) {
-    const on = hideFinished();
-    const sw = buildSwitch(on, () => { setHideFinished(!on); ctx.redraw(); }, 'forYouHideFinished', 'Same setting as the Checks tab');
-    head.appendChild(switchGroup(sw, finishedCount(ctx.doc, true), on));
-  }
-  block.appendChild(head);
-  const fileBar = renderFileBar(ctx);
-  if (fileBar) block.appendChild(fileBar);
-  const filter = renderTagFilter(tags, ctx.redraw);
-  if (filter) block.appendChild(filter);
-  const compactAsks = allAsksFromState(ctx.getState?.());
-  if (total) block.appendChild(renderReviewList(ctx, review, asks, interps, { compactAsks }));
-  else block.appendChild(el('p', 'rp-review-empty', 'Nothing waits on you: no epic to review, no decision to make.'));
-  if (openChecks.length) {
-    const total = openChecks.reduce((sum, item) => sum + item.checks.total - item.checks.done, 0);
-    block.appendChild(el('h3', 'rp-review-subtitle', `Checks on epics still in progress (${total})`));
-    block.appendChild(el('p', 'rp-review-empty', 'These parts already shipped. The epic stays open for its other tickets.'));
-    block.appendChild(renderReviewList(ctx, openChecks));
-  }
-  return block;
 }
 
 /** PRO97: needs-tal Unverified lines of done children, shown under the epic's checks while it is still in progress. */

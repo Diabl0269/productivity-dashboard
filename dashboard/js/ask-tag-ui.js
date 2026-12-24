@@ -1,13 +1,7 @@
-// ask-tag-ui.js — AGE220: the tag chip on each For you card (area + what it asks of you) and the filter
-// chips above the list. The filter is one setting per browser (localStorage `forYou.tag`), keyboard
-// reachable (real buttons, aria-pressed) and shows a count on each chip. Rules: shared/ask-tags.js.
+// ask-tag-ui.js — AGE220: the tag chip on each card (area + what it asks of you). Rules: shared/ask-tags.js.
+// The filter by tag is the Tag menu of the Checks page (checks-controls.js).
 
-import { tagOfReview, tagText, tagCounts, filterByTag, TAG_ACTIONS } from '../../shared/ask-tags.js';
-
-export const TAG_FILTER_KEY = 'forYou.tag';
-
-function safeGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
-function safeSet(key, value) { try { localStorage.setItem(key, value); } catch { /* storage off: the choice lasts for this visit */ } }
+import { tagOfReview, tagText, TAG_ACTIONS } from '../../shared/ask-tags.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -15,10 +9,6 @@ function el(tag, className, text) {
   if (text != null) node.textContent = text;
   return node;
 }
-
-/** The chosen filter slug ('' = All). */
-export const selectedTag = () => safeGet(TAG_FILTER_KEY) || '';
-export const setSelectedTag = slug => safeSet(TAG_FILTER_KEY, slug || '');
 
 /** Chip text: the tag ("Marketing · Watch"); a card with no area keeps "Decision" (plus its action). */
 export function tagChipText(tag, fallback = 'Decision') {
@@ -44,34 +34,3 @@ export function reviewTag(ctx, item) {
   return tagOfReview(task, epic, tasks.filter(t => t.parentId === task.id));
 }
 
-/**
- * Filter row for the For you list: All plus one chip per area present. `redraw` repaints the page.
- * Null when fewer than one tagged card exists (nothing to filter by).
- */
-export function renderTagFilter(tags, redraw) {
-  const counts = tagCounts(tags);
-  if (!counts.length) return null;
-  const current = effectiveTag(tags);
-  const row = el('div', 'rp-tag-filter');
-  row.setAttribute('role', 'group');
-  row.setAttribute('aria-label', 'Filter For you by tag');
-  const add = (slug, label, count) => {
-    const b = el('button', 'rp-tag-chip', `${label} (${count})`);
-    b.type = 'button';
-    b.dataset.tagFilter = slug || 'all';
-    b.setAttribute('aria-pressed', current === slug ? 'true' : 'false');
-    b.addEventListener('click', () => { setSelectedTag(slug); redraw?.(); });
-    row.appendChild(b);
-  };
-  add('', 'All', tags.length);
-  counts.forEach(c => add(c.slug, c.label, c.count));
-  return row;
-}
-
-/** The chosen slug, or '' when no card carries it any more (a stale choice must not hide everything). */
-export function effectiveTag(tags) {
-  const s = selectedTag();
-  return s && tags.some(t => t?.area === s) ? s : '';
-}
-
-export { filterByTag };

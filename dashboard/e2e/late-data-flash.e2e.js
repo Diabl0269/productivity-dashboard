@@ -1,9 +1,10 @@
 // PRO177: nothing on screen is replaced when late data lands, and a slow load shows a loader.
 // Against the real serve.js on a synthetic CH_HOME, with every slow answer delayed here:
 //   D=$(mktemp -d); node dashboard/e2e/late-data-flash-fixture.js $D
-//   CH_HOME=$D PORT=3147 node serve.js &        (stop it by its pid when done)
-//   playwright-cli open http://127.0.0.1:3147/dashboard/
+//   CH_HOME=$D PORT=3357 node serve.js &        (stop it by its pid when done)
+//   playwright-cli open http://127.0.0.1:3357/dashboard/
 //   playwright-cli run-code --filename=dashboard/e2e/late-data-flash.e2e.js    (throws on failure)
+// AGE474: Lanes keeps its nodes; the late build lines are on the Checks page's cards.
 // run-code has no setTimeout or URL: waits go through page.waitForTimeout.
 async (page) => {
   const ok = (cond, msg) => { if (!cond) throw new Error(`late-data-flash e2e: ${msg}`); };
@@ -22,7 +23,7 @@ async (page) => {
   await delay(/\/api\/build-freshness(\?|$)/, 2600, { state: 'current', mergedAt: '2026-01-01T00:00:00Z' });
   await delay(/\/api\/tickets(\?|$)/, 1500);
 
-  // ---- Lanes: one placeholder, one draw, late build lines filled in place ----
+  // ---- Lanes: one placeholder, one draw ----
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`${origin}/dashboard/home/lanes`);
   await page.locator('.hm-view .load-wait').waitFor({ state: 'attached' });
@@ -31,29 +32,39 @@ async (page) => {
   ok(await page.evaluate(() => window.__wait.isConnected && getComputedStyle(window.__wait).opacity === '1'), 'the loader is visible while /api/home is out');
   log.push('lanes: loader visible while waiting');
 
-  await page.locator('li[data-review="LF2"]').waitFor();
-  await page.locator('li[data-review="LF2"] .rp-chip-toggle').click(); // its check, with the late build chip
-  await page.locator('li[data-review="LF2"] .rp-check-what').first().waitFor();
-  await page.evaluate(() => {
-    window.__kept = ['.hm-view', '.hl', '.hl-nav', 'li[data-review="LF2"]', 'li[data-review="LF2"] .rp-title', 'li[data-review="LF2"] .rp-check-what']
-      .map((s) => [s, document.querySelector(s)]);
-    window.__slot = document.querySelector('li[data-review="LF2"] .rp-build-slot');
-  });
+  await page.locator('.hl-needs').waitFor();
+  await page.evaluate(() => { window.__kept = ['.hm-view', '.hl', '.hl-nav', '.hl-needs'].map((s) => [s, document.querySelector(s)]); });
   ok(await page.evaluate(() => window.__view === document.querySelector('.hm-view')), 'the view was not mounted again when the config answered');
+  await page.waitForTimeout(3000); // past every late answer
+  const lanes = await page.evaluate(() => window.__kept.filter(([s, n]) => !n || n !== document.querySelector(s)).map(([s]) => s));
+  ok(!lanes.length, `replaced after a late answer: ${lanes}`);
+  log.push('lanes: kept view, list, nav and needs line');
+
+  // ---- Checks: the late build lines are filled in place (AGE474: the check cards moved here from Lanes) ----
+  await page.evaluate(() => localStorage.setItem('dashboard.layout', 'top'));
+  await page.goto(`${origin}/dashboard/checks`);
+  const row = '#checksMain li[data-ck-id="LF2"]';
+  await page.locator(`${row} .ck-row-toggle`).click(); // its check, with the late build chip
+  await page.locator(`${row} .rp-check-what`).first().waitFor();
+  await page.evaluate((r) => {
+    window.__kept = ['#checksMain .ck-head', r, `${r} .rp-title`, `${r} .rp-check-what`].map((s) => [s, document.querySelector(s)]);
+    window.__slot = document.querySelector(`${r} .rp-build-slot`);
+  }, row);
   ok(await page.evaluate(() => !!window.__slot && !document.querySelector('.rp-check-build')), 'the build lines are still out');
 
-  await page.locator('li[data-review="LF2"] .rp-check-build').waitFor();
-  await page.locator('li[data-review="LF2"] .rp-build').waitFor();
+  await page.locator(`${row} .rp-check-build`).waitFor();
+  await page.locator(`${row} .rp-build`).waitFor();
   await page.waitForTimeout(900);
-  const lanes = await page.evaluate(() => ({
+  const checks = await page.evaluate((r) => ({
     replaced: window.__kept.filter(([s, n]) => !n || n !== document.querySelector(s)).map(([s]) => s),
     slotFilled: window.__slot.isConnected && window.__slot.textContent,
-    chip: document.querySelector('li[data-review="LF2"] .rp-check-build').textContent,
-  }));
-  ok(!lanes.replaced.length, `replaced after a late answer: ${lanes.replaced}`);
-  ok(/Your app: in your build/.test(lanes.slotFilled), `the note filled its own line: ${lanes.slotFilled}`);
-  ok(/Sample\.app/.test(lanes.chip), `the chip filled: ${lanes.chip}`);
-  log.push(`lanes: kept view, list, card, title and check nodes; note="${lanes.slotFilled}" chip="${lanes.chip}"`);
+    chip: document.querySelector(`${r} .rp-check-build`).textContent,
+  }), row);
+  ok(!checks.replaced.length, `replaced after a late answer: ${checks.replaced}`);
+  ok(/Your app: in your build/.test(checks.slotFilled), `the note filled its own line: ${checks.slotFilled}`);
+  ok(/Sample\.app/.test(checks.chip), `the chip filled: ${checks.chip}`);
+  log.push(`checks: kept heading, row, title and check nodes; note="${checks.slotFilled}" chip="${checks.chip}"`);
+  await page.evaluate(() => localStorage.removeItem('dashboard.layout'));
 
   // ---- an archived ticket: loader, then only its boxes ----
   await page.goto(`${origin}/dashboard/tasks`);

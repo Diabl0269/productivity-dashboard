@@ -5,7 +5,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeRunPlan } from '../../shared/run-plan.js';
-import { hiddenAsFinished } from '../../shared/review.js';
 import { groupAsks, openAsks } from '../../shared/asks.js';
 import { openInterpretations } from '../../shared/interpretations.js';
 import { needsYou } from '../../shared/home-needs-you.js';
@@ -48,7 +47,7 @@ test('the For you cards with Hide finished on are the counted tickets', () => {
   const d = doc();
   const plan = computeRunPlan(d);
   const shown = [
-    ...plan.review.filter(r => !hiddenAsFinished(r)).map(r => r.id),
+    ...plan.review.filter(r => !r.finished).map(r => r.id),
     ...(plan.openChecks || []).map(r => r.id),
     ...groupAsks(openAsks(d)).flatMap(c => c.ids || [c.id]),
     ...openInterpretations(d).map(i => i.id),

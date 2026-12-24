@@ -75,18 +75,6 @@ function scopeCard(card, test) {
 }
 
 /**
- * Review notes in scope: a ticket's notes when the ticket is in scope; a free note (no ticket) when
- * its area is the lane of an epic in scope. `pending` is shared/review-notes.js pendingReviewNotes(doc).
- */
-export function scopeNotes(pending, doc, scope) {
-  if (!scope) return pending;
-  const test = scopeTest(doc, scope);
-  const lanes = new Set();
-  for (const sec of doc?.sections || []) for (const t of sec.tasks || []) if (t?.type === 'epic' && scope.has(t.id) && t.lane) lanes.add(t.lane);
-  return pending.filter(e => (e.type === 'free' ? !!e.lane && lanes.has(e.lane) : test(e.id)));
-}
-
-/**
  * The plan with only the scope's rows. Lanes keep `index`, their place in the whole plan (so a
  * lane keeps its colour); lanes left empty are dropped. `totals` is kept as computed (whole plan).
  */
@@ -105,16 +93,6 @@ export function scopePlan(plan, doc, scope, extra = null) {
     openChecks: (plan.openChecks || []).filter(item => test(item.id)),
     doneEpics: (plan.doneEpics || []).filter(test),
     picks: (plan.picks || []).filter(p => test(p.id)),
-  };
-}
-
-/** Decision cards (`ids`) and interpretation cards (`id`) in scope. */
-export function scopeForYou(doc, scope, asks = [], interps = [], extra = null) {
-  if (!scope && !extra) return { asks, interps };
-  const test = combineTests(doc, scope, extra);
-  return {
-    asks: asks.filter(card => (card.ids || []).some(test)),
-    interps: interps.filter(card => test(card.id)),
   };
 }
 

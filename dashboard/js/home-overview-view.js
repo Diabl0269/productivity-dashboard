@@ -10,7 +10,7 @@
 // Enter on "and N more" opens the card in place (Esc closes it).
 //
 // Events for sibling features (both harmless when nobody listens):
-//   'hm:open' on document, detail { view, focus }: a card asked a view to show one part (e.g. Lanes' For you).
+//   'hm:open' on document, detail { view, focus }: a card asked a view to show one part (e.g. Lanes' Auto queue).
 //   'hm:note' on document, detail { where }: "Add a note" opens the note box (home-notes.js).
 
 import { registerHomeView, setView, selectedBoxId } from './home-state.js';
@@ -25,6 +25,7 @@ import {
 } from './home-overview-cards.js';
 import { activeMainTab } from './state.js';
 import { rememberReturn } from './home-jump.js';
+import { openChecksPage } from './checks-view.js';
 import { promoteAction } from './home-running-actions.js';
 import { mountQueues } from './home-queue-panel.js';
 import { mountApiCredits } from './home-api-credits.js';
@@ -78,6 +79,7 @@ function follow(ctx, target, from) {
   if (target.ticket) { refocusAfterTicket(); ctx.openTicket(target.ticket, target.landOnChecks ? { landOnChecks: true } : target.landOnAsk ? { landOnAsk: true } : undefined); return; }
   if (target.inspector) { document.querySelector(`.hm-insp-tab[data-id="${target.inspector}"]`)?.click(); return; }
   if (target.where) ctx.setSelection(target.where);
+  if (target.tab === 'checks') { openChecksPage(target.focus || null); if (from?.dataset.hmKey) rememberReturn('checks', from.dataset.hmKey); return; }
   if (target.view) setView(target.view);
   document.dispatchEvent(new CustomEvent('hm:open', { detail: { view: target.view, focus: target.focus || null } }));
   if (from?.dataset.hmKey && target.view) rememberReturn(target.view, from.dataset.hmKey);
@@ -106,7 +108,7 @@ function build(root, ctx) {
 
   const grid = el('div', 'hm-ov-grid');
   const card = (id, title, target, label) => { const c = makeCard({ id, title, target, label, follow: go, onMore: part => toggleMore(part, () => inst.paint()) }); grid.appendChild(c.card); return c; };
-  inst.needs = card('needs', 'Needs you', { view: 'lanes', focus: 'for-you' }, 'Open For you in Lanes');
+  inst.needs = card('needs', 'Needs you', { tab: 'checks' }, 'Open Checks');
   inst.running = card('running', 'Running now', { view: 'lanes', focus: 'running' }, 'Open the running work in Lanes');
   inst.agenda = card('agenda', 'On the agenda', { view: 'lanes', focus: 'ready' }, 'Open Ready and the Auto queue in Lanes');
   inst.finished = card('finished', 'Finished lately', { view: 'tickets', focus: 'finished' }, 'Open the closed tickets in Tickets');

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  LAYOUT_KEY, DEFAULT_LAYOUT, NAV_ENTRIES, SIDE_GROUPS, TOP_BAR_IDS, MORE_IDS, normalizeLayout, otherLayout,
+  LAYOUT_KEY, DEFAULT_LAYOUT, NAV_ENTRIES, SIDE_GROUPS, TOP_BAR_IDS, MORE_IDS, TOP_BAR_MERGED, normalizeLayout, otherLayout,
   readLayout, writeLayout, effectiveLayout, toggleLabel, navEntry, entryActive, isLayoutKey, nextSelection,
   numberedIds, moreNumber, pageForNumber, numberForPage, pageNumberFromEvent, MAX_PAGE_NUMBER,
 } from '../../dashboard/js/layout.js';
@@ -47,14 +47,14 @@ test('the toggle label names the layout and what a click gives', () => {
   assert.equal(toggleLabel('top'), 'Layout: top bar (click for sidebar)');
 });
 
-test('every entry appears once in the sidebar, and once in the top bar or its More menu', () => {
+test('every entry appears once in the sidebar, and once in the top bar, its More menu or the page it is merged into', () => {
   const all = NAV_ENTRIES.map(e => e.id).sort();
   assert.equal(new Set(all).size, all.length);
   assert.deepEqual(SIDE_GROUPS.flatMap(g => g.ids).sort(), all);
-  assert.deepEqual([...TOP_BAR_IDS, ...MORE_IDS].sort(), all);
+  assert.deepEqual([...TOP_BAR_IDS, ...MORE_IDS, ...Object.keys(TOP_BAR_MERGED)].sort(), all);
   assert.deepEqual(SIDE_GROUPS.map(g => g.label), ['Now', 'Work', 'System']);
   assert.deepEqual(TOP_BAR_IDS, ['home', 'checks', 'lanes', 'tickets', 'map', 'how-it-runs', 'metrics']);
-  assert.deepEqual(MORE_IDS.slice(0, 4), ['projects', 'memory', 'settings', 'tasks']);
+  assert.deepEqual(MORE_IDS, ['projects', 'memory', 'settings']);
   assert.equal(new Set(NAV_ENTRIES.map(e => e.btnId)).size, NAV_ENTRIES.length);
 });
 
@@ -74,9 +74,14 @@ test('exactly one entry is active for any page', () => {
     ...['overview', 'map', 'lanes', 'tickets', 'how-it-runs'].map(view => ({ tab: 'home', view })),
   ];
   for (const here of pages) {
-    const on = NAV_ENTRIES.filter(e => entryActive(e, here));
-    assert.equal(on.length, 1, `${here.tab}/${here.view}: ${on.map(e => e.id)}`);
+    for (const layout of ['side', 'top']) {
+      const on = NAV_ENTRIES.filter(e => entryActive(e, here, layout));
+      assert.equal(on.length, 1, `${layout} ${here.tab}/${here.view}: ${on.map(e => e.id)}`);
+    }
   }
+  const tasks = { tab: 'tasks', view: 'overview' };
+  assert.deepEqual(NAV_ENTRIES.filter(e => entryActive(e, tasks, 'top')).map(e => e.id), ['tickets'], 'AGE473: Tasks is part of Tickets in the top bar');
+  assert.deepEqual(NAV_ENTRIES.filter(e => entryActive(e, tasks, 'side')).map(e => e.id), ['tasks']);
   assert.equal(entryActive(navEntry('home'), { tab: 'home', view: 'overview' }), true);
   assert.equal(entryActive(navEntry('home'), { tab: 'home', view: 'lanes' }), false);
   assert.equal(entryActive(navEntry('lanes'), { tab: 'tasks', view: 'lanes' }), false, 'a stale Home view is not active off Home');

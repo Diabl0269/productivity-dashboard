@@ -14,6 +14,7 @@ import { commitReviewChange } from './task-detail.js';
 import { doc as storeDoc } from './ticket-store.js';
 import { renderReadyState } from './epic-ready-ui.js';
 import { renderAutoQueue } from './auto-queue-ui.js';
+import { renderUpNext } from './up-next-ui.js';
 import { clearMergedHeldChecks } from './held-pr-ui.js';
 import { asksFromState, checkMergedPrs, updateAsksBadge, setAskFiler } from './asks-strip.js';
 import { interpretationsFromState } from './interpretation-card.js';
@@ -104,6 +105,23 @@ export function renderPlanAutoQueue(ctx, readiness, shows) {
     redraw: ctx.redraw,
     apply: (changes, note) => applyQueueChanges(ctx, changes, note),
     shows,
+  });
+  const live = sec.querySelector('.rp-aq-live');
+  if (live && ctx.ui.queueNote) live.textContent = ctx.ui.queueNote;
+  ctx.ui.queueNote = null;
+  return sec;
+}
+
+/** AGE474: the Auto queue and the Ready epics as one list (top bar layout); same `shows` rule as the Auto queue. */
+export function renderPlanUpNext(ctx, readiness, shows) {
+  const sec = renderUpNext(readiness, {
+    idButton: chipId,
+    openTicket: ctx.openTicket,
+    redraw: ctx.redraw,
+    apply: (changes, note) => applyQueueChanges(ctx, changes, note),
+    onAuto: (r, on) => ctx.setEpicAuto(r, on, 'ready'),
+    shows,
+    folds: ctx.folds,
   });
   const live = sec.querySelector('.rp-aq-live');
   if (live && ctx.ui.queueNote) live.textContent = ctx.ui.queueNote;

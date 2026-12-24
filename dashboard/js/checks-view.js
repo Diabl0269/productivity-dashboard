@@ -15,9 +15,12 @@ import { hideFinished, setHideFinished, buildSwitch, switchGroup, finishedCount 
 import { currentLayout, LAYOUT_EVENT } from './layout-mode.js';
 import { nextSelection } from './layout.js';
 import { bulkButtons, withOnlyOpen, renderMasterDetail, captureFocus, restoreFocus } from './checks-layout.js';
-import { drawRows, setAllRows, installRowKeys, captureRowFocus, restoreRowFocus } from './checks-rows.js';
+import { drawRows, toggleOf, setAllRows, installRowKeys, captureRowFocus, restoreRowFocus } from './checks-rows.js';
 import { renderControls, applyControls, resetFilters, kindChips, effortChip } from './checks-controls.js';
 import { reviewTag } from './ask-tag-ui.js';
+import { renderFileBar, notesListWasOpen } from './run-plan-notes-bar.js';
+import { switchMainTab, activeMainTab } from './state.js';
+import { landOn } from './home-jump.js';
 
 const LEAVE_MS = 200;
 
@@ -40,6 +43,24 @@ const page = createPlanCtx({
   keyPrefix: 'checks-',
   idPrefix: 'checks-',
 });
+page.ui.notesListOpen = notesListWasOpen();
+
+let landing = null; // AGE474: the item a link named ("ask:<handle>", "interp:<handle>", "ticket:<id>"), until it is drawn
+
+/** Open the Checks page; with `ref`, land on that item: open it, focus it and light it up. */
+export function openChecksPage(ref = null) {
+  landing = ref;
+  if (activeMainTab === 'checks') renderChecksView(); else switchMainTab('checks');
+}
+
+/** The item a link names. One card can hold the same question of several tickets. */
+function itemNamed(rows, ref) {
+  const [kind, value] = ref.split(/:(.*)/s);
+  if (kind === 'ask') return rows.find(r => r.type === 'ask' && r.key.slice(4).split('+').includes(value));
+  if (kind === 'interp') return rows.find(r => r.key === ref);
+  const mine = rows.filter(r => r.ids.includes(value));
+  return mine.find(r => r.type === 'pick') || mine.find(r => r.type === 'check') || mine[0];
+}
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -132,9 +153,16 @@ export function renderChecksView(opts = {}) {
   if (layout === 'top' && rows.length) headRow.appendChild(bulkButtons(() => setAllRows(root, true), () => setAllRows(root, false)));
   root.appendChild(headRow);
   root.appendChild(el('p', 'ck-hint', 'Everything that waits for you: questions, merges, readings, picks and checks only you can tick. Finished ones wait for the next notes run.'));
+  const fileBar = renderFileBar(page); // the review notes not yet filed (AGE474: it was on Lanes)
+  if (fileBar) root.appendChild(fileBar);
+  const named = landing ? itemNamed(rows, landing) : null;
+  if (landing && !named) openTicket(landing.split(/:(.*)/s)[1].split('#')[0]); // not here (any more): its ticket says why
+  landing = null;
+  if (named && !applyControls(rows, tagOf).rows.includes(named)) resetFilters(); // a filter hides what the link named
   if (rows.length) root.appendChild(renderControls(rows, rows.map(tagOf), redrawChecks));
   const shown = applyControls(rows, tagOf);
   const ids = shown.rows.map(r => r.key);
+  if (named) { selectedId = named.key; openRows.add(named.key); }
   selectedId = layout === 'side' ? nextSelection(shownIds, ids, selectedId) : selectedId;
   shownIds = ids;
   if (!rows.length) {
@@ -168,6 +196,11 @@ export function renderChecksView(opts = {}) {
   if (opts.focusKind) root.querySelector(`.ck-controls [data-ck-kind="${opts.focusKind}"]`)?.focus();
   if (opts.focusSwitch) root.querySelector('.ck-switch')?.focus();
   if (panel && scroll) panel.scrollTop = scroll;
+  if (named) requestAnimationFrame(() => {
+    const key = CSS.escape(named.key);
+    const node = root.querySelector(layout === 'side' ? `.ck-card[data-ck-card="${key}"]` : `.ck-row[data-ck-id="${key}"]`);
+    if (node) landOn(node, layout === 'top' ? toggleOf(node) : node);
+  });
 }
 
 /** A redraw after a tick, a filter or a tasks change: rows about to disappear fade out first, then the page renders. */

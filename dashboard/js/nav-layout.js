@@ -8,7 +8,7 @@
 import { switchMainTab, onMainTabSwitch, activeMainTab } from './state.js';
 import { getHomeView, setView, subscribe } from './home-state.js';
 import {
-  NAV_ENTRIES, SIDE_GROUPS, TOP_BAR_IDS, MORE_IDS, entryActive, navEntry, pageForNumber, numberForPage, moreNumber, pageNumberFromEvent,
+  NAV_ENTRIES, SIDE_GROUPS, TOP_BAR_IDS, MORE_IDS, TOP_BAR_MERGED, entryActive, navEntry, pageForNumber, numberForPage, moreNumber, pageNumberFromEvent,
 } from './layout.js';
 import { currentLayout, LAYOUT_EVENT } from './layout-mode.js';
 import { isTypingTarget } from './home-keys.js';
@@ -70,7 +70,7 @@ export function syncNav() {
   for (const entry of NAV_ENTRIES) {
     const b = buttons.get(entry.id);
     if (!b) continue;
-    const on = entryActive(entry, here);
+    const on = entryActive(entry, here, currentLayout());
     b.classList.toggle('active', on);
     if (b.dataset.navMode === 'tab') b.setAttribute('aria-selected', on ? 'true' : 'false');
     else b.removeAttribute('aria-selected');
@@ -84,6 +84,39 @@ export function syncNav() {
     const inMenu = MORE_IDS.some(id => buttons.get(id)?.classList.contains('active'));
     more.btn.classList.toggle('active', inMenu);
   }
+  syncTicketsSwitch(here);
+}
+
+// ----- Tickets in the top bar: All tickets (Home's list), Board and List (the Tasks page) as one switch (AGE473) -----
+
+let allTickets = null;
+
+function buildTicketsSwitch() {
+  const toggle = document.getElementById('taskViewToggle');
+  if (!toggle) return;
+  allTickets = document.createElement('button');
+  allTickets.type = 'button';
+  allTickets.id = 'allTicketsBtn';
+  allTickets.textContent = 'All tickets';
+  allTickets.addEventListener('click', () => go(navEntry('tickets')));
+  toggle.prepend(allTickets);
+  for (const id of ['boardViewBtn', 'listViewBtn']) { // tasks-main.js picks the view; from All tickets this also opens the page
+    document.getElementById(id)?.addEventListener('click', () => { if (activeMainTab !== 'tasks') switchMainTab('tasks'); });
+  }
+}
+
+function syncTicketsSwitch({ tab, view }) {
+  const toggle = document.getElementById('taskViewToggle');
+  if (!toggle || !allTickets) return;
+  const top = currentLayout() === 'top';
+  const onAll = top && tab === 'home' && view === 'tickets';
+  toggle.style.display = tab === 'tasks' || onAll ? 'flex' : 'none';
+  allTickets.hidden = !top;
+  allTickets.classList.toggle('active', onAll);
+  const views = [document.getElementById('boardViewBtn'), document.getElementById('listViewBtn')];
+  const on = views.find(b => b?.classList.contains('active'));
+  if (onAll && on) { toggle.dataset.last = on.id; on.classList.remove('active'); }
+  if (tab === 'tasks' && !on) document.getElementById(toggle.dataset.last || 'boardViewBtn')?.classList.add('active');
 }
 const sync = syncNav;
 
@@ -101,7 +134,7 @@ function renderSide() {
     head.textContent = group.label;
     wrap.setAttribute('aria-labelledby', head.id);
     wrap.appendChild(head);
-    for (const id of group.ids) { const b = buttons.get(id); setMode(b, 'plain'); wrap.appendChild(b); }
+    for (const id of group.ids) { const b = buttons.get(id); setMode(b, 'plain'); b.hidden = false; wrap.appendChild(b); }
     side.appendChild(wrap);
   }
   const ext = externalButtons();
@@ -212,6 +245,7 @@ function renderTop() {
   const ext = externalButtons();
   bar.textContent = '';
   for (const id of TOP_BAR_IDS) { const b = buttons.get(id); setMode(b, 'tab'); bar.appendChild(b); }
+  for (const id of Object.keys(TOP_BAR_MERGED)) { const b = buttons.get(id); setMode(b, 'plain'); b.hidden = true; bar.appendChild(b); } // names its page's panel and serves Cmd+K
   for (const id of MORE_IDS) { const b = buttons.get(id); setMode(b, 'item'); more.menu.appendChild(b); }
   bar.appendChild(more.wrap);
   for (const b of ext) { setMode(b, 'tab'); bar.appendChild(b); }
@@ -268,6 +302,7 @@ export function initNavLayout() {
   bar = document.getElementById('mainTabToggle');
   if (!side || !bar) return;
   for (const entry of NAV_ENTRIES) buttons.set(entry.id, buttonFor(entry));
+  buildTicketsSwitch();
   side.addEventListener('keydown', onSideKeys);
   document.addEventListener('keydown', onPageNumberKey);
   renderNav();

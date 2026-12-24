@@ -63,7 +63,7 @@ const ms = v => { const n = Date.parse(v || ''); return Number.isFinite(n) ? n :
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const byAtAsc = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-const itemTarget = (view, kind, id) => ({ view, focus: `${kind}:${id}` });
+const checksTarget = (kind, id) => ({ tab: 'checks', focus: `${kind}:${id}` });
 // PRO162: a review opens its ticket window on the checks, not a jump to Lanes.
 const reviewTarget = id => ({ ticket: id, landOnChecks: true });
 // AGE431: a question opens its ticket window on the question card, not a jump to Lanes.
@@ -94,7 +94,7 @@ function needsYou(doc, keep, rows) {
   }
   for (const i of openInterpretations(doc)) {
     if (!keep(i.id)) continue;
-    items.push({ key: `reading-${i.id}-${i.key}`, kind: 'reading', id: i.id, title: bare(i.title), line: `Is this reading right? ${i.text}`, at: i.at || '', target: itemTarget('lanes', 'interp', `${i.id}#${i.key}`) });
+    items.push({ key: `reading-${i.id}-${i.key}`, kind: 'reading', id: i.id, title: bare(i.title), line: `Is this reading right? ${i.text}`, at: i.at || '', target: checksTarget('interp', `${i.id}#${i.key}`) });
   }
   const n = sharedNeedsYou(doc, keep, { plan });
   // A ticket counted only for checks to tick has no card above; give it one so every counted ticket is listed.
@@ -106,11 +106,11 @@ function needsYou(doc, keep, rows) {
   }
   items.sort(byAtAsc);
   const picks = (plan.picks || []).filter(p => p.stage === 'pick' && keep(p.id)).map(p => ({
-    key: `pick-${p.id}`, kind: 'pick', id: p.id, title: bare(p.title), line: 'Pick an option on its design board', at: '', target: itemTarget('lanes', 'ticket', p.id),
+    key: `pick-${p.id}`, kind: 'pick', id: p.id, title: bare(p.title), line: 'Pick an option on its design board', at: '', target: checksTarget('ticket', p.id),
   }));
   const all = [...items, ...picks];
   // The number is the shared rule (shared/home-needs-you.js), the same in every view; the cards stay one per item.
-  return { count: n.count, decisions: n.decisions, reviews: n.reviews, ...cut(all, rows), target: { view: 'lanes', focus: 'for-you' } };
+  return { count: n.count, decisions: n.decisions, reviews: n.reviews, ...cut(all, rows), target: { tab: 'checks' } };
 }
 
 // ===== Running now: the running answer (shared/running.js computeRunning), as the strip's panel shows it. =====

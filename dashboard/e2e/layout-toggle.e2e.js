@@ -1,5 +1,6 @@
 // AGE454: the two page layouts (sidebar default, top bar with a More menu) and their one-click toggle, against the
 // real serve.js on a synthetic CH_HOME (layout-toggle-fixture.js: the Home links fixture plus 25 tickets in review).
+// AGE473: in the top bar Tasks is part of Tickets (the All tickets / Board / List switch).
 //   D=$(mktemp -d); node dashboard/e2e/layout-toggle-fixture.js $D
 //   CH_HOME=$D PORT=3454 node serve.js &
 //   playwright-cli open http://localhost:3454/dashboard/home
@@ -138,7 +139,8 @@ async (page) => {
   ok(!(await vis('#sideNav')), 'and the sidebar stays hidden');
 
   // ===== top bar: entries, More menu =====
-  ok((await page.$$eval('#mainTabToggle > [data-nav]', ns => ns.map(n => n.dataset.nav))).join() === 'home,checks,lanes,tickets,map,how-it-runs,metrics', 'top bar entries');
+  ok((await page.$$eval('#mainTabToggle > [data-nav]:not([hidden])', ns => ns.map(n => n.dataset.nav))).join() === 'home,checks,lanes,tickets,map,how-it-runs,metrics', 'top bar entries');
+  ok(!(await vis('#mainTabToggle > [data-nav="tasks"]')), 'Tasks has no tab of its own in the top bar (AGE473)');
   ok(!(await vis('.hm-views')), "Home's second row is hidden in the top bar layout too");
   for (const e of ENTRIES.filter(x => ['home', 'checks', 'lanes', 'tickets', 'map', 'how-it-runs', 'metrics'].includes(x[0]))) {
     await page.locator(`#mainTabToggle > [data-nav="${e[0]}"]`).click();
@@ -155,7 +157,7 @@ async (page) => {
   await expectAt(['metrics', 'metricsPanel', null], 'top bar Ctrl+7 (Metrics)');
   await page.keyboard.press('Control+2');
   await expectAt(['checks', 'checksPanel', null], 'top bar Ctrl+2');
-  const topBadges = await page.$$eval('#mainTabToggle > button, #mainTabToggle > .nav-more > button', bs => bs.map(b => b.querySelector(':scope > .tab-shortcut')?.textContent.replace(/\D/g, '') || ''));
+  const topBadges = await page.$$eval('#mainTabToggle > button:not([hidden]), #mainTabToggle > .nav-more > button', bs => bs.map(b => b.querySelector(':scope > .tab-shortcut')?.textContent.replace(/\D/g, '') || ''));
   ok(JSON.stringify(topBadges) === JSON.stringify(['1', '2', '3', '4', '5', '6', '7', '8']), `top bar badges 1-7 and More 8: ${JSON.stringify(topBadges)}`);
   await page.keyboard.press('Control+8');
   await page.waitForFunction(() => document.getElementById('navMoreBtn')?.getAttribute('aria-expanded') === 'true', null, { timeout: 15000 });
@@ -172,12 +174,12 @@ async (page) => {
   await page.keyboard.press('ArrowDown');
   await menu.waitFor({ state: 'visible' });
   ok((await more.getAttribute('aria-expanded')) === 'true', 'ArrowDown opens the menu');
-  ok((await menu.locator('button').allTextContents()).map(t => t.replace(/[^A-Za-z ]/g, '').trim()).join() === 'Projects,Memory,Settings,Tasks', 'the menu lists Projects, Memory, Settings, Tasks (PRO187: Automations is in the bar)');
+  ok((await menu.locator('button').allTextContents()).map(t => t.replace(/[^A-Za-z ]/g, '').trim()).join() === 'Projects,Memory,Settings', 'the menu lists Projects, Memory, Settings, not Tasks (AGE473)');
   ok(await page.evaluate(() => document.activeElement?.dataset.nav === 'projects'), 'focus is on the first item');
   await page.keyboard.press('ArrowDown');
   ok(await page.evaluate(() => document.activeElement?.dataset.nav === 'memory'), 'ArrowDown moves down the menu');
   await page.keyboard.press('End');
-  ok(await page.evaluate(() => document.activeElement?.dataset.nav === 'tasks'), 'End goes to the last item');
+  ok(await page.evaluate(() => document.activeElement?.dataset.nav === 'settings'), 'End goes to the last item');
   await page.keyboard.press('Home');
   ok(await page.evaluate(() => document.activeElement?.dataset.nav === 'projects'), 'Home goes to the first item');
   await page.screenshot({ path: `${shots}/toggle-more-menu.png` });
@@ -197,12 +199,46 @@ async (page) => {
   await expectAt(['settings', 'settingsPanel', null], 'More menu by keyboard');
   ok((await more.getAttribute('aria-expanded')) === 'false', 'choosing an item closes the menu');
   ok(await more.evaluate(n => n.classList.contains('active')), 'More shows active when a page inside it is open');
-  for (const e of ENTRIES.filter(x => ['projects', 'memory', 'tasks'].includes(x[0]))) {
+  for (const e of ENTRIES.filter(x => ['projects', 'memory'].includes(x[0]))) {
     await more.click();
     await menu.waitFor({ state: 'visible' });
     await page.locator(`#navMoreMenu [data-nav="${e[0]}"]`).click();
     await expectAt(e, 'More menu click');
   }
+
+  // ===== AGE473: Tickets holds Tasks in the top bar: All tickets / Board / List, with Tickets lit on both pages =====
+  const tickets = page.locator('#mainTabToggle > [data-nav="tickets"]');
+  const switchState = () => page.evaluate(() => ['allTicketsBtn', 'boardViewBtn', 'listViewBtn'].filter(id => document.getElementById(id).classList.contains('active')).join());
+  const switchVisible = async () => (await vis('#allTicketsBtn')) && (await vis('#boardViewBtn')) && (await vis('#listViewBtn'));
+  await tickets.click();
+  await panel('homePanel');
+  await settle();
+  ok(await switchVisible() && (await switchState()) === 'allTicketsBtn', `All tickets is the one lit: ${await switchState()}`);
+  for (const [id, shown, hidden] of [['listViewBtn', '#listView', '#board'], ['boardViewBtn', '#board', '#listView']]) {
+    await page.locator(`#${id}`).click();
+    await panel('tasksPanel');
+    await settle();
+    const display = (q) => page.evaluate((sel) => document.querySelector(sel).style.display, q);
+    ok((await display(shown)) !== 'none' && (await display(hidden)) === 'none', `${id} shows ${shown}, not ${hidden}`);
+    ok(await switchVisible() && (await switchState()) === id, `${id} is the one lit: ${await switchState()}`);
+    ok((await activeNav()).join() === 'tickets' && (await tickets.getAttribute('aria-current')) === 'page', `${id}: Tickets stays lit: ${await activeNav()}`);
+  }
+  await page.locator('#allTicketsBtn').click();
+  await panel('homePanel');
+  await page.waitForFunction(() => document.querySelector('.hm-view:not(.hm-leave)')?.dataset.view === 'tickets', null, { timeout: 15000 });
+  await settle();
+  ok((await switchState()) === 'allTicketsBtn' && (await activeNav()).join() === 'tickets', `back on All tickets: ${await switchState()}`);
+  await page.locator('#mainTabToggle > [data-nav="checks"]').click();
+  await panel('checksPanel');
+  ok(!(await switchVisible()), 'the switch shows only on the two ticket pages');
+  // The sidebar keeps both entries, and no All tickets button.
+  await toggle.click();
+  await settle();
+  await page.locator('#sideNav [data-nav="tasks"]').click();
+  await expectAt(['tasks', 'tasksPanel', null], 'sidebar Tasks');
+  ok((await vis('#sideNav [data-nav="tickets"]')) && !(await vis('#allTicketsBtn')) && (await vis('#boardViewBtn')), 'sidebar: Tickets and Tasks entries, Board / List only');
+  await toggle.click();
+  await settle();
 
   // ===== Tab reaches the toggle; Shift+L toggles unless typing =====
   await go(`${base}/dashboard/home`);
@@ -231,7 +267,7 @@ async (page) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await settle();
   ok(!(await vis('#sideNav')) && (await vis('#mainTabToggle')) && !(await vis('#layoutToggle')), 'at 390px the top bar shows, no sidebar, no toggle');
-  ok((await page.$$eval('#mainTabToggle > [data-nav]', ns => ns.length)) === 7, 'the top bar entries are there at 390px');
+  ok((await page.$$eval('#mainTabToggle > [data-nav]:not([hidden])', ns => ns.length)) === 7, 'the top bar entries are there at 390px');
   await page.setViewportSize({ width: 1280, height: 800 });
   await settle();
   ok((await vis('#sideNav')) && !(await vis('#mainTabToggle')), 'back at 1280px the sidebar returns');
