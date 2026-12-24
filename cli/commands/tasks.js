@@ -145,7 +145,7 @@ import { totalsLine, computeRunPlan, isLiveCheckedEpic, laneDisplayName, openEpi
 import { resolveCreateProject } from '../../shared/project-required.js';
 import { migrateTaskToProjectInDoc } from '../../shared/task-rename.js';
 import { listenCheckProblem,
-  REVIEW_SECTION, normalizeResult, normalizeCheckInput, noVideoReasonError, noProjectReasonError, noRefReasonError, splitLabelledAudio, soundCheckNamesClipsProblem, joinedClipProblem, checkUnclearProblem, checkProjectGateProblem, addChecks, resultLines, followUpsOf, reviewComplete, allChecksTicked, epicOf, rollUpIntoEpic, pruneSupersededChecks, epicsToUnpin,
+  REVIEW_SECTION, normalizeResult, normalizeCheckInput, noVideoReasonError, noProjectReasonError, noRefReasonError, splitLabelledAudio, soundCheckNamesClipsProblem, joinedClipProblem, checkUnclearProblem, checkSettingStepsProblem, checkProjectGateProblem, addChecks, resultLines, followUpsOf, reviewComplete, allChecksTicked, epicOf, rollUpIntoEpic, pruneSupersededChecks, epicsToUnpin,
   rollUpAfterClose, unpinFromPlan, epicNeedsTal, settleMechanicalChecks, resolveUnverified, clearUnverified, checkOwnerProblem, checkWorthReviewerProblems, REVIEW_DONE_FAST_MS, reviewClosedTooFast,
   toCheckLink, DESIGN_BOARD_RE, nothingForTal,
 } from '../../shared/review.js';
@@ -1028,6 +1028,8 @@ function assertChecksClear(items, allow) {
   if (allow || process.env.CH_NO_CHECK_PROJECT_GATE === '1') return;
   const bad = items.map(c => ({ t: c.text, why: checkUnclearProblem(c) })).filter(x => x.why);
   if (bad.length) die(`checks nobody can place (${bad.length}):\n${bad.map(x => `  - "${x.t}" (${x.why})`).join('\n')}\n(--allow-check-owner overrides.)`);
+  const unset = items.map(c => ({ t: c.text, why: checkSettingStepsProblem(c) })).filter(x => x.why);
+  if (unset.length) die(`checks with a setting nobody is told how to set (${unset.length}):\n${unset.map(x => `  - "${x.t}" (${x.why})`).join('\n')}\n(--allow-check-owner overrides.)`);
 }
 
 /** PRO224: refuse a check that repeats another check, a pick asked elsewhere in the epic, or sums up per-item checks. */

@@ -13,7 +13,7 @@
  * Pure (no fs, no DOM).
  */
 
-import { checkOwnerProblem, checkUnclearProblem, checkWorthReviewerProblems, listenCheckProblem, soundCheckNamesClipsProblem, checkProjectGateProblem } from './review.js';
+import { checkOwnerProblem, checkUnclearProblem, checkSettingStepsProblem, checkWorthReviewerProblems, listenCheckProblem, soundCheckNamesClipsProblem, checkProjectGateProblem } from './review.js';
 import { turnkeyCheckProblems } from './turnkey-check.js';
 import { openCheckEntries } from './check-entries.js';
 import { splitLeadingTicketId } from './leading-ticket-id.js';
@@ -36,6 +36,7 @@ export const FILING_RULES = [
     : [checkOwnerProblem(c.heldPr ? String(c.text).replace(LAUNCHER_RE, 'the branch site') : c.text, c)].filter(Boolean)) },
   { name: 'checkWorthReviewerProblems', run: (c, ctx) => checkWorthReviewerProblems([c], { existing: ctx.existing || [], fixtures: !!ctx.fixtures }).map(l => l.replace(/^check 1 \(".*?"\): /s, '')) },
   { name: 'checkUnclearProblem', run: (c, ctx) => (ctx.fixtures ? [] : [checkUnclearProblem(c)].filter(Boolean)) },
+  { name: 'checkSettingStepsProblem', run: (c) => [checkSettingStepsProblem(c)].filter(Boolean) },
   { name: 'listenCheckProblem', run: (c) => [listenCheckProblem(c)].filter(Boolean) },
   { name: 'soundCheckNamesClipsProblem', run: (c) => [first(soundCheckNamesClipsProblem([c]))].filter(Boolean) },
   { name: 'checkProjectGateProblem', gate: 'project', run: (c) => (lateJoiner(c) ? [] : [first(checkProjectGateProblem([c]))].filter(Boolean)) },

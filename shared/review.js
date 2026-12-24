@@ -431,6 +431,21 @@ export function checkUnclearProblem(check) {
   return 'it names no screen, control or device and nothing is attached, so nobody can tell what to look at: say where ("in the Mixer panel, the Reverb card") or attach the clip, still or project';
 }
 
+// FRO3237 (kind check-missing-setup-steps): "recorded with Notes on ..." is no use to someone who forgot the switch.
+const SETTING_RE = /\b(?:[Ww]ith|[Ww]hile|[Ww]hen)\s+(?:the\s+)?([A-Z][\w+-]*)(?:\s+[\w+-]+){0,2}?\s+(?:is\s+)?(?:set to|turned on|turned off|enabled|disabled|off|on(?!\s+(?:the|a|an|your|this|that)\b))\b/;
+const SETTING_HOW = '(?:[Cc]lick|[Pp]ress|[Tt]urn|[Ss]witch|[Cc]hoose|[Pp]ick|[Tt]ick|[Tt]oggle|[Ee]nable|[Ss]elect|[Ss]et)';
+/** Why a check that depends on a setting does not say how to turn it on, or null. Attachments do not excuse it. */
+export function checkSettingStepsProblem(check) {
+  const text = String(check?.text ?? '').replace(CHECK_ID_PREFIX_RE, '');
+  const found = SETTING_RE.exec(text);
+  if (!found) return null;
+  const name = found[1];
+  const rest = text.replace(found[0], ' ');
+  const how = new RegExp(`\\b${SETTING_HOW}\\b[^.;?]{0,60}\\b${name.replace(/[+]/g, '\\$&')}\\b`);
+  if (how.test(rest)) return null;
+  return `it needs the ${name} setting ("${found[0]}") and does not say how to set it: add the clicks ("in the side pane, click ${name} and choose ...")`;
+}
+
 /** Does this check or question ask to choose between lettered options, or for a design pick? */
 export function asksForPick(text) {
   const t = String(text ?? '').replace(CHECK_ID_PREFIX_RE, '');
@@ -699,6 +714,9 @@ export const noProjectReasonError = (v, label = 'noProject') => {
  * `items` are normalized checks ({ text, project?, noProject? }); returns the refusal text, or null.
  */
 const SOUND_CHECK_RE = /\b(sound|sounds|loudness|loud|louder|quieter|quiet|hear|listen|audio|dB)\b/i;
+// AGE475: "Listen" as a UI label (quoted, "the Listen group", or an item of a list of names) is not an ear check.
+const LISTEN_LABEL_RE = /["'\u2018\u201c]Listen["'\u2019\u201d]|\bListen(?= (?:heading|group|chip|button|tab|filter|label)\b)|(?<=, )Listen(?=, [A-Z])/g;
+const isSoundCheck = (text) => SOUND_CHECK_RE.test(String(text || '').replace(LISTEN_LABEL_RE, ''));
 const SOUND_NO_PROJECT_REASON_RE = /any .{0,40}(patch|project|song|preset) works|no saved project|\bdeploy/i;
 
 /**
@@ -709,7 +727,7 @@ const SOUND_NO_PROJECT_REASON_RE = /any .{0,40}(patch|project|song|preset) works
 export function soundCheckNoProjectProblem(items) {
   const bad = [];
   (items || []).forEach((c, i) => {
-    if (c && !c.project && c.noProject && !c.audio && SOUND_CHECK_RE.test(c.text || '')
+    if (c && !c.project && c.noProject && !c.audio && isSoundCheck(c.text)
       && SOUND_NO_PROJECT_REASON_RE.test(c.noProject)) bad.push({ n: i + 1, text: c.text, why: c.noProject });
   });
   if (!bad.length) return null;
@@ -727,7 +745,7 @@ export function soundCheckNoProjectProblem(items) {
 export function soundCheckNeedsProjectProblem(items) {
   const bad = [];
   (items || []).forEach((c, i) => {
-    if (c && !c.project && SOUND_CHECK_RE.test(c.text || '')) bad.push({ n: i + 1, text: c.text });
+    if (c && !c.project && isSoundCheck(c.text)) bad.push({ n: i + 1, text: c.text });
   });
   if (!bad.length) return null;
   return `${bad.length} sound check(s) carry no project, and an ear check ships its project so Tal can open it and press play:\n`
