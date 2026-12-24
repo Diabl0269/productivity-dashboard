@@ -33,4 +33,3 @@ export function reviewTag(ctx, item) {
   const epic = tasks.find(t => t.id === task.parentId);
   return tagOfReview(task, epic, tasks.filter(t => t.parentId === task.id));
 }
-
