@@ -158,6 +158,7 @@ export function normalizeChecks(raw) {
       if (clips.length) { e.clips = clips; e.audio = clips[0].audio; }
     }
     if (typeof c.noRef === 'string' && c.noRef) e.noRef = c.noRef;
+    if (typeof c.noChat === 'string' && c.noChat) e.noChat = c.noChat;
     if (typeof c.noVideo === 'string' && c.noVideo && !e.video) e.noVideo = c.noVideo;
     if (typeof c.noProject === 'string' && c.noProject && !e.project) e.noProject = c.noProject;
     // FRO2246: a still, a design board link and the taste flag survive the dashboard's save too.

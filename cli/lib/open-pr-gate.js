@@ -123,7 +123,10 @@ export function inheritHeldCheckEvidence(item, siblings, opts = {}) {
   const noProject = from.find(c => c.noProject);
   const reason = NO_SYNTH_PROJECT[opts?.project];
   if (reason) item.noProject = reason; // WEB40: a website/backend check never inherits a synth project
-  else if (project) item.project = project.project;
+  else if (project) {
+    item.project = project.project;
+    if (project.noChat) item.noChat = project.noChat; // FRO3102: the reason goes with the project it excuses
+  }
   else if (noProject) item.noProject = noProject.noProject;
   const video = from.find(c => c.video);
   const noVideo = from.find(c => c.noVideo);

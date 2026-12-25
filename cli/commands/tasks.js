@@ -33,7 +33,7 @@
   (list, route, send, prep and report include free notes; --ticket free limits them to free notes)
   review <id> [--shipped "..."]... [--left "..."]... [--tests "..."]... [--ci "..."]
  *       [--proven "..."]... [--kinds "..."]... [--unverified "..."]... [--risk "..."]... [--fixed "..."]... [--opened "..."]... [--check "..."]...
- *              [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-measured N=<number>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]...   (N = the Nth --check; path under $CH_HOME/evidence)
+ *              [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-measured N=<number>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]... [--check-no-chat N=<reason>]...   (N = the Nth --check; path under $CH_HOME/evidence)
  *              [--check-image N=<still>]... [--check-link N=<url>]... [--check-verify N=<how you ran it>]...   (FRO2246: every check carries a clip/still/audio or a no-video reason, and was tried by you unless it is Tal's taste question)
  *              [--build-app <path to the branch's .app>]   (FRO2246: with --held-pr, the branch build Open project opens; registered in config.json reviewProjectApps)
  *              [--no-checks "<reason>"] [--clear-unverified] [--resolve-unverified N] [--force]
@@ -160,6 +160,7 @@ import { parseNeedsTalLine } from '../../shared/needs-tal-lines.js';
 import { REASON_TAG_RE } from '../../shared/ask-check-overlap.js';
 import { absorbIntoHeld } from '../../shared/check-repeats.js';
 import { unansweredPickBlock, UNANSWERED_PICK_ALLOWED } from '../../shared/pick-close-guard.js';
+import { chatCheckProblem, noChatReasonError, REVIEW_CHAT_FILE } from '../../shared/chat-check.js';
 import { openPrGate, inheritHeldCheckEvidence, keepFoldedEvidence, NO_SYNTH_PROJECT } from '../lib/open-pr-gate.js';
 import { stampLinkedPr } from '../lib/late-held-pr.js';
 import { reviewOverlap, applyLinks, ticketAndEpic, checkRepeatMessage, reviewAskRepeatMessage } from '../lib/ask-overlap.js';
@@ -1054,7 +1055,7 @@ function evidenceRelOrDie(value, kind, flag) {
 function parseCheckEvidenceFlags(list, flag, count) {
   return (list || []).map((raw) => {
     const m = /^(\d+)=(.+)$/s.exec(String(raw));
-    if (!m) die(`${flag} needs N=<path> (N is the 1-based --check number), got "${raw}"`);
+    if (!m) die(`${flag} needs N=<${flag.startsWith('--check-no-') ? 'reason' : 'path'}> (N is the 1-based --check number), got "${raw}"`);
     const n = Number(m[1]);
     if (n < 1 || n > count) die(`${flag} N must be between 1 and ${count} (the number of --check flags), got ${n}`);
     return { n, value: m[2].trim() };
@@ -1074,6 +1075,15 @@ function parseCheckNoVideoFlags(list, count) {
 function parseCheckNoProjectFlags(list, count) {
   return parseCheckEvidenceFlags(list, '--check-no-project', count).map(({ n, value }) => {
     const err = noProjectReasonError(value, '--check-no-project');
+    if (err) die(err);
+    return { n, value };
+  });
+}
+
+/** `--check-no-chat N=<reason>` values: [{ n, value }] (FRO3102). */
+function parseCheckNoChatFlags(list, count) {
+  return parseCheckEvidenceFlags(list, '--check-no-chat', count).map(({ n, value }) => {
+    const err = noChatReasonError(value, '--check-no-chat');
     if (err) die(err);
     return { n, value };
   });
@@ -1194,6 +1204,7 @@ function reviewCheckItems(base, values) {
   for (const { n, value } of parseCheckNoProjectFlags(values['check-no-project'], flagTexts.length)) {
     flagItems[n - 1].noProject = value;
   }
+  for (const { n, value } of parseCheckNoChatFlags(values['check-no-chat'], flagTexts.length)) flagItems[n - 1].noChat = value;
   // FRO2246: a check's own link (a design board), and how the session tried it (agentVerified).
   for (const { n, value } of parseCheckEvidenceFlags(values['check-link'], '--check-link', flagTexts.length)) {
     try { flagItems[n - 1].link = toCheckLink(value); } catch (e) { die(`--check-link: ${e.message}`); }
@@ -1289,6 +1300,7 @@ function cmdReview(argv) {
     'check-measured': { type: 'string', multiple: true },
     'check-no-video': { type: 'string', multiple: true },
     'check-no-project': { type: 'string', multiple: true },
+    'check-no-chat': { type: 'string', multiple: true },
     'check-image': { type: 'string', multiple: true },
     'check-link':  { type: 'string', multiple: true },
     'check-verify': { type: 'string', multiple: true },
@@ -1339,7 +1351,7 @@ function cmdReview(argv) {
       const unanswered = unansweredPickBlock(child);
       if (unanswered) { printErr(`review: left in review: ${unanswered}`); continue; }
       // AGE162: a held "Try on branch" check was gated when it was filed (older ones carry the generic text); skip it here.
-      const checkItems = (child.checks || []).filter(c => !c.checked).map(c => ({ text: c.text, project: c.project, video: c.video, audio: c.audio, clips: c.clips, noRef: c.noRef, image: c.image, link: c.link, taste: c.taste, noVideo: c.noVideo, noProject: c.noProject, agentVerified: c.agentVerified, heldPr: c.heldPr }));
+      const checkItems = (child.checks || []).filter(c => !c.checked).map(c => ({ text: c.text, project: c.project, video: c.video, audio: c.audio, clips: c.clips, noRef: c.noRef, image: c.image, link: c.link, taste: c.taste, noVideo: c.noVideo, noProject: c.noProject, noChat: c.noChat, agentVerified: c.agentVerified, heldPr: c.heldPr }));
       assertChecksAreTals(checkItems.filter(c => !(c.heldPr && /^Try on branch\b/i.test(c.text))), values['allow-check-owner']);
       // PRO224: one bad child stays behind with its reason; the rest of the tidy goes on.
       const repeated = values['not-same'] === undefined ? checkRepeatMessage(doc, child, checkItems) : '';
@@ -1368,7 +1380,7 @@ function cmdReview(argv) {
   }
 
   const id = positionals[0];
-  if (!id) die('usage: ch tasks review <id> [--shipped "..."]... [--left "..."]... [--tests "..."]... [--ci "..."] [--unverified/--risk/--fixed/--opened "..."]... (--check "..."... [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-measured N=<number>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]... | --no-checks "<reason>") [--result-json \'<json>\'] [--clear-unverified] [--resolve-unverified N] [--force] [--held-pr "<why>" --try-steps "<steps>"] [--ask "<question>" --ask-details "<at least 60 chars>"]... [--same-judgement | --not-same "<why>"] [--add-link URL]');
+  if (!id) die('usage: ch tasks review <id> [--shipped "..."]... [--left "..."]... [--tests "..."]... [--ci "..."] [--unverified/--risk/--fixed/--opened "..."]... (--check "..."... [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-measured N=<number>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]... [--check-no-chat N=<reason>]... | --no-checks "<reason>") [--result-json \'<json>\'] [--clear-unverified] [--resolve-unverified N] [--force] [--held-pr "<why>" --try-steps "<steps>"] [--ask "<question>" --ask-details "<at least 60 chars>"]... [--same-judgement | --not-same "<why>"] [--add-link URL]');
 
   let base = {};
   if (values['result-json'] !== undefined) {
@@ -1446,7 +1458,13 @@ function cmdReview(argv) {
   // FRO2246: and is turnkey (AI ticket: its project or audio; a clip, still or audio; tried by the session unless it is taste).
   // (CH_NO_CHECK_PROJECT_GATE=1 switches these off: for this repo's own fixture tests, not for sessions.)
   const gatesOff = process.env.CH_NO_CHECK_PROJECT_GATE === '1';
+  // FRO3102: a check about the AI chat attaches a project that carries the conversation (taste lines included).
+  const hasChat = project => fs.existsSync(path.join(dataRoot(), 'evidence', project, REVIEW_CHAT_FILE));
+  let heldChatProblem = null;
   const projectProblem = gatesOff ? null : (checkProjectGateProblem(checkItems)
+    || chatCheckProblem([...checkItems, ...tasteChecks], {
+      flagStart: checkItems.length - (values.check || []).length, hasChat,
+    })
     || (process.env.CH_NO_TURNKEY_GATE === '1' ? null // the project-gate tests only; turnkey-check.test.js runs it
       : turnkeyCheckProblem(checkItems, { labels: ticketAndEpic(doc, task).flatMap(t => t.labels || []), project: task.project, heldPr: !!values['held-pr'], trySteps: values['try-steps'], alwaysOnPorts: readAlwaysOnPorts(dataRoot()) })));
   if (tasteChecks.length) {
@@ -1579,6 +1597,9 @@ function cmdReview(argv) {
       for (const d of dropped) checkItems.splice(checkItems.indexOf(d), 1);
       if (!values.json) print(`review: ${dropped.length} check(s) folded into the "Try on branch" check (same judgement)`);
     }
+    // FRO3102: these join after the gates above, on an inherited project, so the chat rule runs on them here.
+    heldChatProblem = gatesOff ? null : chatCheckProblem(held, { hasChat, label: 'try-steps check' });
+    if (heldChatProblem && !forceReason) die(heldChatProblem);
     checkItems.push(...held);
   }
   assertChecksNotRepeated(doc, task, checkItems, values['not-same'], { linkable: true });
@@ -1627,7 +1648,7 @@ function cmdReview(argv) {
   }
   if (result) task.result = result;
   if (evidenceRels.length) task.reviewEvidence = [...new Set([...(task.reviewEvidence || []), ...evidenceRels])];
-  if ((proofProblem || projectProblem) && forceReason) task.forcedReview = { reason: forceReason, at: new Date().toISOString() };
+  if ((proofProblem || projectProblem || heldChatProblem) && forceReason) task.forcedReview = { reason: forceReason, at: new Date().toISOString() };
   if (noChecksReason && !checkTexts.length && !(task.checks || []).length) task.noChecksReason = noChecksReason;
   applyUnverifiedEdits(task, values);
   (values.ask || []).forEach((text, i) => {
@@ -3528,7 +3549,7 @@ Subcommands:
          [--proven "..."]... [--kinds "..."]... [--unverified "..."]... [--risk "..."]... [--fixed "..."]... [--opened "..."]...
          --proven: how it was proven for real (clicked in the app, frames checked, audio rendered and measured); --kinds (or --kind):
          bug kinds checked. A ui/audio ticket with neither --proven nor --unverified gets a warning and a flag on its card (PRO33).
-         [--check "..."]... [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-measured N=<number>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]...
+         [--check "..."]... [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-measured N=<number>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]... [--check-no-chat N=<reason>]...
          [--no-checks "<reason>"] [--clear-unverified] [--resolve-unverified N] [--force]
          [--evidence <path>]...   a saved proof file under $CH_HOME/evidence (screenshot, AX dump, render, run log)
          ui/audio tickets (label on the ticket or its epic): each --unverified line starts with taste: / hardware: /
@@ -3541,6 +3562,9 @@ Subcommands:
          {"text","project","video","audio","clips":[{"label","audio"}],"noRef","noVideo","noProject"} objects
          every --check carries a project (--check-project N=<path>) or a reason there is none (--check-no-project N=<reason>, 3-200 chars,
          not both); a check with neither is refused, naming its number (--force "<why>" overrides; --no-checks needs none)
+         a check about the AI chat (AI panel/chat/field/card, Synthy, assistant, chat message/chip/card, message field, your or an
+         earlier/sent message, edit plan or song card) needs a project holding the conversation (<bundle>.agsproj/review-chat.json, written by the app's
+         test-mode saveProject step), or --check-no-chat N=<reason> (3-200 chars; "noChat" in --result-json) when it needs none
          refuses checks a session should verify itself (CI green, running commands/evals/scripts, older projects, regressions, VoiceOver, measured results): put those in --tests;
          also refuses "nothing to check" texts (use --no-checks), file paths in a check without an attached project/video/audio (attach it),
          and AI-generated-content checks without --check-project (create the project with the AI yourself)
