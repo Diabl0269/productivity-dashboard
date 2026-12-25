@@ -1,5 +1,6 @@
 // tasks-json.js - Load/serialize tasks.json (JSON format) for the dashboard
 
+import { nextCardId } from '../../shared/card-id.js';
 import {
   normalizeTicketTypes,
   DEFAULT_TICKET_TYPE_ID,
@@ -267,7 +268,7 @@ export function normalizeTasksMeta(meta) {
  */
 export function loadTicketRow(t, sectionId) {
   return {
-    id: Date.now() + Math.random(),
+    id: nextCardId(),
     taskId: t.id || null,
     title: t.title || '',
     description: readDescription(t),

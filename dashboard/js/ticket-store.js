@@ -11,6 +11,7 @@
 //
 // Rows returned by the read API are the live rows: read them, never change them; write through the store.
 
+import { nextCardId } from '../../shared/card-id.js';
 import { loadTicketRow, normalizeTasksMeta, serializeTasksJson } from './tasks-json.js';
 import { normalizeTicketTypes } from './ticket-types.js';
 import { ensureFull as ensureFullTickets, isStub, assignRowInPlace } from './tasks-full.js';
@@ -236,7 +237,7 @@ export function add(row, { section = 'inbox', index: at = 0, sectionName: name }
   const st = getState();
   if (!st || !row || !row.taskId) throw new Error('ticket-store add: a row with a taskId is needed');
   if (locate(row.taskId)) throw new Error(`ticket-store add: ${row.taskId} already exists`);
-  if (row.id === undefined || row.id === null) row.id = Date.now() + Math.random();
+  if (row.id === undefined || row.id === null) row.id = nextCardId();
   row.section = section;
   const rows = ensureSection(st, section, name);
   rows.splice(Math.max(0, Math.min(at, rows.length)), 0, row);

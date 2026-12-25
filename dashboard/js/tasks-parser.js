@@ -1,5 +1,7 @@
 // tasks-parser.js - Pure parsing functions for task markdown
 
+import { nextCardId } from '../../shared/card-id.js';
+
 export function taskSectionId(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
@@ -101,7 +103,7 @@ export function parseTaskMarkdown(content) {
       const today = todayStr();
 
       currentTask = {
-        id: Date.now() + Math.random(),
+        id: nextCardId(),
         title,
         description,
         checked,

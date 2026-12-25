@@ -1,5 +1,6 @@
 // task-fields.js — Shared helpers for due dates, blocked state, labels, links, WIP.
 
+import { nextCardId } from '../../shared/card-id.js';
 import { escapeHtml, findTaskByTaskId } from './ticket-types.js';
 import { REVIEW_SECTION } from '../../shared/review.js';
 import { checkCounts } from '../../shared/ticket-summary.js';
@@ -947,7 +948,7 @@ export function spawnRecurringFollowUp(completedTask, state) {
     : null;
 
   const newTask = {
-    id: Date.now() + Math.random(),
+    id: nextCardId(),
     title: completedTask.title,
     description: '',
     checked: false,

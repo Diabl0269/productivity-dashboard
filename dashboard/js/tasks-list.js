@@ -1,5 +1,6 @@
 // tasks-list.js - List view rendering
 
+import { nextCardId } from '../../shared/card-id.js';
 import { markChanged } from './tasks-io.js';
 import * as store from './ticket-store.js';
 import { openAskBlock } from '../../shared/asks.js';
@@ -88,7 +89,7 @@ export function renderList() {
       const nextTaskId = computeNextTaskId(getState());
 
       const row = {
-        id: Date.now() + Math.random(),
+        id: nextCardId(),
         title,
         description: '',
         checked: false,

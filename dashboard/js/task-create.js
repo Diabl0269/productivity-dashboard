@@ -1,5 +1,6 @@
 // task-create.js — Modal to create a new task with all parameters.
 
+import { nextCardId } from '../../shared/card-id.js';
 import * as store from './ticket-store.js';
 import { markChanged } from './tasks-io.js';
 import { todayStr } from './tasks-parser.js';
@@ -909,7 +910,7 @@ function submitCreate() {
   }
 
   const task = {
-    id: Date.now() + Math.random(),
+    id: nextCardId(),
     title,
     description: (draft.description || '').trim(),
     checked: false,
