@@ -137,7 +137,7 @@ function commitAnswer(state, handle, action, reply, images = [], { held = false 
     const found = findTicket(state, m.id);
     if (!found) continue;
     try {
-      const r = resolveAsk(found.task, m.key, { action, reply, section: found.section, options: card.options, isLive, filedTo, images });
+      const r = resolveAsk(found.task, m.key, { action, reply, section: found.section, options: card.options, isLive, filedTo, images, via: 'dashboard' });
       if (r.note && !filedTo) filedTo = `${m.id}#${r.note.n}`;
       // PRO90: an answer / done ticks the checks the question links (dismiss and park do not).
       if (action === 'answer' || action === 'done') {

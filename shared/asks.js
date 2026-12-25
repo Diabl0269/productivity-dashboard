@@ -43,6 +43,7 @@ import {
   evidencePathError, videoPathError, audioPathError, projectPathError, tidyEvidencePath, epicOf, clipsError, joinedClipProblem,
 } from './review.js';
 import { addReviewNote } from './review-notes.js';
+import { autoMergeProblem, cleanSha } from './ask-auto-merge.js';
 import { START_NOW_MARK, startsSession } from './ask-start-now.js';
 import { tagError, tagOfAsk } from './ask-tags.js';
 import { epicsToUnpin, unpinFromPlan, closeIfReviewComplete, isPickCheckText } from './review.js';
@@ -294,7 +295,7 @@ export function setAskEvalRun(task, n, { evalRun, noEval } = {}) {
  * empty question, a bad date, PR URL, option, recommendation or media path, or a taste question.
  */
 export function addAsk(task, {
-  text, by, mergePr, options, recommend, details, media, evalRun, sameAs, checkRefs, linkedMedia, notSame, labels, link, tag, readBy, startCard, noMedia, buildApp, now = new Date().toISOString(),
+  text, by, mergePr, options, recommend, details, media, evalRun, sameAs, checkRefs, linkedMedia, notSame, labels, link, tag, readBy, startCard, noMedia, buildApp, mergeHead, now = new Date().toISOString(),
 } = {}) {
   if (isKillCommandText(text) || isKillCommandText(details)) {
     throw new Error('a kill command is not a question for Tal: tell the session that owns the stuck process, then kill it yourself by pid (never pkill/killall) and note it on the ticket');
@@ -384,6 +385,10 @@ export function addAsk(task, {
   const ask = { n, at: now, text: text.trim(), state: 'open' };
   if (by) ask.by = by.trim();
   if (mergePr) ask.mergePr = mergePr.trim();
+  if (mergeHead != null && mergeHead !== '') {
+    if (!mergePr || !cleanSha(mergeHead)) throw new Error(`--merge-head goes with --merge-pr and is the full 40-character commit sha: ${mergeHead}`);
+    ask.mergeHead = cleanSha(mergeHead);
+  }
   if (buildApp) ask.buildApp = buildApp;
   if (opts.length) ask.options = opts;
   if (rec) ask.recommend = rec;
@@ -401,6 +406,7 @@ export function addAsk(task, {
     if (!READ_BY_RE.test(rb)) throw new Error(`--read-by must be a short slug like short-production: ${readBy}`);
     ask.readBy = rb;
   }
+  if (mergePr && !autoMergeProblem(ask)) ask.autoMerge = true;
   task.asks.push(ask);
   task.waitingOn = `Tal: ${ask.text}`;
   return ask;
@@ -630,7 +636,7 @@ const ACTIONS = { answer: 'answered', done: 'done', dismiss: 'dismissed', park: 
  * @returns {{ question, state, said, decision, note, park, file }}
  */
 export function resolveAsk(task, key, {
-  action, reply = '', now = new Date().toISOString(), by = 'Tal', section = '', options, isLive, filedTo, images,
+  action, reply = '', now = new Date().toISOString(), by = 'Tal', section = '', options, isLive, filedTo, images, via,
 } = {}) {
   const state = ACTIONS[action];
   if (!state) throw new Error(`unknown action "${action}" (answer, done, dismiss or park)`);
@@ -664,6 +670,7 @@ export function resolveAsk(task, key, {
     own.state = state;
     own.resolvedAt = now;
     if (said) own.answer = said;
+    if (via && action === 'answer') own.answeredVia = via; // where the pick was made: automation trusts only the dashboard
     if (answerImgs.length) own.answerImages = answerImgs;
   }
   if (answerImgs.length) {
@@ -753,6 +760,7 @@ export function reopenAsk(task, key, { lookup = () => null } = {}) {
   ask.state = 'open';
   delete ask.answer;
   delete ask.answerImages;
+  delete ask.answeredVia;
   delete ask.resolvedAt;
   delete ask.filedAs;
   if (!task.waitingOn) task.waitingOn = `Tal: ${ask.text}`;
@@ -873,7 +881,7 @@ function moveToBacklog(doc, id, now) {
  * An answered / done ask ticks the checks it links (tickLinkedChecks); dismiss and park never do.
  * @returns {{ question, state, resolved: [{ id, key, decision, note }], parked: [ids], closed: [ids] (review tickets whose last ask this answered), filed: [{ handle, id }], unrouted: [handles], ticked: [{ id, text }] }}
  */
-export function answerAsk(doc, id, key, { action, reply = '', newId, now = new Date().toISOString(), by = 'Tal', isLive } = {}) {
+export function answerAsk(doc, id, key, { action, reply = '', newId, now = new Date().toISOString(), by = 'Tal', isLive, via } = {}) {
   const card = askCardOf(doc, id, key);
   // FRO2650: dismiss withdraws this ticket's copy only. Dismissing the whole card killed the
   // identical question just re-filed on another ticket; an answer still settles every twin.
@@ -885,7 +893,7 @@ export function answerAsk(doc, id, key, { action, reply = '', newId, now = new D
   for (const m of members) {
     const row = flat(doc).find(r => r.task.id === m.id);
     if (!row) throw new Error(`task ${m.id} not found`);
-    const r = resolveAsk(row.task, m.key, { action, reply, now, by, section: row.section, options, isLive, filedTo });
+    const r = resolveAsk(row.task, m.key, { action, reply, now, by, section: row.section, options, isLive, filedTo, via });
     if (r.note && !filedTo) filedTo = `${m.id}#${r.note.n}`;
     row.task.updated = now.slice(0, 10);
     if (action === 'answer' || action === 'done') {
@@ -1064,7 +1072,8 @@ export function cleanAsks(task) {
     ? task.asks.filter(a => a && typeof a === 'object' && Number.isInteger(a.n) && a.n > 0 && !askTextError(a.text)
       && typeof a.at === 'string' && ASK_STATES.includes(a.state)).map((a) => {
       const e = { n: a.n, at: a.at, text: a.text, state: a.state };
-      for (const k of ['by', 'mergePr', 'answer', 'resolvedAt', 'recommend', 'details', 'sameAs', 'notSame', 'filedAs', 'tag', 'readBy', 'noMedia', 'buildApp']) if (typeof a[k] === 'string' && a[k]) e[k] = a[k];
+      for (const k of ['by', 'mergePr', 'answer', 'resolvedAt', 'recommend', 'details', 'sameAs', 'notSame', 'filedAs', 'tag', 'readBy', 'noMedia', 'buildApp', 'mergeHead', 'answeredVia']) if (typeof a[k] === 'string' && a[k]) e[k] = a[k];
+      if (a.autoMerge === true) e.autoMerge = true;
       if (Array.isArray(a.answerImages)) {
         const imgs = a.answerImages.filter(i => typeof i === 'string' && i);
         if (imgs.length) e.answerImages = imgs;
