@@ -1,5 +1,6 @@
 // tasks-main.js - Main orchestrator for tasks functionality
 
+import { nextCardId } from '../../shared/card-id.js';
 import { taskSectionId, autoArchive, todayStr } from './tasks-parser.js';
 import { loadTasksJson, defaultTasksMeta } from './tasks-json.js';
 import { markChanged, startWatching, setIOCallbacks, setLastModified, autoSave } from './tasks-io.js';
@@ -150,7 +151,7 @@ function captureToInbox(title) {
   if (!text) return;
   const taskId = computeNextTaskId(taskState);
   const task = {
-    id: Date.now() + Math.random(),
+    id: nextCardId(),
     taskId,
     title: text,
     description: '',
