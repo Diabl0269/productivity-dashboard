@@ -68,3 +68,17 @@ test('PRO205 guard: no path into review leaves an item with 0 checks and no open
   ];
   for (const p of paths) assert.deepEqual(stuck(p.out).map(t => t.id), [], p.r.stderr);
 });
+
+test('PRO216: a left line that waits on Tal is refused unless a question carries it', () => {
+  const review = (left, ...extra) => run(mk({ 'in-progress': [task('T1')], todo: [task('T9', { asks: [ASK] })] }),
+    'tasks', 'review', 'T1', '--shipped', 'x', '--left', left, '--no-checks', 'docs only', ...extra);
+  for (const line of ['Tal runs the installer', "Menu order needs Tal's call", 'Two conflicts, waiting on Tal', 'Refusals say nothing (needs a small design call)']) {
+    const { r, where } = review(line);
+    assert.notEqual(r.status, 0, line);
+    assert.match(r.stderr, /no question carries them/);
+    assert.equal(where('T1'), 'in-progress');
+  }
+  assert.equal(review('Tal runs the installer (asked on T9)').r.status, 0);
+  assert.equal(review('Tal runs the installer', '--force', 'told Tal in chat').r.status, 0);
+  assert.equal(review('Reaches customers at the next deploy').r.status, 0);
+});
