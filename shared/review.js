@@ -1128,6 +1128,20 @@ export function epicNeedsTal(epic) {
     || hasNeedsTalLine(epic);
 }
 
+// PRO216: a Left line that says something waits on Tal ("Tal runs ...", "needs Tal's call").
+const WAITS_ON_TAL_RE = /\b(?:tal (?:runs|pastes|decides)|waiting on tal|needs (?:tal['’]?s?|your|a(?: small)?(?: design)?) (?:call|decision))\b/i;
+
+/**
+ * PRO216: the `left` lines that wait on Tal with no open question to carry them. A ticket with nothing to tick goes
+ * to Done (PRO205), so such a line was never seen again. A line passes when `ownAsk` (the ticket has an open ask or
+ * the call adds one) or a ticket it names (`openAskIds`) holds an open question.
+ */
+export function unaskedLeftLines(lines, { ownAsk = false, openAskIds = new Set() } = {}) {
+  if (ownAsk) return [];
+  return (lines || []).filter(l => WAITS_ON_TAL_RE.test(String(l))
+    && !(String(l).match(/\b[A-Z]{1,8}\d+\b/g) || []).some(id => openAskIds.has(id)));
+}
+
 /**
  * PRO205: a ticket (or epic) that would sit in review with 0 checks, no open ask, no `needs-tal:` line, no unsent
  * note and no open subtask has nothing for Tal: it goes to Done on every path into review.

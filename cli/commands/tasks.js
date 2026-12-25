@@ -147,7 +147,7 @@ import { migrateTaskToProjectInDoc } from '../../shared/task-rename.js';
 import { listenCheckProblem,
   REVIEW_SECTION, normalizeResult, normalizeCheckInput, noVideoReasonError, noProjectReasonError, noRefReasonError, splitLabelledAudio, soundCheckNamesClipsProblem, joinedClipProblem, checkUnclearProblem, checkSettingStepsProblem, checkProjectGateProblem, addChecks, resultLines, followUpsOf, reviewComplete, allChecksTicked, epicOf, rollUpIntoEpic, pruneSupersededChecks, epicsToUnpin,
   rollUpAfterClose, unpinFromPlan, epicNeedsTal, settleMechanicalChecks, resolveUnverified, clearUnverified, checkOwnerProblem, checkWorthReviewerProblems, REVIEW_DONE_FAST_MS, reviewClosedTooFast,
-  toCheckLink, DESIGN_BOARD_RE, nothingForTal,
+  toCheckLink, DESIGN_BOARD_RE, nothingForTal, unaskedLeftLines,
 } from '../../shared/review.js';
 import { openSubtasks, openSubtasksMessage, promoteSubtask } from '../../shared/subtasks.js';
 import {
@@ -1521,6 +1521,12 @@ function cmdReview(argv) {
 
   if (projectProblem && !forceReason) {
     die(values.force && values['force-reason'] !== undefined ? `--force needs a reason: --force "<why>"\n${projectProblem}` : projectProblem);
+  }
+  // PRO216: a Left line that waits on Tal is lost once the card closes: it needs a question.
+  if (!forceReason && !values['file-left']) {
+    const openAskIds = new Set(doc.sections.flatMap(s => s.tasks).filter(t => (t.asks || []).some(a => a.state === 'open')).map(t => t.id));
+    const lost = unaskedLeftLines(result?.left, { ownAsk: (values.ask || []).length > 0 || openAskIds.has(id), openAskIds });
+    if (lost.length) die(`review: these --left lines wait on Tal but no question carries them:\n${lost.map(l => `  ${l}`).join('\n')}\nAsk with --ask (or ch tasks ask), name the ticket that already asks, or pass --force "<why>".`);
   }
   if (!forceReason) assertChecksClear([...checkItems, ...(result?.unverified || []).filter(isNeedsTalLine).map(raw => { const l = parseNeedsTalLine(raw); return { text: l.text, ...l.media }; })], values['allow-check-owner']);
 
