@@ -40,11 +40,11 @@ export function prLinks(links) {
 
 /** Ask gh for a PR's state. Returns { state, branch } or { error }. */
 export function ghPrState(url) {
-  const r = spawnSync('gh', ['pr', 'view', url, '--json', 'state,headRefName'], { encoding: 'utf8', timeout: 15000 });
+  const r = spawnSync('gh', ['pr', 'view', url, '--json', 'state,headRefName,headRefOid'], { encoding: 'utf8', timeout: 15000 });
   if (r.error || r.status !== 0) return { error: (r.error?.code === 'ENOENT' ? 'gh not installed' : (r.stderr || '').trim().split('\n')[0]) || 'gh failed' };
   try {
     const j = JSON.parse(r.stdout);
-    return { state: String(j.state || '').toUpperCase(), branch: j.headRefName || '' };
+    return { state: String(j.state || '').toUpperCase(), branch: j.headRefName || '', head: j.headRefOid || '' };
   } catch {
     return { error: 'gh returned unreadable output' };
   }

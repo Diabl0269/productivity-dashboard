@@ -30,6 +30,7 @@ import { toEvidenceRel, resolveEvidence, resolveBuildApp, registerReviewApp } fr
 import { dataRoot } from '../lib/io.js';
 import { wavFileRmsDb, clipLevelProblem } from '../lib/wav-level.js';
 import { splitLabelledAudio } from '../../shared/review.js';
+import { autoMergeProblem, cleanSha } from '../../shared/ask-auto-merge.js';
 import { liveEpicsNow } from '../lib/next-start-inputs.js';
 
 /** The ticket's labels plus its epic's (a ui / audio ticket's questions need media). */
@@ -57,7 +58,7 @@ function mediaRelOrDie(value, kind) {
 const checkHasMedia = c => !!(c?.clips?.length || c?.audio || c?.video || c?.image || c?.project);
 
 const ASK_EVAL_USAGE = 'usage: ch tasks ask-eval <id> <ask n> (--eval-run <viewer run url> [--eval-run-label "<what it tested>"] | --no-eval "<why no eval ran>")';
-const ASK_USAGE = 'usage: ch tasks ask <id> "<question, max 140 chars>" [--option "A: ..."]... [--recommend A] --details "<at least 60 chars: which screen or card, what to try, why it matters>" [--video|--image|--project <path>] [--audio [<label>=]<path>]... [--board <claude.ai artifact url>] [--eval-run <viewer run url> [--eval-run-label "<what it tested>"]] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--no-media "<why>"] [--build-app <path.app>]] [--same-judgement | --not-same "<why>"] [--link-check <ticket>:<n>]... [--tag marketing|design|merge|taste|account|unblocks] [--read-by <job-slug>] [--start-card] [--json]';
+const ASK_USAGE = 'usage: ch tasks ask <id> "<question, max 140 chars>" [--option "A: ..."]... [--recommend A] --details "<at least 60 chars: which screen or card, what to try, why it matters>" [--video|--image|--project <path>] [--audio [<label>=]<path>]... [--board <claude.ai artifact url>] [--eval-run <viewer run url> [--eval-run-label "<what it tested>"]] [--same-as <id>] [--ask-by YYYY-MM-DD] [--merge-pr URL [--no-media "<why>"] [--build-app <path.app>] [--merge-head <sha>]] [--same-judgement | --not-same "<why>"] [--link-check <ticket>:<n>]... [--tag marketing|design|merge|taste|account|unblocks] [--read-by <job-slug>] [--start-card] [--json]';
 
 /** The `buildApp` a linked check holds for the same PR, or undefined. */
 function lentBuildApp(refs, mergePr) {
@@ -86,6 +87,7 @@ export async function cmdAsk(argv) {
     'ask-by': { type: 'string' },
     'merge-pr': { type: 'string' },
     'build-app': { type: 'string' },
+    'merge-head': { type: 'string' },
     option: { type: 'string', multiple: true },
     recommend: { type: 'string' },
     'read-by': { type: 'string' },
@@ -158,7 +160,7 @@ export async function cmdAsk(argv) {
   try {
     ask = addAsk(task, {
       text, by: values['ask-by'], mergePr: values['merge-pr'], options: values.option, recommend: values.recommend,
-      details: values.details, link: values.link, media, evalRun: evalRunOf(values), sameAs: values['same-as'], checkRefs, linkedMedia: refSet.some(o => checkHasMedia(o.check)), notSame: values['not-same'], tag: values.tag, readBy: values['read-by'], startCard: values['start-card'] === true, noMedia: values['no-media'], buildApp: buildApp || lent,
+      details: values.details, link: values.link, media, evalRun: evalRunOf(values), sameAs: values['same-as'], checkRefs, linkedMedia: refSet.some(o => checkHasMedia(o.check)), notSame: values['not-same'], tag: values.tag, readBy: values['read-by'], startCard: values['start-card'] === true, noMedia: values['no-media'], buildApp: buildApp || lent, mergeHead: values['merge-head'] || prHead(values['merge-pr']),
       labels: labelsOf(doc, task),
     });
   } catch (e) { die(`ask: ${e.message}`); }
@@ -169,8 +171,20 @@ export async function cmdAsk(argv) {
   save(doc);
   if (values.json) { jsonOut({ id: task.id, ask, asksForTal: countAsks(doc) }); return; }
   ok(`ask ${task.id} #${ask.n}: ${ask.text}${ask.mergePr ? ' (closes when the PR merges)' : ''} (waiting on Tal)`);
+  if (ask.mergePr) print(autoMergeNote(ask));
   if (ask.checkRefs) print(`linked ${ask.checkRefs.length} check(s): they hide while the question is open and tick when it is answered`);
   print(asksNotice(countAsks(doc)));
+}
+
+/** The PR's head commit for the merge guard, or undefined when gh cannot say (sandbox, offline). */
+function prHead(url) {
+  return url ? cleanSha(ghPrState(url).head) || undefined : undefined;
+}
+
+/** Whether a pick of A can be merged by automation, and what is missing when not. */
+function autoMergeNote(ask) {
+  if (!ask.autoMerge) return `auto-merge: off, ${autoMergeProblem(ask)}`;
+  return ask.mergeHead ? `auto-merge: eligible at ${ask.mergeHead.slice(0, 7)}` : 'auto-merge: off, no head commit (gh could not read the PR): dismiss and ask again with --merge-head "$(git rev-parse HEAD)"';
 }
 
 /** AGE244: `--eval-run <url> [--eval-run-label "<what it tested>"]` as { label, url }, or undefined. */
@@ -252,7 +266,7 @@ export async function cmdAnswer(argv) {
   let out;
   try {
     // PRO102: an answer on a ticket no live run owns would never be read, so it becomes a review note.
-    out = answerAsk(doc, task.id, key, { action, reply: text, newId: project => nextId(doc, project), isLive: liveOwnerOf(doc, liveEpicsNow()) });
+    out = answerAsk(doc, task.id, key, { action, reply: text, newId: project => nextId(doc, project), isLive: liveOwnerOf(doc, liveEpicsNow()), via: 'cli' });
   } catch (e) { die(`answer: ${e.message}`); }
   save(doc);
   const left = countAsks(doc);
