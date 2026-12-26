@@ -1,5 +1,9 @@
 /**
- * GET /api/home/alerts?project=<slug> -> { project, alerts, sources: [{ id, file, error }] }
+ * GET /api/home/alerts?project=<slug> -> { project, alerts, sources: [{ id, file, error } | { id, sync, error }],
+ *   waits, waitsError }
+ * `waits` is the built-in source, there without any config: lines on closed tickets that still wait on the owner
+ * (./waiting-lines.js).
+ * A `sync-check` source's `sync` is its live state (./sync-check.js).
  *
  * `alerts` is the normalised `alerts` list of the project's home.config.json; each source's `file` is its parsed
  * JSON, or null with `error` in plain words. Only files the config names are read (a regular .json file, at most
@@ -11,6 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadProjectHomeConfig, SLUG_RE } from './project-config.js';
 import { expandPath } from '../../cli/lib/automation-status.js';
+import { syncState } from './sync-check.js';
+import { readWaitingLines } from './waiting-lines.js';
 
 export const MAX_ALERT_BYTES = 1024 * 1024;
 
@@ -33,17 +39,23 @@ function readAlertFile(p, baseDir) {
   }
 }
 
+async function readSource(alert, baseDir) {
+  if (alert.type !== 'sync-check') return { id: alert.id, ...readAlertFile(alert.path, baseDir) };
+  const sync = await syncState(expandPath(alert.script, baseDir));
+  return { id: alert.id, sync, error: null };
+}
+
 export default {
   method: 'GET',
   path: '/api/home/alerts',
-  handle({ url, deps }) {
+  async handle({ url, deps }) {
     const slug = url.searchParams.get('project') || null;
     if (slug !== null && !SLUG_RE.test(slug)) {
       throw Object.assign(new Error(`"${slug.slice(0, 60)}" is not a project slug (letters, digits, ".", "-", "_").`), { status: 400 });
     }
     const home = loadProjectHomeConfig(deps.dataRoot, slug);
     const alerts = home.config?.alerts || [];
-    const sources = alerts.map(a => ({ id: a.id, ...readAlertFile(a.path, path.dirname(home.path)) }));
-    return { body: { project: home.project, alerts, sources } };
+    const sources = await Promise.all(alerts.map(a => readSource(a, path.dirname(home.path))));
+    return { body: { project: home.project, alerts, sources, ...readWaitingLines(deps.dataRoot) } };
   },
 };

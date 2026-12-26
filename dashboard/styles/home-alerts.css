@@ -22,11 +22,15 @@
 }
 .hm-al-title { margin: 0; font-size: 12px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hm-al-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }
-.hm-al-open, .hm-al-draft {
+.hm-al-say { margin: 0; font-size: 13px; line-height: 1.4; color: var(--text-primary); overflow-wrap: anywhere; }
+.hm-al-cmd { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 2px; }
+.hm-al-code { min-width: 0; font-size: 12px; line-height: 1.5; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); color: var(--text-primary); overflow-wrap: anywhere; user-select: all; }
+.hm-al-copy { flex: none; }
+.hm-al-open, .hm-al-draft, .hm-al-copy {
   font: inherit; font-size: 12px; line-height: 1.5; color: var(--text-primary); text-decoration: none; cursor: pointer;
   background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 2px 11px;
   transition: border-color var(--transition-fast);
 }
-.hm-al-open:hover, .hm-al-draft:hover { border-color: var(--text-secondary); }
+.hm-al-open:hover, .hm-al-draft:hover, .hm-al-copy:hover { border-color: var(--text-secondary); }
 
-@media (prefers-reduced-motion: reduce) { .hm-al-open, .hm-al-draft { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .hm-al-open, .hm-al-draft, .hm-al-copy { transition: none; } }

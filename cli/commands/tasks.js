@@ -81,6 +81,7 @@
  *              [--check-project N=<path>]... [--check-video N=<path>]... [--check-audio N=[<label>=]<path>]... [--check-no-ref N=<reason>]... [--check-measured N=<number>]... [--check-no-video N=<reason>]... [--check-no-project N=<reason>]...   (N = the Nth existing check; attach or replace)
  *              [--review-of T1] [--clear-review-of] [--clear-result]
  *              [--clear-unverified] [--resolve-unverified N]   (edit result.unverified; an epic's lines are numbered as listed)
+ *              [--resolve-left N]   (drop a settled result.left line, numbered as listed, and its epic's rolled-up copy)
  *              [--promote-subtask N [--parent EPIC | --promote-parent EPIC]]   (subtask N becomes its own task in todo; with
  *                  --promote-subtask, --parent/--promote-parent name the NEW task's parent, the ticket's own parent is not changed)
  *              [--force]   (finish a review ticket by ticking its last check even with open subtasks)
@@ -147,7 +148,7 @@ import { migrateTaskToProjectInDoc } from '../../shared/task-rename.js';
 import { listenCheckProblem,
   REVIEW_SECTION, normalizeResult, normalizeCheckInput, noVideoReasonError, noProjectReasonError, noRefReasonError, splitLabelledAudio, soundCheckNamesClipsProblem, joinedClipProblem, checkUnclearProblem, checkSettingStepsProblem, checkProjectGateProblem, addChecks, resultLines, followUpsOf, reviewComplete, allChecksTicked, epicOf, rollUpIntoEpic, pruneSupersededChecks, epicsToUnpin,
   rollUpAfterClose, unpinFromPlan, epicNeedsTal, settleMechanicalChecks, resolveUnverified, clearUnverified, checkOwnerProblem, checkWorthReviewerProblems, REVIEW_DONE_FAST_MS, reviewClosedTooFast,
-  toCheckLink, DESIGN_BOARD_RE, nothingForTal, unaskedLeftLines,
+  toCheckLink, DESIGN_BOARD_RE, nothingForTal,
 } from '../../shared/review.js';
 import { openSubtasks, openSubtasksMessage, promoteSubtask } from '../../shared/subtasks.js';
 import {
@@ -157,6 +158,8 @@ import { planFiling, applyFiling, pendingAnswers } from '../../shared/review-fil
 import { loadLaneProjects } from '../lib/lane-projects.js';
 import { proofGateProblem, proofLineMissing, PROOF_LINE_MISSING_TEXT, splitForceReason, isNeedsTalLine } from '../../shared/proof-gate.js';
 import { parseNeedsTalLine } from '../../shared/needs-tal-lines.js';
+import { unaskedLeftLines, embeddedNeedsTal, waitingLines, resolveLeft, dropRolledCopies } from '../../shared/waits-on-user.js';
+import { syncCommands } from '../lib/sync-commands.js';
 import { REASON_TAG_RE } from '../../shared/ask-check-overlap.js';
 import { absorbIntoHeld } from '../../shared/check-repeats.js';
 import { unansweredPickBlock, UNANSWERED_PICK_ALLOWED } from '../../shared/pick-close-guard.js';
@@ -1543,9 +1546,13 @@ function cmdReview(argv) {
   // PRO216: a Left line that waits on Tal is lost once the card closes: it needs a question.
   if (!forceReason && !values['file-left']) {
     const openAskIds = new Set(doc.sections.flatMap(s => s.tasks).filter(t => (t.asks || []).some(a => a.state === 'open')).map(t => t.id));
-    const lost = unaskedLeftLines(result?.left, { ownAsk: (values.ask || []).length > 0 || openAskIds.has(id), openAskIds });
-    if (lost.length) die(`review: these --left lines wait on Tal but no question carries them:\n${lost.map(l => `  ${l}`).join('\n')}\nAsk with --ask (or ch tasks ask), name the ticket that already asks, or pass --force "<why>".`);
+    const asks = [...(task.asks || []).filter(a => a.state === 'open'), ...(values.ask || []).map(text => ({ text }))];
+    const lost = unaskedLeftLines(result?.left, { id: task.id, asks, openAskIds, commands: syncCommands(dataRoot()) });
+    if (lost.length) die(`review: these --left lines wait on Tal but no question carries them:\n${lost.map(l => `  ${l}`).join('\n')}\nAsk with --ask (or ch tasks ask; one question per line), name the ticket that already asks, or pass --force "<why>".`);
   }
+  // PRO241: a needs-tal: part further into a line is held and shown nowhere.
+  const buried = forceReason ? [] : (result?.unverified || []).filter(embeddedNeedsTal);
+  if (buried.length) die(`review: a needs-tal: part inside another line is shown nowhere. Start its own --unverified line with needs-tal: instead:\n${buried.map(l => `  ${l}`).join('\n')}`);
   if (!forceReason) assertChecksClear([...checkItems, ...(result?.unverified || []).filter(isNeedsTalLine).map(raw => { const l = parseNeedsTalLine(raw); return { text: l.text, ...l.media }; })], values['allow-check-owner']);
 
   // PRO70: an open PR blocks review unless --held-pr says why (adds the "try on branch" check).
@@ -1965,6 +1972,7 @@ function cmdUpdate(argv) {
     'clear-review-of': { type: 'boolean' },
     'clear-result':  { type: 'boolean' },
     'clear-unverified':   { type: 'boolean' },
+    'resolve-left': { type: 'string' },
     'resolve-unverified': { type: 'string' },  // N (1-based) into result.unverified
     'promote-subtask':    { type: 'string' },  // N (1-based): turn the subtask into its own task
     'promote-parent':     { type: 'string' },  // parent of that new task (same as --parent with --promote-subtask)
@@ -2547,7 +2555,15 @@ function cmdUpdate(argv) {
     delete task.result;
     changed = true;
   }
-  if (applyUnverifiedEdits(task, values)) changed = true;
+  const unverified = [...(task.result?.unverified || [])];
+  if (applyUnverifiedEdits(task, values)) {
+    dropRolledCopies(doc, task.id, 'unverified', unverified.filter(l => !(task.result?.unverified || []).includes(l)));
+    changed = true;
+  }
+  if (values['resolve-left'] !== undefined) {
+    try { resolveLeft(doc, task, Number(values['resolve-left'])); } catch (e) { die(e.message); }
+    changed = true;
+  }
   let promoted = null;
   if (promoting) {
     const n = Number(values['promote-subtask']);
@@ -2991,6 +3007,9 @@ function cmdLint(argv) {
 
   const result = validateTasksDoc(doc);
   for (const w of layoutWarnings(dataRoot())) printErr(`lint: warning: ${w}`);
+  // PRO241: lines on closed tickets that wait on Tal with no question (the Home Alerts card lists the same).
+  const waits = waitingLines(doc, { commands: syncCommands(dataRoot()) });
+  for (const w of waits) printErr(`lint: warning: ${w.id} is closed but a line waits on Tal with no question: "${w.line}" (ask it on an open ticket, naming ${w.id} in --details; if settled: ch tasks update ${w.id} --resolve-${w.field} ${w.n})`);
   const noLane = openEpicsWithoutLane(doc);
   for (const t of noLane) printErr(`lint: warning: epic ${t.id} has no lane (ch tasks update ${t.id} --lane <slug>)`);
   for (const t of openEpicsWithoutModel(doc)) printErr(`lint: warning: epic ${t.id} has no model label (ch tasks update ${t.id} --add-label model:opus|sonnet)`);
@@ -3637,6 +3656,7 @@ Subcommands:
              [--remove-check N] [--clear-checks] [--check-all-checks]
              [--review-of T1] [--clear-review-of] [--clear-result]
              [--clear-unverified] [--resolve-unverified N]   edit result.unverified (an epic's lines: use the epic's own numbering)
+             [--resolve-left N]   drop a settled result.left line (numbered as listed) and its epic's rolled-up copy
              [--promote-subtask N [--parent EPIC | --promote-parent EPIC]]   subtask N becomes its own task in todo, linked
                  "Split from <id>"; with --promote-subtask, --parent / --promote-parent name the NEW task's parent
                  (default: the ticket's epic) and the ticket's own parent is left alone
