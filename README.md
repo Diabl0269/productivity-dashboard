@@ -173,7 +173,7 @@ table and Automations (automations and services), with an inspector. Search, Add
 A ticket labelled `automation:<id>` is linked from that automation while it is open. Automation rows have an **Edit** panel for schedule, model, skill, prompt, enabled state and description. Its URL
 keeps the project and automation (`/dashboard/home/how-it-runs/edit/<id>?hproject=<slug>`), and
 `/dashboard/automations` opens the table directly. Each project describes its map in its own
-`home.config.json`; start from `home.config.example.json` (a made-up bakery). A project can also list a markdown file as a `queues` card on the Overview (drag or `Alt+Up/Down` to reorder, edit a line, drop with undo), and `alerts` sources show what still waits for you: comments and emails to reply to, and installs that are out of sync with the command that fixes them. Home
+`home.config.json`; start from `home.config.example.json` (a made-up bakery). A project can also list a markdown file as a `queues` card on the Overview (drag or `Alt+Up/Down` to reorder, edit a line, drop with undo), and `alerts` sources show what still waits for you: comments and emails to reply to, installs that are out of sync with the command that fixes them, and (built in) lines on closed tickets that still wait for you with no question. Home
 comes back as you left it (view, project, place, ticket filters, folds and scroll) across tabs, reloads
 and reopening; a link with `?where=` wins. The inspector's Notes tab filters by source (written by me, from
 checks, on tickets). On the Overview, a link goes to the thing it names: a "Needs you" row opens that

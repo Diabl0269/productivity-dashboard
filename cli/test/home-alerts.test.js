@@ -1,7 +1,7 @@
 /** The Alerts card's pure model and draft prompt (MAR137): made-up bakery messages, hostile ones included. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alertsModel, draftPromptFor, subLine, MAX_ITEMS } from '../../shared/home-alerts.js';
+import { alertsModel, askPromptFor, draftPromptFor, subLine, MAX_ITEMS } from '../../shared/home-alerts.js';
 import { MAX_PROMPT_CHARS, claudeCodeSessionUrl } from '../../shared/claude-deeplink.js';
 
 const NOW = Date.parse('2026-11-05T12:00:00Z');
@@ -109,4 +109,15 @@ test('BAC334: the thing to run stays above the messages, and the count line fits
   assert.equal(subLine(m.items.slice(1)), 'messages waiting for your reply');
   assert.equal(subLine(m.items.slice(1, 2)), 'message waiting for your reply');
   assert.equal(subLine([]), '');
+});
+
+test('PRO241: waiting lines are rows of their own, after the rest, and "Ask me" asks for a question on an open ticket', () => {
+  const waits = [{ id: 'T4', field: 'left', n: 2, line: 'Tal runs the oven' }];
+  const m = alertsModel([{ id: 'hooks', sync: { state: 'drift', why: null }, error: null }], [HOOKS], NOW, waits);
+  assert.deepEqual(m.items.map(i => i.type), ['sync', 'wait']);
+  assert.equal(subLine(m.items.slice(1)), 'left-over line with no question');
+  assert.deepEqual(alertsModel([], [], NOW, waits).count, 1);
+  assert.equal(alertsModel([], [], NOW, [...waits, ...waits.map(w => ({ ...w }))]).items[0].key, m.items[1].key);
+  const prompt = askPromptFor(m.items[1]);
+  for (const part of ['Tal runs the oven', 'ch tasks get T4', 'open ticket', 'ch tasks update T4 --resolve-left 2']) assert.ok(prompt.includes(part), part);
 });

@@ -1,12 +1,12 @@
 // home-alerts.js — the Overview's "Alerts" card (MAR137): messages (comments, emails) that still wait for a reply
-// and installs out of step with their source (BAC334), first in the grid. Nothing to tick: a row goes when its
-// source file says it is answered, or its check says it is in sync. Rules, clipping and the
+// installs out of step with their source (BAC334) and lines on closed tickets that still wait on the owner with no
+// question (PRO241), first in the grid. Nothing to tick: a row goes when its source says it is settled. Rules, clipping and the
 // draft prompt are shared/home-alerts.js; the data is home-alerts-data.js. The file's text was written by
 // strangers, so it only ever reaches the page through textContent. No messages and no notes: no card.
 
-import { el, makeCard, reveal, tick, setMore, toggleMore, isOpen } from './home-overview-cards.js';
+import { el, makeCard, reveal, tick, setMore, toggleMore, isOpen, refocusAfterTicket } from './home-overview-cards.js';
 import { howLong } from './home-running-rows.js';
-import { alertsModel, draftPromptFor, subLine } from '../../shared/home-alerts.js';
+import { alertsModel, askPromptFor, draftPromptFor, subLine } from '../../shared/home-alerts.js';
 import { claudeCodeSessionUrl } from '../../shared/claude-deeplink.js';
 import { rememberedProject } from './home-state.js';
 import { getAlertsState, onAlerts, answered, loadAlertsIfStale, startAlertsPolling, stopAlertsPolling, holdLeft, endHold } from './home-alerts-data.js';
@@ -74,10 +74,43 @@ function fillSyncRow(li, item) {
   x.copy.setAttribute('aria-label', `Copy the command that syncs ${item.label}`);
 }
 
-const BUILD = { message: buildRow, sync: buildSyncRow };
+/** PRO241: a line left on a closed ticket: Open the ticket, or have Claude turn it into a question. */
+function buildWaitRow(p, key) {
+  const li = el('li', 'hm-al-row');
+  const head = el('div', 'hm-al-head');
+  const parts = { who: el('span', 'hm-al-who'), text: el('p', 'hm-al-text') };
+  head.append(parts.who, el('span', 'hm-al-kind', 'left on a closed ticket'));
+  const actions = el('div', 'hm-al-actions');
+  const button = (name, cls, label, run) => {
+    const b = el('button', cls, label);
+    b.type = 'button';
+    b.tabIndex = -1;
+    b.dataset.hmKey = `alert-${name}-${key}`;
+    b.addEventListener('click', run);
+    actions.append(b);
+    return b;
+  };
+  parts.open = button('open', 'hm-al-open', 'Open', () => { refocusAfterTicket(); p.ctx?.openTicket(li._item.ticket); });
+  parts.ask = button('ask', 'hm-al-draft', 'Ask me', () => openSession(p, askPromptFor(li._item), 'Opening Claude to ask you'));
+  li.append(head, parts.text, actions);
+  li._parts = parts;
+  return li;
+}
+
+function fillWaitRow(li, item) {
+  const x = li._parts;
+  li._item = item;
+  setText(x.who, item.ticket);
+  setText(x.text, item.text);
+  x.open.setAttribute('aria-label', `Open ticket ${item.ticket}`);
+  x.ask.setAttribute('aria-label', `Ask me: turn the line on ${item.ticket} into a question`);
+}
+
+const BUILD = { message: buildRow, sync: buildSyncRow, wait: buildWaitRow };
 
 function fillRow(li, item, alert, now) {
   if (item.type === 'sync') { fillSyncRow(li, item); return; }
+  if (item.type === 'wait') { fillWaitRow(li, item); return; }
   const x = li._parts;
   li._item = item;
   li._alert = alert;
@@ -96,11 +129,15 @@ function fillRow(li, item, alert, now) {
   x.draft.setAttribute('aria-label', `${alert?.draft?.label || 'Draft'}: reply to ${item.author}`);
 }
 
-function draft(p, li) {
-  const url = claudeCodeSessionUrl(draftPromptFor(li._alert, li._item), window.dashboardConfig?.claudeSessionFolder);
+function openSession(p, prompt, say) {
+  const url = claudeCodeSessionUrl(prompt, window.dashboardConfig?.claudeSessionFolder);
   if (!url) return;
   window.location.assign(url);
-  p.ctx?.toast('Opening Claude to draft a reply');
+  p.ctx?.toast(say);
+}
+
+function draft(p, li) {
+  openSession(p, draftPromptFor(li._alert, li._item), 'Opening Claude to draft a reply');
 }
 
 /** Take one row out; a focused one hands the focus to the next row, else the card heading. */
@@ -199,7 +236,8 @@ function paintNow(p) {
   const ready = answered(project);
   const alerts = (ready && body?.alerts) || [];
   const now = Date.now();
-  const m = ready && body ? alertsModel(body.sources, alerts, now) : { count: 0, items: [], notes: [] };
+  const m = ready && body ? alertsModel(body.sources, alerts, now, body.waits) : { count: 0, items: [], notes: [] };
+  if (ready && body?.waitsError) m.notes.push(`Left-over lines on closed tickets could not be checked: ${body.waitsError}.`);
   // A failed request must not read as "all answered" when this project has alerts.
   if (ready && failed && (alerts.length || p.ctx?.config()?.alerts?.length)) m.notes.push('The alerts could not be refreshed from the dashboard server.');
   const show = m.items.length > 0 || m.notes.length > 0;

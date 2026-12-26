@@ -141,3 +141,18 @@ test('BAC334: no HTTP route can write alerts (a config-chosen script runs on thi
   assert.deepEqual(JSON.parse(fs.readFileSync(home, 'utf8')).alerts, alerts);
   for (const p of ['home.config.json', 'memory/home.config.json', '../home.config.json']) assert.equal(savablePath(p), false, p);
 });
+
+test('PRO241: the route lists waiting lines from the whole tracker, with or without alerts configured, once each', async () => {
+  const s = setup({ alerts: [] });
+  const t = (id, extra) => ({ id, title: id, checked: true, priority: 'medium', type: 'task', subtasks: [], project: 'productivity', created: '2026-01-01', updated: '2026-01-01', ...extra });
+  const result = { at: '2026-12-22T00:00:00Z', shipped: ['x'], left: ['Tal runs the oven'] };
+  fs.writeFileSync(path.join(s.data, 'tasks.json'), JSON.stringify({ version: 1, meta: {}, sections: [{ id: 'done', name: 'Done', tasks: [t('T1', { result })] }] }));
+  const want = [{ id: 'T1', field: 'left', n: 1, line: 'Tal runs the oven' }];
+  assert.deepEqual((await GET(s)).body.waits, want);
+  assert.deepEqual((await GET(s)).body.waits, want);
+  assert.deepEqual((await GET(s, '?project=nobody')).body.waits, want);
+  // The kept answer is dropped when the tracker changes.
+  fs.writeFileSync(path.join(s.data, 'tasks.json'), JSON.stringify({ version: 1, meta: {}, sections: [{ id: 'done', name: 'Done', tasks: [t('T1', { result: { ...result, left: ['Tal runs the oven', 'Tal pastes the key'] } })] }] }));
+  assert.equal((await GET(s)).body.waits.length, 2);
+  assert.deepEqual((await GET(setup())).body.waits, []);
+});

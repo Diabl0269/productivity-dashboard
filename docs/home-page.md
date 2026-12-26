@@ -362,7 +362,7 @@ reduced motion). Code: `shared/md-queue.js` (file format), `shared/home-config-q
 ### Alerts: what waits for you
 
 The Alerts card is first on the Overview: installs that are out of sync, then comments and emails that still wait for
-a reply, newest first. There is nothing to tick: a row goes when its source says it is settled. With nothing waiting
+a reply, newest first, then lines left on closed tickets (below). There is nothing to tick: a row goes when its source says it is settled. With nothing waiting
 and nothing wrong there is no card. Each entry of `alerts` has an `id` and a `type`.
 
 #### `reply-file`: messages that wait for a reply
@@ -420,7 +420,24 @@ For something you install by hand that goes stale when its source changes (hooks
 Point both at the checkout you install from, not a temporary copy. The script is a program your config chooses, as a
 queue's `check.command` is, so keep the config file yours: no dashboard request can write `alerts`.
 
-Code: `shared/home-config-alerts.js` (config), `shared/home-alerts.js` (rows, notes, prompt),
+#### Built in: lines on closed tickets that still wait for you
+
+No config. A ticket closed with nothing to tick can leave a line behind such as "Tal runs ...", "Tal: ...", "waiting on
+Tal" or "needs Tal's call". The card lists each one that no question carries, with **Open** (the ticket) and **Ask me**
+(a Claude session that turns it into a `ch tasks ask` with choices, or settles it). `ch tasks lint` prints the same.
+
+It reads Left lines (and a `needs-tal:` buried inside an Unverified line) of tickets in done or archive whose result was
+written from 2026-12-19 on, live, with no job and no state. A line stays quiet when:
+
+- a question holds it, one question per line: on its ticket, or on any ticket whose question names it. Any answered or
+  dismissed question counts; an open one only while a page lists it;
+- it names the `command` of a `sync-check` source, whose row holds it;
+- it was filed with `--file-left`, or removed with `ch tasks update <id> --resolve-left N`.
+
+`ch tasks review` applies the same rule to new `--left` lines and refuses the ones no question carries. Rules:
+`shared/waits-on-user.js`.
+
+Code: `shared/home-config-alerts.js` (config), `shared/home-alerts.js` (rows, notes, prompts),
 `server/home/alerts-route.js`, `server/home/sync-check.js`, `dashboard/js/home-alerts*.js`.
 
 ### How it runs: automations, services and the flow
