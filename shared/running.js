@@ -58,7 +58,7 @@ function touchStamps(t) {
 }
 
 function lastMoveToInProgress(t) {
-  const moves = (t.history || []).filter(h => h.event === 'moved' && h.to === 'in-progress');
+  const moves = (t.history || []).filter(h => (h.event === 'moved' || h.event === 'created') && h.to === 'in-progress'); // a ticket can be created there
   return moves.length ? moves[moves.length - 1].at : null;
 }
 
