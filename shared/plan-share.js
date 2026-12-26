@@ -16,6 +16,9 @@ const WINDOW_MS = { weekly: 7 * 24 * HOUR, session: 5 * HOUR };
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const r2 = (n) => Math.round(n * 100) / 100;
 
+/** The statusline rewrites the usage reading while a command runs, so one up to this much newer than `now` still counts. */
+export const READING_SKEW_MS = 60e3;
+
 /**
  * Whether a usage reading (metrics/usage-override.json: { pct, pct5h, at, setAt }) shows that `hit` was lifted:
  * it was taken after the hit's last sighting and its matching percent (weekly: pct, session: pct5h) is under 100.
@@ -23,7 +26,7 @@ const r2 = (n) => Math.round(n * 100) / 100;
  */
 export function hitLifted(hit, reading, nowMs) {
   const t = Date.parse(reading?.at ?? reading?.setAt);
-  if (!Number.isFinite(t) || t > nowMs || !(t > (hit.lastAtMs ?? hit.atMs))) return false;
+  if (!Number.isFinite(t) || t > nowMs + READING_SKEW_MS || !(t > (hit.lastAtMs ?? hit.atMs))) return false;
   const pct = hit.kind === 'weekly' ? reading.pct : reading.pct5h;
   return Number.isFinite(pct) && pct < 100;
 }

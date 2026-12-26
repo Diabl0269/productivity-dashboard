@@ -127,3 +127,13 @@ test('ch tasks next-start: after an early reset neither the old hit nor the pre-
   fs.writeFileSync(path.join(dir, 'metrics', 'usage-override.json'), JSON.stringify({ pct: 20, setAt: iso(now - 60e3) }));
   assert.match(run(), /^Next start: E1 \(Task E1\) at /);
 });
+
+test('a reading written just after the command took its clock still counts; one far ahead does not', () => {
+  const at = ms => ({ at: iso(NOW + ms), setAt: iso(NOW + ms) });
+  const holds = r => /usage limit resets/.test(line({ limitHits: [hit('weekly')], usageReading: r }));
+  assert.equal(holds(reading(at(2000))), false);
+  assert.equal(holds(reading(at(5 * 60e3))), true);
+  const pct = r => computeUsageMeter({ nowMs: NOW, override: r }).pctUsed;
+  assert.equal(pct(reading(at(2000))), 20);
+  assert.equal(pct(reading(at(5 * 60e3))), null);
+});
