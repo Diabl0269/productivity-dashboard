@@ -119,6 +119,10 @@
     {
       "id": "replies", "type": "reply-file", "path": "~/.local/share/bakery/reply-alerts.json", "maxAgeMin": 1500,
       "draft": { "label": "Draft with Claude", "prompt": "Help me answer this customer message." }
+    },
+    {
+      "id": "oven-timers", "type": "sync-check", "label": "Oven timers",
+      "script": "scripts/install-oven-timers.py", "command": "python3 scripts/install-oven-timers.py"
     }
   ],
   "queues": [

@@ -3,8 +3,8 @@
  * card (shared/home-alerts.js builds the rows). Problems come back as plain-words lines in `errors`; a bad or
  * duplicate entry is skipped, a bad optional key is left out.
  *
- * Each source: { id, type, path, maxAgeMin, draft }
- *   type       which kind of source it is; TYPES below is the table ("reply-file": messages waiting for a reply)
+ * Each source: { id, type, ... }; TYPES below is the table. "sync-check": see normSyncCheck. "reply-file"
+ * (messages waiting for a reply): { id, type, path, maxAgeMin, draft }
  *   path       .json file another program writes: "~/...", absolute, or relative to the config file
  *   maxAgeMin  optional: say so when the file's last check is older than this many minutes
  *   draft      optional { label, prompt }: a button on each row that opens a Claude session with the prompt
@@ -44,9 +44,39 @@ function normReplyFile(a, where, errors) {
   return { path: a.path, maxAgeMin, draft: normDraft(a, where, errors) };
 }
 
+export const MAX_COMMAND = 500;
+export const MAX_SYNC_LABEL = 60;
+
+const goodScript = p => typeof p === 'string' && !!p.trim() && !p.includes('\0') && /\.py$/i.test(p) && !/^~(?![/\\])/.test(p);
+// One visible line: a pasted newline would run whatever follows it.
+const oneCommand = c => typeof c === 'string' && !!c.trim() && c.trim().length <= MAX_COMMAND && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(c.trim());
+
+/**
+ * BAC334: something installed that can fall out of step with its source. The server runs `python3 -I <script>
+ * --check --json` (server/home/sync-check.js), which only reads and prints { "inSync": bool, "problems": [string] }.
+ *   script   .py file: "~/...", absolute, or relative to the config file
+ *   command  what the owner types to fix it, shown with a Copy button; the server never runs it
+ *   label    what is out of sync, in the plural ("Hooks")
+ * The script is a program this file chooses, like a queue's `check.command`: no HTTP route writes `alerts`.
+ */
+function normSyncCheck(a, where, errors) {
+  if (!goodScript(a.script)) {
+    errors.push(`${where}: "script" should be a .py file ("~/...", absolute, or relative to this file), got ${shown(a.script)}; skipped.`);
+    return null;
+  }
+  if (!oneCommand(a.command)) {
+    errors.push(`${where}: "command" should be one line of at most ${MAX_COMMAND} characters, got ${shown(a.command)}; skipped.`);
+    return null;
+  }
+  const label = str(a, 'label', where, errors).trim();
+  if (!label) { errors.push(`${where}: "label" should say what is out of sync, like "Hooks"; skipped.`); return null; }
+  return { script: a.script, command: a.command.trim(), label: label.slice(0, MAX_SYNC_LABEL) };
+}
+
 /** type -> { keys beyond id and type, norm(raw, where, errors) -> the source's own fields, or null to skip }. */
 const TYPES = {
   'reply-file': { keys: ['path', 'maxAgeMin', 'draft'], norm: normReplyFile },
+  'sync-check': { keys: ['script', 'command', 'label'], norm: normSyncCheck },
 };
 
 /** @returns {object[]} the usable alert sources */
@@ -54,7 +84,7 @@ export function normAlerts(raw, errors) {
   const seen = new Set();
   return objList(raw, 'alerts', '', errors).map((a, i) => {
     const at = `alerts[${i}]`;
-    if (!isPlainObject(a)) { errors.push(`${at}: should be an object with "id", "type" and "path", got ${shown(a)}; skipped.`); return null; }
+    if (!isPlainObject(a)) { errors.push(`${at}: should be an object with "id", "type" and the keys of that type, got ${shown(a)}; skipped.`); return null; }
     const aid = checkId(a, at, errors);
     if (aid === null) return null;
     const where = `alert source "${aid}"`;

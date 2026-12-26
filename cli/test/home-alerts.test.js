@@ -1,7 +1,7 @@
 /** The Alerts card's pure model and draft prompt (MAR137): made-up bakery messages, hostile ones included. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alertsModel, draftPromptFor, MAX_ITEMS } from '../../shared/home-alerts.js';
+import { alertsModel, draftPromptFor, subLine, MAX_ITEMS } from '../../shared/home-alerts.js';
 import { MAX_PROMPT_CHARS, claudeCodeSessionUrl } from '../../shared/claude-deeplink.js';
 
 const NOW = Date.parse('2026-11-05T12:00:00Z');
@@ -84,4 +84,29 @@ test('a huge message keeps the prompt under the link cap, closing lines included
   assert.ok(prompt.length <= MAX_PROMPT_CHARS);
   assert.ok(prompt.endsWith('Never post or send anything.'));
   assert.equal(new URL(claudeCodeSessionUrl(prompt)).searchParams.get('prompt'), prompt);
+});
+
+const HOOKS = { id: 'hooks', type: 'sync-check', label: 'Timers', script: 'c.py', command: 'python3 install.py' };
+const synced = (state, why = null) => alertsModel([{ id: 'hooks', sync: { state, why }, error: null }], [HOOKS], NOW);
+
+test('BAC334: out of sync is one row with the command; in sync is nothing; unknown is a note, never a row', () => {
+  const drift = synced('drift');
+  assert.deepEqual([drift.count, drift.items[0].type, drift.items[0].command, drift.notes], [1, 'sync', 'python3 install.py', []]);
+  assert.deepEqual(synced('in-sync'), { count: 0, items: [], notes: [] });
+  assert.deepEqual(synced('unknown', 'python3 was not found'), { count: 0, items: [], notes: ['Timers could not be checked: python3 was not found.'] });
+  assert.deepEqual(alertsModel([], [HOOKS], NOW).notes, ['Timers could not be checked.']);
+});
+
+test('BAC334: the thing to run stays above the messages, and the count line fits what is listed', () => {
+  const files = [
+    { id: 'replies', file: { version: 1, sources: { youtube: source(['a', 'b', 'c', 'd', 'e'].map(i => item(i))) } }, error: null },
+    { id: 'hooks', sync: { state: 'drift', why: null }, error: null },
+  ];
+  const m = alertsModel(files, [...CONFIG, HOOKS], NOW);
+  assert.deepEqual([m.count, m.items[0].type], [6, 'sync']);
+  assert.equal(subLine(m.items), 'things waiting for you');
+  assert.equal(subLine(m.items.slice(0, 1)), 'thing to run');
+  assert.equal(subLine(m.items.slice(1)), 'messages waiting for your reply');
+  assert.equal(subLine(m.items.slice(1, 2)), 'message waiting for your reply');
+  assert.equal(subLine([]), '');
 });

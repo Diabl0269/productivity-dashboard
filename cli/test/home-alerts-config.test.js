@@ -45,3 +45,16 @@ test('the example config has a clean alerts entry', () => {
   assert.deepEqual(errors, []);
   assert.equal(config.alerts[0].id, 'replies');
 });
+
+test('BAC334: a sync-check source needs a .py script, a one-line command and a label', () => {
+  const sync = { id: 'hooks', type: 'sync-check', script: '../../scripts/install.py', command: ' python3 scripts/install.py ', label: 'Hooks' };
+  const good = norm([sync]);
+  assert.deepEqual(good.errors, []);
+  assert.deepEqual(good.config.alerts, [{ ...sync, command: 'python3 scripts/install.py' }]);
+  const bad = norm([
+    { ...sync, id: 'a', script: 'run.sh' }, { ...sync, id: 'b', command: 'python3 x.py\nrm -rf y' },
+    { ...sync, id: 'c', label: '  ' }, { ...sync, id: 'd', command: undefined }, { ...sync, id: 'e', script: '~someone/x.py' },
+  ]);
+  assert.deepEqual(bad.config.alerts, []);
+  assert.equal(bad.errors.length, 5);
+});

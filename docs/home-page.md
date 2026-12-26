@@ -291,8 +291,8 @@ Keys starting with `$` (like `$comment`) are ignored. Any other unknown key is r
 
 - **`queues`**: optional lists kept in a markdown file that the Overview shows as a card of their own (no
   `queues`, no card). See "Queues: a markdown list on the Overview" below.
-- **`alerts`**: optional sources of messages that wait for your reply, shown on the Overview's Alerts card.
-  See "Alerts: messages that wait for a reply" below.
+- **`alerts`**: optional sources of things that wait for you (messages to reply to, installs out of sync), shown on
+  the Overview's Alerts card. See "Alerts: what waits for you" below.
 
 ### The Autorun card (PRO172)
 
@@ -359,18 +359,22 @@ On the card: drag a row, or focus it and press `Alt+Up` / `Alt+Down`; `Enter` op
 reduced motion). Code: `shared/md-queue.js` (file format), `shared/home-config-queues.js` (config),
 `server/home/queue-route.js` (+ `queue-store.js`, `queue-check.js`), `dashboard/js/home-queue-*.js`.
 
-### Alerts: messages that wait for a reply
+### Alerts: what waits for you
 
-The Alerts card is first on the Overview and lists comments and emails that still wait for a reply, newest first.
-There is nothing to tick: another program of yours writes a JSON file, and a row goes when that file says the message
-is answered. With nothing waiting and nothing wrong there is no card. Each entry of `alerts`:
+The Alerts card is first on the Overview: installs that are out of sync, then comments and emails that still wait for
+a reply, newest first. There is nothing to tick: a row goes when its source says it is settled. With nothing waiting
+and nothing wrong there is no card. Each entry of `alerts` has an `id` and a `type`.
+
+#### `reply-file`: messages that wait for a reply
+
+Another program of yours writes a JSON file, and a row goes when that file says the message is answered:
 
 ```json
 { "id": "replies", "type": "reply-file", "path": "~/.local/share/bakery/reply-alerts.json", "maxAgeMin": 1500,
   "draft": { "label": "Draft with Claude", "prompt": "Help me answer this customer message." } }
 ```
 
-- `id` (letters, digits, `-`, `_`), `type` (only `reply-file` so far) and `path` (a `.json` file: `~/...`, absolute,
+- `id` (letters, digits, `-`, `_`), `type` and `path` (a `.json` file: `~/...`, absolute,
   or relative to the config file; at most 1 MB) are needed.
 - `maxAgeMin`: optional. When a source was last checked longer ago than this, the card says so.
 - `draft`: optional button on each row. It opens a new Claude session (in `claudeSessionFolder` of `config.json`)
@@ -397,8 +401,27 @@ checked longer ago than `maxAgeMin`, and a file that is missing, too large or no
 Privacy: the file stays on your machine. The dashboard reads only the files your config names and sends them only to
 your own page. A message leaves the machine only when you press the draft button, which hands it to Claude.
 
+#### `sync-check`: an install that is out of sync
+
+For something you install by hand that goes stale when its source changes (hooks, a config you copy).
+
+```json
+{ "id": "oven-timers", "type": "sync-check", "label": "Oven timers",
+  "script": "scripts/install-oven-timers.py", "command": "python3 scripts/install-oven-timers.py" }
+```
+
+- `script`: a `.py` file (`~/...`, absolute, or relative to the config file). The server runs
+  `python3 -I <script> --check --json` (no shell, 10 seconds, an answer reused for 30 seconds). It must only read,
+  and print `{"inSync": true|false, "problems": ["..."]}`. The exit code alone means nothing: no readable answer shows
+  as "could not be checked", never as in sync.
+- `command`: one line that fixes it. It is shown with a Copy button and never run by the dashboard.
+- `label`: what is out of sync, in the plural. The row reads "<label> are out of sync. Run this in a terminal:".
+
+Point both at the checkout you install from, not a temporary copy. The script is a program your config chooses, as a
+queue's `check.command` is, so keep the config file yours: no dashboard request can write `alerts`.
+
 Code: `shared/home-config-alerts.js` (config), `shared/home-alerts.js` (rows, notes, prompt),
-`server/home/alerts-route.js`, `dashboard/js/home-alerts*.js`.
+`server/home/alerts-route.js`, `server/home/sync-check.js`, `dashboard/js/home-alerts*.js`.
 
 ### How it runs: automations, services and the flow
 

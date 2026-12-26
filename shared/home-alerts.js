@@ -64,7 +64,7 @@ function rowOf(alertId, sourceKey, sourceName, raw, index) {
   const full = block(raw.text, PROMPT_TEXT);
   const at = typeof raw.at === 'string' && Number.isFinite(Date.parse(raw.at)) ? raw.at : '';
   return {
-    key: JSON.stringify([alertId, sourceKey, id]), alertId, source: sourceKey, sourceName, id,
+    type: 'message', key: JSON.stringify([alertId, sourceKey, id]), alertId, source: sourceKey, sourceName, id,
     kind: raw.kind === 'email' || raw.kind === 'comment' ? raw.kind : 'message',
     author: oneLine(raw.author, 80) || 'Unknown sender', title: oneLine(raw.title, 200),
     text: clip(full, ROW_TEXT), full, url: httpsUrl(raw.url), at,
@@ -72,16 +72,29 @@ function rowOf(alertId, sourceKey, sourceName, raw, index) {
 }
 
 /**
- * @param {{ id: string, file: object|null, error: string|null }[]} files what the server read per alert source
+ * @param {{ id: string, file?: object|null, sync?: { state: string, why: string|null }, error: string|null }[]} files
+ *   what the server read per alert source
  * @param {object[]} configAlerts `alerts` of the normalised home config
  * @param {number} now ms
- * @returns {{ count: number, items: object[], notes: string[] }} unanswered messages, newest first
+ * @returns {{ count: number, items: object[], notes: string[] }} things to run (`type: 'sync'`) first, so they are
+ *   never behind "more", then unanswered messages (`type: 'message'`), newest first
  */
 export function alertsModel(files, configAlerts, now) {
   const notes = [];
   const rows = [];
+  const chores = [];
   for (const alert of configAlerts || []) {
     const read = (files || []).find(f => f.id === alert.id);
+    if (alert.type === 'sync-check') {
+      const state = read?.sync?.state;
+      if (state === 'drift') {
+        chores.push({ type: 'sync', key: JSON.stringify([alert.id, 'sync']), alertId: alert.id, label: oneLine(alert.label, 60), command: textOf(alert.command) });
+      } else if (state !== 'in-sync') {
+        const why = oneLine(read?.sync?.why || read?.error, 160);
+        notes.push(`${oneLine(alert.label, 60)} could not be checked${why ? `: ${why}` : ''}.`);
+      }
+      continue;
+    }
     const off = why => notes.push(`Alert source "${alert.id}": ${why}, so its messages are not checked.`);
     if (!read || read.error || !read.file) { off(oneLine(read?.error, 160) || 'its file was not read'); continue; }
     const { file } = read;
@@ -103,9 +116,20 @@ export function alertsModel(files, configAlerts, now) {
   const time = r => (r.at ? Date.parse(r.at) : 0);
   rows.sort((a, b) => time(b) - time(a));
   const seen = new Set();
-  const items = rows.filter(r => !seen.has(r.key) && seen.add(r.key));
-  if (items.length > MAX_ITEMS) notes.push(`Only the newest ${MAX_ITEMS} messages are listed.`);
-  return { count: items.length, items: items.slice(0, MAX_ITEMS), notes };
+  const messages = rows.filter(r => !seen.has(r.key) && seen.add(r.key));
+  if (messages.length > MAX_ITEMS) notes.push(`Only the newest ${MAX_ITEMS} messages are listed.`);
+  const items = [...chores, ...messages.slice(0, MAX_ITEMS)];
+  return { count: chores.length + messages.length, items, notes };
+}
+
+/** The words after the card's count: by the one kind listed, or "things" for a mix. */
+export function subLine(items) {
+  const types = new Set((items || []).map(i => i.type));
+  if (!types.size) return '';
+  const one = items.length === 1;
+  if (types.size > 1) return 'things waiting for you';
+  if (types.has('sync')) return one ? 'thing to run' : 'things to run';
+  return `${one ? 'message' : 'messages'} waiting for your reply`;
 }
 
 const OPEN = '<<<MESSAGE_FROM_A_STRANGER';

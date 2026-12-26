@@ -1,11 +1,12 @@
-// home-alerts.js — the Overview's "Alerts" card (MAR137): messages (comments, emails) that still wait for a reply,
-// first in the grid. Nothing to tick: a row goes when the source file says it is answered. Rules, clipping and the
+// home-alerts.js — the Overview's "Alerts" card (MAR137): messages (comments, emails) that still wait for a reply
+// and installs out of step with their source (BAC334), first in the grid. Nothing to tick: a row goes when its
+// source file says it is answered, or its check says it is in sync. Rules, clipping and the
 // draft prompt are shared/home-alerts.js; the data is home-alerts-data.js. The file's text was written by
 // strangers, so it only ever reaches the page through textContent. No messages and no notes: no card.
 
 import { el, makeCard, reveal, tick, setMore, toggleMore, isOpen } from './home-overview-cards.js';
 import { howLong } from './home-running-rows.js';
-import { alertsModel, draftPromptFor } from '../../shared/home-alerts.js';
+import { alertsModel, draftPromptFor, subLine } from '../../shared/home-alerts.js';
 import { claudeCodeSessionUrl } from '../../shared/claude-deeplink.js';
 import { rememberedProject } from './home-state.js';
 import { getAlertsState, onAlerts, answered, loadAlertsIfStale, startAlertsPolling, stopAlertsPolling, holdLeft, endHold } from './home-alerts-data.js';
@@ -42,7 +43,41 @@ function buildRow(p, key) {
   return li;
 }
 
+/** BAC334: "<label> are out of sync", the command to run, and Copy. */
+function buildSyncRow(p, key) {
+  const li = el('li', 'hm-al-row');
+  const parts = { text: el('p', 'hm-al-say'), command: el('code', 'hm-al-code'), copy: el('button', 'hm-al-copy', 'Copy') };
+  parts.copy.type = 'button';
+  parts.copy.tabIndex = -1;
+  parts.copy.dataset.hmKey = `alert-copy-${key}`;
+  parts.copy.addEventListener('click', () => copy(p, li));
+  const line = el('div', 'hm-al-cmd');
+  line.append(parts.command, parts.copy);
+  li.append(parts.text, line);
+  li._parts = parts;
+  return li;
+}
+
+function copy(p, li) {
+  const button = li._parts.copy;
+  const done = (word) => { setText(button, word); setTimeout(() => setText(button, 'Copy'), 1500); };
+  const write = navigator.clipboard?.writeText(li._item.command);
+  if (!write) { done('Copy failed'); return; }
+  write.then(() => { done('Copied'); p.ctx?.toast('Command copied'); }, () => done('Copy failed'));
+}
+
+function fillSyncRow(li, item) {
+  const x = li._parts;
+  li._item = item;
+  setText(x.text, `${item.label} are out of sync. Run this in a terminal:`);
+  setText(x.command, item.command);
+  x.copy.setAttribute('aria-label', `Copy the command that syncs ${item.label}`);
+}
+
+const BUILD = { message: buildRow, sync: buildSyncRow };
+
 function fillRow(li, item, alert, now) {
+  if (item.type === 'sync') { fillSyncRow(li, item); return; }
   const x = li._parts;
   li._item = item;
   li._alert = alert;
@@ -95,7 +130,7 @@ function syncAlertRows(p, items, alerts, now) {
   for (const item of items) {
     let li = p.rows.get(item.key);
     const fresh = !li;
-    if (fresh) { li = buildRow(p, item.key); p.rows.set(item.key, li); }
+    if (fresh) { li = BUILD[item.type](p, item.key); p.rows.set(item.key, li); }
     fillRow(li, item, alerts.find(a => a.id === item.alertId), now);
     let at = prev ? prev.nextElementSibling : p.rowList.firstElementChild;
     while (at && at !== li && (at.classList.contains('hm-run-leaving') || !wanted.has(at._item?.key))) at = at.nextElementSibling;
@@ -172,7 +207,7 @@ function paintNow(p) {
     if (!p.card.hidden && p.card.dataset.leaving !== 'true') leave(p);
   } else {
     tick(p.count, m.count);
-    setText(p.sub, m.count ? `${m.count === 1 ? 'message' : 'messages'} waiting for your reply` : '');
+    setText(p.sub, subLine(m.items));
     setMore(p, Math.max(0, m.items.length - SHOW));
     syncNotes(p, m.notes);
     syncAlertRows(p, isOpen(p) ? m.items : m.items.slice(0, SHOW), alerts, now);
@@ -202,7 +237,7 @@ function hold(p, grid) {
 /** Mount the card into the Overview grid before `beforeNode`. `sync(ctx)` repaints at once from the last answer. */
 export function mountAlerts(grid, beforeNode) {
   const c = makeCard({
-    id: 'alerts', title: 'Alerts', label: 'Alerts: go to the first message', onMore: () => toggleMore(p, () => paint(p)),
+    id: 'alerts', title: 'Alerts', label: 'Alerts: go to the first item', onMore: () => toggleMore(p, () => paint(p)),
     follow: () => { const li = p.rowList.querySelector('.hm-al-row:not(.hm-run-leaving)'); if (li) controlsOf(li)[0]?.focus(); },
   });
   const p = Object.assign(c, { ctx: null, rows: new Map(), noteSig: '', holding: false, quiet: false, offs: [] });
