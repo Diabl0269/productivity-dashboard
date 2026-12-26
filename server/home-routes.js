@@ -21,6 +21,7 @@ import serviceEditRoute from './home/service-edit-route.js';
 import automationDefaultsRoute from './home/automation-defaults-route.js';
 import queueRoutes from './home/queue-route.js';
 import apiCreditsRoutes from './home/api-credits-route.js';
+import alertsRoute from './home/alerts-route.js';
 
 const routes = [
   configRoute, // GET /api/home?project=<slug> -> the project's home.config.json, validated
@@ -33,6 +34,7 @@ const routes = [
   automationDefaultsRoute, // PUT /api/home/automation-defaults?project=<slug> -> project-wide model/effort/runner defaults
   ...queueRoutes, // GET/PUT /api/home/queue?project=<slug>&id=<queue id> -> a markdown queue: list, move, edit, drop, undo (PRO152)
   ...apiCreditsRoutes, // GET/PUT /api/home/api-credits -> autorun's API cap, budgets and runs on API credits (AGE290)
+  alertsRoute, // GET /api/home/alerts?project=<slug> -> the files behind the Overview's Alerts card (MAR137)
   servicesRoute, // GET /api/home/services?project=<slug> -> each outside service with its status (60 s cache)
 ];
 

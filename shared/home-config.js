@@ -14,13 +14,14 @@ import {
 } from './home-config-check.js';
 import { normAutomations, normServices, normLifecycle, normCouldMerge } from './home-config-runs.js';
 import { normQueues } from './home-config-queues.js';
+import { normAlerts } from './home-config-alerts.js';
 import { normDefaults } from './automation-run.js';
 
 import { applyPages } from './home-pages-config.js';
 
 export const HOME_CONFIG_VERSION = 1;
 
-const TOP_KEYS = ['version', 'title', 'repos', 'groups', 'cables', 'decorations', 'services', 'automations', 'automationDefaults', 'couldMerge', 'lifecycle', 'fallback', 'pages', 'page', 'queues'];
+const TOP_KEYS = ['version', 'title', 'repos', 'groups', 'cables', 'decorations', 'services', 'automations', 'automationDefaults', 'couldMerge', 'lifecycle', 'fallback', 'pages', 'page', 'queues', 'alerts'];
 const LEGACY_KEYS = ['repos', 'groups', 'keywordProjects', 'areas', 'cables', 'fallback', 'pages', 'page'];
 const GROUP_KEYS = ['id', 'name', 'what', 'brief', 'areas', 'keywordProjects', 'box', 'page', 'covers', 'chip'];
 const BOX_KEYS = ['id', 'name', 'what', 'brief', 'lanes', 'match', 'projects', 'box', 'page', 'covers', 'parts', 'fold', 'slot', 'panel'];
@@ -299,6 +300,7 @@ export function normalizeHomeConfig(raw) {
     automations: legacy ? [] : normAutomations(raw, errors, ctx.ids),
     automationDefaults: legacy ? null : normDefaults(raw.automationDefaults, errors),
     queues: legacy ? [] : normQueues(raw, errors),
+    alerts: legacy ? [] : normAlerts(raw, errors),
     couldMerge: [],
     lifecycle: null,
     fallback: null,

@@ -1,6 +1,6 @@
 // home-overview-view.js — the Home Overview (PRO129), Home's default view: one calm screen that says what needs
 // you, what is running, what is next and what just shipped. A sentence on top, then quiet cards in a fixed order
-// (Needs you, Running now, On the agenda, Finished lately, Open notes, Health when something is wrong, then the
+// (Alerts when messages wait for a reply, Needs you, Running now, On the agenda, Finished lately, Open notes, Health when something is wrong, then the
 // config's queue cards, the Autorun settings card and the API-credit runs when autorun.json has apiMode) and the
 // "Where the work is" bar list across the bottom. Every row is a link; every section narrows to the selected place.
 //
@@ -29,6 +29,7 @@ import { openChecksPage } from './checks-view.js';
 import { promoteAction } from './home-running-actions.js';
 import { mountQueues } from './home-queue-panel.js';
 import { mountApiCredits } from './home-api-credits.js';
+import { mountAlerts } from './home-alerts.js';
 import { mountAutorunCard } from './home-autorun-card.js';
 import { syncTicketButtons } from './ticket-id-button.js';
 
@@ -117,6 +118,7 @@ function build(root, ctx) {
   inst.health.card.hidden = true;
   inst.where = card('where', 'Where the work is', { view: 'map' }, 'Open the Map');
   inst.where.card.classList.add('hm-ov-wide');
+  inst.alerts = mountAlerts(grid, inst.needs.card); // messages waiting for a reply, first (MAR137); hidden without any
   inst.queues = mountQueues(grid, inst.where.card); // a card per `queues` entry of the home config (PRO152); none without
   inst.autorun = mountAutorunCard(grid, inst.where.card); // every autorun setting, API credits included (PRO172)
   inst.credits = mountApiCredits(grid, inst.where.card); // the runs autorun started on API credits (AGE290); hidden without apiMode
@@ -155,7 +157,7 @@ function paintAll(inst) {
   paint(inst);
   // A row that moved to another day block or card keeps the focus.
   if (!held || document.activeElement?.dataset.hmKey === held) return;
-  const again = [...inst.root.querySelectorAll(`[data-hm-key="${CSS.escape(held)}"]`)].find(n => !n.closest('.hm-run-leaving'));
+  const again = [...inst.root.querySelectorAll(`[data-hm-key="${CSS.escape(held)}"]`)].find(n => !n.closest('.hm-run-leaving, [data-leaving="true"], [hidden]'));
   again?.focus({ preventScroll: true });
 }
 
@@ -231,6 +233,7 @@ function paint(inst) {
   // Health (only when something is wrong)
   paintHealth(inst, m.health.lines);
 
+  inst.alerts.sync(ctx);
   inst.queues.sync(ctx.config()?.queues || [], ctx.project());
   inst.autorun.sync(ctx);
   inst.credits.sync(ctx);
@@ -342,6 +345,7 @@ registerHomeView({
     const inst = instances.get(root);
     if (!inst) return;
     inst.offs.splice(0).forEach(off => off());
+    inst.alerts?.dispose();
     inst.queues?.dispose();
     inst.autorun?.dispose();
     inst.credits?.dispose();
