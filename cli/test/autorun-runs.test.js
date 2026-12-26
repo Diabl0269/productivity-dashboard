@@ -45,6 +45,7 @@ test('a change before or after the run, or a move to in progress, is not the run
 
 test('only ended epic runs count; a title Claude shortened still finds the epic\'s tickets', () => {
   assert.deepEqual(runIds({ title: 'autorun FRO2601' }), ['FRO2601']);
+  assert.deepEqual(runIds({ title: '⚫ autorun FRO2601' }), ['FRO2601']); // the dispatcher's colour dot (AGE619)
   for (const title of ['autorun notes AGE54 2026-12-24', 'autorun triage ci-app-build', 'Autorun gate skipping runs', 'FRO1 - x', null]) assert.deepEqual(runIds({ title }), []);
   assert.equal(block([run({ title: 'autorun FRO2601', batch: undefined })], tickets(moved(0.5, 'done'))).unchanged, 0);
   assert.equal(block([run()], tickets(), T0 + 60 * 60000).n, 0, 'quiet for under 2 hours: may still be live');

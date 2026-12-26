@@ -33,6 +33,7 @@ test('batchFrom: title and prompt forms; a single id is no batch', () => {
   assert.deepEqual(batchFrom({ title: 'autorun PRO71 FRO1745 PRO72' }), ['PRO71', 'FRO1745', 'PRO72']);
   assert.deepEqual(batchFrom({ firstPrompt: '/ship-task PRO71 auto FRO1745 PRO72' }), ['PRO71', 'FRO1745', 'PRO72']);
   assert.deepEqual(batchFrom({ title: 'autorun FRO1485' }), []);
+  assert.deepEqual(batchFrom({ title: '⚫ autorun PRO71 FRO1745' }), ['PRO71', 'FRO1745']); // the dispatcher's colour dot (AGE619)
   assert.deepEqual(batchFrom({ title: 'FRO830 - Macros and canvas drag' }), []);
 });
 

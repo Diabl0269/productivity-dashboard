@@ -13,7 +13,7 @@ const HOUR = 60 * MIN;
 /** A run is over when nothing was written for this long (the payload does not know which runs are live). */
 export const QUIET_MS = 2 * HOUR;
 const AFTER_MS = 5 * MIN; // a ticket write can land just after the last transcript line
-const TITLE_RE = /^autorun\s+((?:[A-Z]{1,5}\d+\s*)+)$/i;
+const TITLE_RE = /^\W*autorun\s+((?:[A-Z]{1,5}\d+\s*)+)$/i;
 const MOVED_ON = new Set(['review', 'done', 'archive', 'backlog']);
 
 /** The ids of an automatic run (epic first), from its title and batch; [] for any other session. */
