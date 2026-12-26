@@ -1,6 +1,6 @@
 /**
  * shared/idle-sweep.js (pure): in-progress tickets nobody has worked on lately. Used by `ch tasks sweep-idle`.
- * A ticket's last activity is the newest of: when it last moved into in-progress, the end of any session interval
+ * A ticket's last activity is the newest of: when it last entered in-progress (moved or created there), the end of any session interval
  * for it (batch runs credit every ticket in the batch, see time-split.js), and the end of a session that names it
  * (its ticket or its batch). Epics are never swept: an epic stays in progress while its children run.
  */
@@ -13,11 +13,11 @@ const toMs = v => {
   return Number.isFinite(ms) ? ms : null;
 };
 
-/** ms of the last move into in-progress (history), else null. */
+/** ms the ticket last entered in-progress, by a move or by being created there, else null. */
 function enteredAt(task) {
   let at = null;
   for (const e of task.history || []) {
-    if (e && e.event === 'moved' && e.to === 'in-progress') {
+    if (e && (e.event === 'moved' || e.event === 'created') && e.to === 'in-progress') {
       const ms = toMs(e.at);
       if (ms !== null && (at === null || ms > at)) at = ms;
     }

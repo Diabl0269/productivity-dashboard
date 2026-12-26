@@ -131,6 +131,12 @@ test('idleInProgress: a ticket nobody ever worked is swept once it has sat past 
   assert.deepEqual(rows.map(r => r.id), ['Z1']);
 });
 
+test('idleInProgress: a ticket created straight into in-progress counts from its creation', () => {
+  const made = (id, h) => tk(id, h, { history: [{ at: iso(h), event: 'created', to: 'in-progress' }] });
+  const rows = idleInProgress({ doc: doc([made('NEW', -0.1), made('OLD', -30)]), sessions: [sess({ ticket: 'Q1' })], now: NOW, hours: 24 });
+  assert.deepEqual(rows.map(r => [r.id, r.idleHours]), [['OLD', 30]]);
+});
+
 function ch(home, ...args) {
   return spawnSync(process.execPath, [CH, 'tasks', ...args], { env: { ...process.env, CH_HOME: home }, encoding: 'utf8' });
 }
