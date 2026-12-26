@@ -12,6 +12,7 @@ import { getAlertsState, onAlerts, answered, loadAlertsIfStale, startAlertsPolli
 
 const SHOW = 4;
 const DUR = 160;
+const GLIDE = 240;
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
 
@@ -134,7 +135,30 @@ function leave(p) {
   setTimeout(() => gone.forEach(li => li.remove()), DUR);
 }
 
-function paint(p) {
+/** Run a change that resizes the card; the cards below glide to their new place instead of jumping. */
+function glide(p, change) {
+  const grid = p.card.parentElement;
+  if (reduced() || p.holding || p.quiet || !grid?.offsetParent) { change(); return; }
+  const cards = [...grid.children].filter(c => c !== p.card && !c.hidden);
+  const before = cards.map(c => c.getBoundingClientRect().top);
+  change();
+  cards.map((c, i) => before[i] - c.getBoundingClientRect().top).forEach((dy, i) => {
+    if (Math.abs(dy) > 1) cards[i].animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: GLIDE, easing: 'ease-out' });
+  });
+}
+
+/** Fade the card out; its space closes only when the fade ends. */
+function hide(p) {
+  reveal(p.card, false);
+  if (p.card.dataset.leaving !== 'true') return;
+  p.card.getAnimations().at(-1)?.finished.then(() => {
+    if (p.card.dataset.leaving === 'true') glide(p, () => { p.card.hidden = true; p.card.dataset.leaving = 'false'; });
+  }, () => {});
+}
+
+function paint(p) { glide(p, () => paintNow(p)); }
+
+function paintNow(p) {
   const { body, failed } = getAlertsState();
   const project = p.project();
   const ready = answered(project);
@@ -154,7 +178,7 @@ function paint(p) {
     syncAlertRows(p, isOpen(p) ? m.items : m.items.slice(0, SHOW), alerts, now);
   }
   // Painted from the last answer, or behind the load hold: no fade. Otherwise like the sibling cards.
-  if (p.quiet) p.card.hidden = !show; else reveal(p.card, show);
+  if (p.quiet) p.card.hidden = !show; else if (show) reveal(p.card, true); else hide(p);
   if (ready) p.quiet = false;
 }
 

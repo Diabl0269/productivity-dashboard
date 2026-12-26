@@ -26,6 +26,10 @@ async (page) => {
   }
   if (phase === 2) { // everything answered: no card
     await card.waitFor({ state: 'hidden', timeout: 75000 });
+    await page.waitForTimeout(400);
+    const { tops } = await page.evaluate(() => window.__seen);
+    const jump = Math.max(...tops.slice(1).map((t, i) => Math.abs(t - tops[i])));
+    ok(tops.at(-1) === 0 && jump < 0.6 * Math.max(...tops), `the leaving card let the others jump: ${JSON.stringify(tops)}`);
     ok((await active()) === 'ov-head-needs', `focus moved to the next card: ${await active()}`);
     return 'phase 3 ok: all answered, the card is gone';
   }
@@ -81,6 +85,9 @@ async (page) => {
   ok(await card.isHidden(), 'the grid showed before the slow answer');
   await rows.first().waitFor();
   await page.waitForTimeout(400);
+  seen = await page.evaluate(() => window.__seen);
+  const jump = Math.max(...seen.tops.slice(1).map((t, i) => Math.abs(t - seen.tops[i])));
+  ok(seen.tops[0] === 0 && seen.tops.length > 4 && jump < seen.tops.at(-1) * 0.6, `the late card pushed the others in a jump, not a glide: ${JSON.stringify(seen.tops)}`);
 
   // ---- what the card shows ----
   await load();
