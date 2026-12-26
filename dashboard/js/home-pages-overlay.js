@@ -18,9 +18,10 @@ function reducedMotion() {
 
 /**
  * A modal shell: scrim + card with a title bar and a body.
+ * `beforeClose()` (may be async) can keep it open by answering false.
  * @returns {{ dialog, body, close() }}
  */
-export function shell({ title, className, trigger, wide }) {
+export function shell({ title, className, trigger, wide, beforeClose }) {
   const dialog = el('dialog', `hp-dialog ${className}`);
   dialog.setAttribute('aria-label', title);
   const scrim = el('div', 'hp-scrim');
@@ -40,6 +41,10 @@ export function shell({ title, className, trigger, wide }) {
   let closing = false;
   const close = () => {
     if (closing) return;
+    if (!beforeClose) { leave(); return; }
+    Promise.resolve(beforeClose()).then((ok) => { if (ok !== false && !closing) leave(); });
+  };
+  const leave = () => {
     closing = true;
     dialog.classList.remove('hp-in');
     const done = () => {

@@ -41,6 +41,17 @@ closes; Shift+Right / Shift+Left do it to all; Enter goes into the card and Esc 
 Esc do the same between list and pane). A toggle never redraws the page; a redraw (a tick, new data) puts back focus,
 scroll and the open rows. Code: `dashboard/js/checks-rows.js` (rows and keys), `checks-layout.js` (sidebar), `checks-view.js`.
 
+**Checks: play the looks (PRO245).** **Play looks (n)** in the head, or **▶ n** on a row or card, opens a player that goes
+through the look checks (a clip or a still) one at a time, in the page's order, each with its comment box. **Only Fine
+ticks a check.** A comment (Enter, or typed and then Fine / Skip / Back / Close) is saved as a review note on that check;
+without Fine the check stays unticked and is not played again. **Skip** puts it at the end of the queue (remembered in this
+browser), so closing and reopening carries on where you stopped. Left out: checks an open question draws, checks with a
+note already, needs-tal lines and sound checks; a row's button plays that ticket's own looks. Keys: `F` or Enter on Fine,
+`S` skip, `←` back, `C` comment, `Space` play/pause, `U` undo a Fine, `Esc` leave the comment box, then close. Back shows
+what you answered; Undo Fine also takes back a move to Done that the Fine made (a follow-up a recurring ticket spawned
+stays). Every action looks the ticket and check up again, so one ticked or removed elsewhere is passed over, never
+unticked. Code: `dashboard/js/checks-player.js`, the queue in `shared/check-player.js`.
+
 **Checks: kind and time (AGE472).** Every ticket says what kind of check it is and a rough time, worked out from what its
 unticked checks carry (`shared/check-effort.js`, never typed): **Look** (a clip or still, ~1 min), **Listen** (audio, ~3),
 **Try in app** (a project, or nothing attached so you do it yourself, ~5), **In person** (hardware, sign-in, consent, a

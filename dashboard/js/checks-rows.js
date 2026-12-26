@@ -13,6 +13,7 @@ const FOLD_MS = 280; // a little over .rp-fold's own .25s, for when transitionen
 const items = new WeakMap(); // row li -> its item
 let drawCard = null; // (item) -> the item's card, as Lanes and Home draw it
 let openKeys = new Set();
+let playing = null; // PRO245: { count(id), open(id, button) } while any look is left
 
 const headOf = li => li.querySelector(':scope > .ck-row-head');
 const foldOf = li => li.querySelector(':scope > .rp-fold');
@@ -20,6 +21,19 @@ const innerOf = li => foldOf(li).firstElementChild;
 export const toggleOf = li => li?.querySelector(':scope > .ck-row-head > .ck-row-toggle') || null;
 const rowsIn = root => [...root.querySelectorAll('.ck-row')];
 const rowAt = node => node?.closest?.('.ck-row') || null;
+
+/** PRO245: "Play n looks of <ticket>", or null when the ticket has none left. */
+export function playButton(id, play) {
+  const n = play.count(id);
+  if (!n) return null;
+  const b = el('button', 'ck-play', `▶ ${n}`);
+  b.type = 'button';
+  b.dataset.ckPlay = id;
+  b.title = `Play ${n} look${n === 1 ? '' : 's'} of ${id}`;
+  b.setAttribute('aria-label', b.title);
+  b.addEventListener('click', (e) => { e.stopPropagation(); play.open(id, b); });
+  return b;
+}
 
 /** What the line says: the question itself for a question, else the ticket's title. */
 export const rowText = item => (item.type === 'ask' && item.card?.text ? String(item.card.text) : item.title || '');
@@ -89,6 +103,11 @@ function renderRow(item) {
   const count = el('span', 'ck-row-count', item.type === 'check' && item.checks?.total ? `${item.checks.done}/${item.checks.total}` : '');
   if (count.textContent) count.title = `${item.checks.done} of ${item.checks.total} checked`;
   head.append(toggle, ids, title, chips, effortChip(item), date, count);
+  if (playing) {
+    const slot = el('span', 'ck-row-play'); // every row keeps the column, so the lines stay aligned
+    if (item.type === 'check') slot.appendChild(playButton(item.id, playing) || document.createTextNode(''));
+    head.appendChild(slot);
+  }
   head.addEventListener('click', (e) => {
     if (e.target.closest('a, button:not(.ck-row-toggle)') || String(getSelection?.() || '')) return;
     setOpen([li], !li.classList.contains('ck-open'));
@@ -108,8 +127,9 @@ function renderRow(item) {
  * Draw the rows under their area and group headings, in the given order. `open` is the page's Set of open item keys,
  * `card(item)` draws an item's card, `added(li, key)` lets the page fade in a row that was not there before.
  */
-export function drawRows(root, sections, { open, card, added }) {
+export function drawRows(root, sections, { open, card, added, play }) {
   openKeys = open;
+  playing = play;
   drawCard = card;
   const drawList = (parent, rows, label, headTag) => {
     const list = el('ol', 'ck-rows');

@@ -214,7 +214,9 @@ async (page) => {
   ok((await li('COPEN1').locator('.rp-checks').count()) === 1, 'the selected ticket shows its checks');
   ok((await page.locator('#checksMain .ck-detail .rp-chip-toggle').isVisible()) === false, 'the detail pane has no open/close toggle');
   await sw.focus();
-  ok((await tabs(8 + TYPE_N + 1)) === `group,sort,effort,waited,tag,${AREA_TABS},${TYPE_TABS},card`, 'Tab from the switch reaches the five selects, the area chips, the type chips, then the selected card');
+  await page.keyboard.press('Tab');
+  ok(await page.evaluate(() => document.activeElement?.dataset.ckPlay === 'all'), 'Tab from the switch lands on Play looks');
+  ok((await tabs(8 + TYPE_N + 1)) === `group,sort,effort,waited,tag,${AREA_TABS},${TYPE_TABS},card`, 'Tab from Play looks reaches the five selects, the area chips, the type chips, then the selected card');
   await page.keyboard.press('ArrowDown');
   ok((await card('CKID1').getAttribute('aria-selected')) === 'true' && (await ids()).join() === 'CKID1', 'ArrowDown selects the next ticket and the pane follows');
   ok(await page.evaluate(() => document.activeElement?.dataset.ckCard === 'CKID1'), 'focus stays on the list');
@@ -253,7 +255,9 @@ async (page) => {
   // The switch stays first; Open all / Close all come after it.
   await sw.focus();
   await page.keyboard.press('Tab');
-  ok(await page.evaluate(() => document.activeElement?.dataset.ckBulk === 'open-all'), 'Tab from the switch lands on Open all');
+  ok(await page.evaluate(() => document.activeElement?.dataset.ckPlay === 'all'), 'Tab from the switch lands on Play looks');
+  await page.keyboard.press('Tab');
+  ok(await page.evaluate(() => document.activeElement?.dataset.ckBulk === 'open-all'), 'then Open all');
   await page.keyboard.press('Tab');
   ok(await page.evaluate(() => document.activeElement?.dataset.ckBulk === 'close-all'), 'then Close all');
   ok((await tabs(8 + TYPE_N + 1)) === `group,sort,effort,waited,tag,${AREA_TABS},${TYPE_TABS},row`, 'then the five selects, the area chips, the type chips and the list');

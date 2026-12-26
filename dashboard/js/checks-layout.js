@@ -7,7 +7,7 @@
 import { renderReviewList } from './run-plan-review.js';
 import { el, shortDate } from './run-plan-util.js';
 import { kindChips, effortChip, epicChip, unblocksChip, waitedText } from './checks-controls.js';
-import { rowText } from './checks-rows.js';
+import { rowText, playButton } from './checks-rows.js';
 import { controlsOf, signature } from './checks-focus.js';
 
 /** The heading row's Open all / Close all (after the Hide finished switch in DOM order, so the switch stays the first Tab stop). */
@@ -31,7 +31,7 @@ export function withOnlyOpen(page, id, draw) {
   try { return draw(); } finally { page.ui.openReview = saved; }
 }
 
-function card(row, selected) {
+function card(row, selected, play) {
   const li = el('li', `ck-card${selected ? ' ck-selected' : ''}${row.finished ? ' ck-finished' : ''}`);
   li.setAttribute('role', 'option');
   li.setAttribute('aria-selected', selected ? 'true' : 'false');
@@ -49,6 +49,13 @@ function card(row, selected) {
   if (row.type === 'check') {
     if (row.checks.total) chips.appendChild(el('span', 'rp-chip rp-chip-review', `${row.checks.done}/${row.checks.total} checked`));
     if (row.epicOpen) chips.appendChild(epicChip());
+  }
+  const button = row.type === 'check' && playButton(row.id, play);
+  if (button) {
+    button.tabIndex = selected ? 0 : -1;
+    // Its own press: the list must not take Enter or Space for the card.
+    button.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+    chips.appendChild(button);
   }
   if (chips.firstChild) li.appendChild(chips);
   return li;
@@ -87,7 +94,7 @@ function listHeader(className, { label, rows }) {
  * `selectedId` is already valid (checks-view.js picks it with layout.js nextSelection);
  * `onSelect(id)` lets the page remember a new choice.
  */
-export function renderMasterDetail({ page, rows, sections, selectedId, onSelect, renderItem }) {
+export function renderMasterDetail({ page, play, rows, sections, selectedId, onSelect, renderItem }) {
   const wrap = el('div', 'ck-split');
   const list = el('ul', 'ck-cards');
   list.setAttribute('role', 'listbox');
@@ -125,6 +132,8 @@ export function renderMasterDetail({ page, rows, sections, selectedId, onSelect,
       c.classList.toggle('ck-selected', on);
       c.setAttribute('aria-selected', on ? 'true' : 'false');
       c.tabIndex = on ? 0 : -1;
+      const b = c.querySelector('.ck-play');
+      if (b) b.tabIndex = on ? 0 : -1;
     }
     paintDetail();
     detail.firstElementChild?.classList.add('ck-detail-in');
@@ -133,7 +142,7 @@ export function renderMasterDetail({ page, rows, sections, selectedId, onSelect,
   };
 
   const addCard = (row) => {
-    const c = card(row, row.key === current);
+    const c = card(row, row.key === current, play);
     c.addEventListener('click', () => select(row.key, true));
     list.appendChild(c);
   };

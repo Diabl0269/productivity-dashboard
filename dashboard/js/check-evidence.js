@@ -15,12 +15,38 @@ export function showEvidenceToast(message) {
     toast.className = 'rp-toast';
     toast.id = 'runPlanToast';
     toast.setAttribute('role', 'status');
-    document.body.appendChild(toast);
   }
+  // PRO245: an open modal dialog draws over the page, so the message goes inside it.
+  const host = document.querySelector('dialog.ckp[open]') || document.body;
+  if (toast.parentElement !== host) host.appendChild(toast);
   toast.textContent = message;
   toast.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('show'), 3200);
+}
+
+/** A check's design board (--check-link) as a link. */
+export function checkLink(check) {
+  const a = document.createElement('a');
+  a.className = 'rp-canvas-link rp-check-link';
+  a.href = check.link.url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.textContent = `${check.link.label || 'Design board'} ↗`;
+  a.title = check.link.url;
+  return a;
+}
+
+/** "Agent verified 3 Nov" (or "Agent: failed"), with the agent's note as its tooltip. */
+export function agentBadge({ agentVerified: av }) {
+  const failed = av.result === 'fail';
+  const when = new Date(av.at);
+  const short = isNaN(when) ? '' : ' ' + when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const badge = document.createElement('span');
+  badge.className = 'rp-check-agent' + (failed ? ' rp-check-agent-fail' : '');
+  badge.textContent = failed ? 'Agent: failed' : `Agent verified${short}`;
+  badge.title = av.note;
+  return badge;
 }
 
 /** "/evidence/<rel>" with each path segment encoded. */
