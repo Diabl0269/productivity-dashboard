@@ -32,6 +32,7 @@ test('a failed source keeps its old messages and says so', () => {
 });
 
 test('not connected, stale and no check time each give one line', () => {
+  assert.deepEqual(run({ youtube: source([], { ok: false, checkedAt: null }) }).notes, ['YouTube has not been checked yet.']);
   assert.equal(run({ youtube: { name: 'YouTube', connected: false, ok: false } }).notes.length, 1);
   assert.deepEqual(run({ youtube: source([], { connected: false, ok: false }) }).notes, ['YouTube is not connected yet, so its messages are not checked.']);
   assert.deepEqual(run({ youtube: source([], { checkedAt: '2026-11-03T12:00:00Z' }) }).notes, ['YouTube was last checked 2 days ago.']);

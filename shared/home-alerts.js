@@ -51,6 +51,7 @@ function sourceNote(src, name, maxAgeMin, now) {
   if (src.connected === false) return `${name} is not connected yet, so its messages are not checked.`;
   if (src.ok !== true) {
     const why = oneLine(src.error, 160).replace(/[.\s]+$/, '');
+    if (!why && !age) return `${name} has not been checked yet.`;
     return `${name} could not be checked${why ? `: ${why}` : ''}.${age ? ` Showing what was known ${age} ago.` : ''}`;
   }
   if (!maxAgeMin) return null;
