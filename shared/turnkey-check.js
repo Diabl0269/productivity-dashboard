@@ -7,6 +7,8 @@
  *   - AI ticket (label `ai` on it or its epic): every check carries the project or the audio the AI made.
  *   - Every check, in every repo, carries a clip, a still or audio, or a no-video reason; on a ui, website,
  *     frontend or AI ticket a reason shaped "nothing to see" is refused.
+ *   - FRO3104: a check about motion (same tickets) carries a clip (audio: a sound check, exempt); no no-video reason may
+ *     point at another clip.
  *   - Every check was tried by the session (agentVerified, `--check-verify N=<how>`) or is Tal's own judgement
  *     (a taste question: phrased as a question, a `taste:` line, audio to hear, or names taste, hearing,
  *     hardware or consent), so only taste reaches Tal.
@@ -18,6 +20,13 @@ import { openCheckEntries } from './check-entries.js';
 
 // FRO2829: "nothing in the app to see", "nothing here to look at" too (a few words between "nothing" and "to").
 export const NOTHING_TO_SEE_RE = /\bnothing (?:(?:[\w-]+ ){0,4}to (?:see|show|look at|watch|film)|visible|visual|on (?:the )?screen)\b|\bno (?:visible|visual|ui|screen|on-screen) (?:change|difference)s?\b|\bnot (?:a )?visual\b|^\s*(?:n\/?a|none|-)\s*\.?\s*$/i;
+// FRO3104: a check about motion carries its own clip. Case-sensitive on text without quoted labels, so "Move to folder" and
+// the "Glide" knob are not motion; a bare "move", "fade", "grow", "shrink" or "step" counts only after
+// "does/do/watch/see".
+const MOTION_RE = /\b(?:(?:glid(?:es?|ed|ing)|slid(?:es?|ing)|fad(?:es|ed|ing)|mov(?:es|ing)|smooth(?:ly|er)?|animat(?:es?|ed|ing|ions?)|grow(?:s|ing)|shrink(?:s|ing)|cross-?fad(?:es?|ed|ing)|stepping)\b(?!\s+(?:knob|button|toggle|control|slider|menu|tool|handle|amount|setting)\b)|(?:[Dd]o(?:es)?|[Ww]atch|[Ss]ee)\b[^.?!]{0,60}?(?<!you )(?<!to )\b(?:move|fade|grow|shrink|step (?:smoothly|along|through|across|from|between|up|down))\b(?!\s+(?:knob|button|toggle|control|slider|menu|tool|handle|amount|setting|curve|length|time)\b)|(?:[Tt]he fade(?![- ](?:in|out))|fade[- ](?:in|out))\b(?!\s+(?:knob|button|toggle|control|slider|menu|tool|handle|amount|setting|curve|length|time)\b))/;
+const QUOTED_LABEL_RE = /(?<!\w)['\u2018"\u201c][^'\u2019"\u201d]{2,40}['\u2019"\u201d]/g;
+// FRO3104: a no-video reason that points at some other clip ("the short's re-capture is the video") is not a reason.
+const OTHER_CLIP_RE = /\b(?:is|serves as|counts as|used as) the (?:video|clip)\b(?!['\u2019]s|\s+(?:file|length|name|path|size|count|frame))|(?<!\bto )\bsee (?:the|that|my)\b[^.;,:]{0,30}\b(?:video|clip)\b|\b(?:(?:other|another|previous) (?:check|short|ticket)(?:['\u2019]s)?|short(?: \d+)?['\u2019]s|check #?\d+['\u2019]s|[A-Z]{2,6}\d+(?:#\d+)?['\u2019]s) (?:video|clip|recording)\b|\bsame (?:video|clip|recording) as (?:check\b|the (?:other|previous|first)\b|[A-Z]{2,6}\d)|\bshort(?: \d+)? (?:video|clip|recording) shows\b|\b(?:video|clip) (?:on|of|from) (?:check #?\d|the (?:other|previous|first) check)/i;
 const TAL_ONLY_RE = /needs-tal|taste|\bhear|\blisten|\bby ear|hardware|consent|\bsounds?\b|\b(?:microphone|headphones|airpods|bluetooth|midi (?:controller|keyboard))\b/i;
 const QUESTION_RE = /\?\s*$/;
 
@@ -64,6 +73,10 @@ export function turnkeyCheckProblems(items, ctx = {}) {
     }
     if (!c.video && !c.image && !c.audio && !c.noVideo) {
       out.push(`${head}: no clip or still: attach --check-video ${n}=<mark clip>, --check-image ${n}=<still> or --check-audio ${n}=<label>=<wav>, or say why there is nothing to see with --check-no-video ${n}=<reason>`);
+    } else if (c.noVideo && OTHER_CLIP_RE.test(c.noVideo)) {
+      out.push(`${head}: "${c.noVideo}" points at another clip: each check carries its own (--check-video ${n}=<mark clip>)`);
+    } else if (visual && !c.video && !c.audio && MOTION_RE.test(String(c.text || '').replace(QUOTED_LABEL_RE, ''))) {
+      out.push(`${head}: a check about motion carries its own clip: a still or a no-video reason cannot show it (--check-video ${n}=<mark clip>)`);
     } else if (c.noVideo && visual && NOTHING_TO_SEE_RE.test(c.noVideo)) {
       out.push(`${head}: "${c.noVideo}" is not a reason on a ui, website or AI ticket: film it or attach a still (--check-video / --check-image ${n}=<path>)`);
     }

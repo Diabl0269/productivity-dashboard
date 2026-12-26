@@ -310,3 +310,33 @@ test('BAC204: two labelled clips are two attachments, so "ours then the real ref
     '--check-audio', '1=ours=T/song.wav', '--check-audio', '1=real owl=T/real.wav', '--check-project', `1=${P}`], home);
   assert.equal(r.status, 0, r.stderr);
 });
+
+// FRO3104: a check about motion carries its own clip; a reason that points at another clip is no reason.
+test('turnkey rules (pure): motion needs a clip, another clip is not a reason', () => {
+  const ui = { labels: ['ui'] };
+  const probs = (c, ctx = ui) => turnkeyCheckProblems([{ agentVerified: { result: 'pass', note: 'ran it' }, ...c }], ctx);
+  const demo = 'Press Play and watch the Talk card: does the morph cursor glide between the vowel dots, and the response curve move, smoothly enough for the short?';
+  assert.match(probs({ text: demo, noVideo: 'The short 16 re-capture made with this build is the video' })[0], /points at another clip/);
+  for (const text of [demo, 'The card slides open', 'Does the panel move left?', 'The list grows as you type',
+    'Is the dot stepping between slots?', 'Does the marker step through the slots?', 'The hint fades away', 'Watch the cursor move between the dots: is it calm?', 'Is the fade on the hint calm?', 'Does the hint fade out?', 'Do the panels cross-fade?', 'Does the card grow as you type?', 'Is the ring animation calm?']) {
+    assert.match(probs({ text, noVideo: 'reads a number in the log' })[0], /about motion/, text);
+    assert.match(probs({ text, image: 'a.png' })[0], /about motion/, text);
+    assert.deepEqual(probs({ text, video: 'a.mp4' }), [], text);
+  }
+  for (const text of ['Is Move to folder in the menu clear?', 'Is step 2 of the guide clear?', 'Are the 16 steps readable?',
+    'Is the drum step lit?', 'Is the slider readable?', 'Is the Glide knob readable?', "Is the 'Slides' tab clear?",
+    'Move the fader: is the readout clear?', 'Is the item that removes a track clear?',
+    'Does the fade handle read clearly?', 'Shrink the window: is everything readable?', 'Does the readout stay readable while you move the fader?']) {
+    assert.deepEqual(probs({ text, image: 'a.png' }), [], text);
+  }
+  assert.deepEqual(probs({ text: 'Does the pitch glide smoothly?', audio: 'a.wav' }), [], 'a sound check');
+  assert.deepEqual(probs({ text: demo, image: 'a.png' }, { labels: [], project: 'backend' }), [], 'not a visual ticket');
+  for (const noVideo of ["see the short's clip", "the other check's video", 'The re-capture is the video',
+    'same clip as check 1', "FRO1's clip", 'the short 16 video shows it']) {
+    assert.match(probs({ text: 'Is the count right?', noVideo }, { labels: [], project: 'backend' })[0], /points at another clip/, noVideo);
+  }
+  for (const noVideo of ['the clip would not record', 'nothing to see in a video', 'a number, still image of the page', 'the clip name is in the log',
+    'the same as the clip would not record', 'see the log: a number, not a clip', 'the number is the clip\'s length']) {
+    assert.deepEqual(probs({ text: 'Is the count right?', noVideo }, { labels: [], project: 'backend' }), [], noVideo);
+  }
+});
