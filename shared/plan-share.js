@@ -17,7 +17,20 @@ const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const r2 = (n) => Math.round(n * 100) / 100;
 
 /**
- * Distinct hits over all sessions, oldest first: [{kind, atMs, resetsAtMs|null, lostMin|null}].
+ * Whether a usage reading (metrics/usage-override.json: { pct, pct5h, at, setAt }) shows that `hit` was lifted:
+ * it was taken after the hit's last sighting and its matching percent (weekly: pct, session: pct5h) is under 100.
+ * That is how an early limit reset shows up: the recorded hit still names the old reset time.
+ */
+export function hitLifted(hit, reading, nowMs) {
+  const t = Date.parse(reading?.at ?? reading?.setAt);
+  if (!Number.isFinite(t) || t > nowMs || !(t > (hit.lastAtMs ?? hit.atMs))) return false;
+  const pct = hit.kind === 'weekly' ? reading.pct : reading.pct5h;
+  return Number.isFinite(pct) && pct < 100;
+}
+
+/**
+ * Distinct hits over all sessions, oldest first: [{kind, atMs, lastAtMs, resetsAtMs|null, lostMin|null}].
+ * `atMs` is the first sighting, `lastAtMs` the latest one.
  * The same hit seen by several sessions (parallel sessions share a limit) is deduped by `resetsAt`, or by
  * `at` within 1 hour when either side has no reset time; the longest `lostMin` is kept.
  */
@@ -36,7 +49,8 @@ export function distinctHits(sessions) {
   for (const h of all) {
     const dup = out.find((o) => o.kind === h.kind
       && (o.resetsAtMs !== null && h.resetsAtMs !== null ? o.resetsAtMs === h.resetsAtMs : Math.abs(o.atMs - h.atMs) < HOUR));
-    if (!dup) { out.push({ ...h }); continue; }
+    if (!dup) { out.push({ ...h, lastAtMs: h.atMs }); continue; }
+    dup.lastAtMs = h.atMs; // oldest first, so this is the latest
     if (h.lostMin !== null && (dup.lostMin === null || h.lostMin > dup.lostMin)) dup.lostMin = h.lostMin;
     if (dup.resetsAtMs === null) dup.resetsAtMs = h.resetsAtMs;
   }

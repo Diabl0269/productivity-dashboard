@@ -46,6 +46,7 @@ export default async function usageCmd(argv) {
   print(`  ${m.source === 'set by you' ? `set by you at ${hm(Date.parse(m.setAt))}` : m.source === 'read from Claude' ? `read from Claude at ${hm(Date.parse(m.setAt))}` : m.source === 'estimated' ? 'estimated from cost this week and the calibrated limit' : 'no percent'}; as of ${hm(Date.parse(m.asOf))}${m.capped ? ' (capped: run ch metrics collect)' : ''}`);
   print(`  cost this week ${fmtMoney(m.costThisWeekUSD)} at API prices${m.weekUSD ? ` of about ${fmtMoney(m.weekUSD)}` : ''}; the week resets ${resetLabel(Date.parse(m.resetsAt))}`);
   print(`  ${paceSentence(m)}`);
+  if (m.limitHitNote) print(`  ${m.limitHitNote}`);
   for (const d of m.perDay) print(`  ${d.date}  ${fmtMoney(d.usd)}`);
   for (const e of m.perEpic) print(`  epic ${e.id}  ${fmtMoney(e.usd)}${e.title ? `  ${e.title}` : ''}`);
   for (const r of m.perRunning) print(`  running ${r.ticketId || r.sessionId.slice(0, 8)}  ${fmtMoney(r.usd)}`);

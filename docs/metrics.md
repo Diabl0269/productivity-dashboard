@@ -53,6 +53,17 @@ echo "$input" | ch metrics usage --from-claude >/dev/null 2>&1 &
 
 The statusline refreshes while a session is active, so the reading stays under 15 minutes old during work.
 
+### Early limit reset
+
+A recorded limit hit still names the old reset time after the limit is reset early. A reading in
+`usage-override.json` taken after the hit (`at`, else `setAt`) with the matching percent under 100 (weekly hit:
+`pct`, session hit: `pct5h`) lifts it (`hitLifted` in `shared/plan-share.js`):
+
+- `ch tasks next-start` no longer waits on that hit. A `limit` gate in the dispatcher's `tick.json` still wins. Its
+  pace stop uses the meter's percent, as the dispatcher does, not the whole week's dollars.
+- The usage meter counts the pace from the last weekly hit of the week instead of the scheduled week start, and
+  says the limit was reset early. The percent and the dollar totals are unchanged.
+
 ## Config (`config.json`, all optional)
 
 ```json

@@ -1,8 +1,8 @@
 /**
  * cli/lib/next-start-inputs.js: read everything shared/next-start.js needs from disk (read-only, no tasks lock,
  * safe in the long-running server): the tracker, $CH_HOME/autorun.json and autorun.off, the dispatcher's
- * tick.json (live runs and last tick, written by scripts/autorun/dispatch.mjs in the suite repo), spend since
- * the last weekly reset and the usage-limit hits from the metrics store.
+ * tick.json (live runs and last tick, written by scripts/autorun/dispatch.mjs in the suite repo), the usage
+ * meter (spend and percent of the week), the usage reading and the usage-limit hits from the metrics store.
  *   nextStartNow({ now?, overrides? }) -> computeNextStart result
  */
 import fs from 'node:fs';
@@ -15,7 +15,19 @@ import { normalizeTasksDoc } from './schema.js';
 import { distinctHits } from '../../shared/plan-share.js';
 import { reviewQueue } from '../../shared/review.js';
 import { computeNextStart, DEFAULT_TICK_MIN } from '../../shared/next-start.js';
-import { lastWeeklyReset } from '../../shared/weekly-reset.js';
+import { readUsageOverride } from './usage-override.js';
+
+/**
+ * The week's spend and limit in API dollars for the pace stop, so that spend / limit is the usage meter's
+ * percent. Same rule as the dispatcher's weekLimitUSD (suite scripts/autorun/gates.mjs): the meter's percent
+ * beats the calibrated limit (after an early reset the whole week's dollars say nothing about the percent),
+ * and a real 0% with spend already this week reads as under 1% used.
+ */
+export function paceFromMeter(meter) {
+  const pct = meter?.pctUsed, cost = meter?.costThisWeekUSD || 0, calibrated = meter?.weekUSD || null;
+  if (!Number.isFinite(pct) || pct < 0 || !(cost > 0)) return { weekCostUSD: cost, weekUSD: calibrated };
+  return { weekCostUSD: cost, weekUSD: pct > 0 ? cost / (pct / 100) : Math.max(calibrated || 0, cost * 200) };
+}
 
 function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
@@ -53,15 +65,11 @@ export async function nextStartNow({ now = Date.now(), overrides = {} } = {}) {
   // A tick file older than two intervals means the dispatcher is not running: its live list is stale.
   const fresh = lastTickMs !== null && now - lastTickMs < 2 * tickMin * 60e3;
 
-  let weekCostUSD = 0;
-  let weekUSD = null;
+  let pace = { weekCostUSD: 0, weekUSD: null };
   const weeklyReset = metricsConfig().weeklyReset;
   try {
-    const { loadMetricsPayload } = await import('../commands/metrics.js');
-    const hours = Math.max(1, Math.ceil((now - lastWeeklyReset(now, weeklyReset)) / 3600e3));
-    const p = loadMetricsPayload({ since: `${hours}h`, now, costLimit: Infinity });
-    weekCostUSD = p.costs?.total?.costUSD || 0;
-    weekUSD = p.costs?.limits?.weekUSD || null;
+    const { usageNow } = await import('./usage-live.js');
+    pace = paceFromMeter(await usageNow({ now }));
   } catch { /* no metrics yet: no pace stop */ }
 
   let limitHits = [];
@@ -77,8 +85,8 @@ export async function nextStartNow({ now = Date.now(), overrides = {} } = {}) {
     lastTickMs: fresh ? lastTickMs : null,
     tickGate: fresh && tick.gate && typeof tick.gate === 'object' ? tick.gate : null,
     tickMin,
-    weekCostUSD,
-    weekUSD,
+    ...pace,
+    usageReading: readUsageOverride(),
     weeklyReset,
     reviewCount: reviewQueue(doc).length,
     limitHits,
