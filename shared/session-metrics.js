@@ -12,7 +12,7 @@ const BRANCH_RE = /(?:^|[^a-z])([a-z]{2,5}\d+)(?![a-z0-9])/i;
 const SHIP_RE = /\/ship-task\b[\s\S]{0,80}?\b([A-Za-z]{2,5}\d+)\b/;
 const ARGS_RE = /<command-args>\s*([A-Za-z]{2,5}\d+)\b/;
 
-const NOTES_RE = /^\s*autorun\s+notes\s+([A-Za-z]{2,5}\d+)\b/i;
+const NOTES_RE = /^\W*autorun\s+notes\s+([A-Za-z]{2,5}\d+)\b/i;
 /** The ticket a notes run ("autorun notes AGE54 <date>") belongs to, or null: it is charged there, never to tickets it touches. */
 export function notesTicketFrom(title) {
   const m = title ? NOTES_RE.exec(String(title)) : null;
@@ -44,7 +44,7 @@ export function ticketFrom({ title, branch, firstPrompt } = {}) {
 }
 
 const ID_RE = /[A-Za-z]{2,5}\d+/g;
-const RUN_TITLE_RE = /^\s*autorun\s+((?:[A-Za-z]{2,5}\d+)(?:\s+[A-Za-z]{2,5}\d+)*)/i;
+const RUN_TITLE_RE = /^\W*autorun\s+((?:[A-Za-z]{2,5}\d+)(?:\s+[A-Za-z]{2,5}\d+)*)/i;
 const BATCH_PROMPT_RE = /\/ship-task\s+(?:<[^>]*>\s*)?([A-Za-z]{2,5}\d+)\s+auto((?:\s+[A-Za-z]{2,5}\d+)+)/;
 
 /**
