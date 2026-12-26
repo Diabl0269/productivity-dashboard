@@ -12,7 +12,7 @@
  * estimate (cost this week / weekUSD) unless the owner set it by hand (`override`, from `ch metrics usage --set`).
  */
 import { lastWeeklyReset, WEEK_MS } from './weekly-reset.js';
-import { hitLifted } from './plan-share.js';
+import { hitLifted, READING_SKEW_MS } from './plan-share.js';
 
 const HOUR = 3600e3;
 /** The override's `source` for a percent read from Claude itself (`ch metrics usage --from-claude`), and how long it stays current. */
@@ -74,7 +74,7 @@ function ticketsOf(s) {
 function activeOverride(override, nowMs, weekStart) {
   if (!override || !Number.isFinite(override.pct)) return null;
   const setAt = Date.parse(override.setAt);
-  if (!Number.isFinite(setAt) || setAt > nowMs) return null;
+  if (!Number.isFinite(setAt) || setAt > nowMs + READING_SKEW_MS) return null;
   // A reading taken from Claude (AGE201) only counts while fresh; a stale one falls back to the labelled estimate.
   if (override.source === FROM_CLAUDE && nowMs - setAt > FRESH_MS) return null;
   const resetsAt = override.resetsAt ? Date.parse(override.resetsAt) : NaN;
