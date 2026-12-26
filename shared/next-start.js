@@ -12,6 +12,7 @@ import { openEpicReadiness, autoQueueOrder, unrunnableBlockers, blockerWarningTe
 import { DEFAULT_MACHINE_CAP } from './run-plan.js';
 import { normalizeSettings } from './autorun-settings.js';
 import { nextWeeklyReset } from './weekly-reset.js';
+import { hitLifted } from './plan-share.js';
 
 export const DEFAULT_TICK_MIN = 30;
 const BATCH_MAX = 4;
@@ -56,6 +57,8 @@ export function formatWhen(ms, nowMs) {
  * @param {number} [input.weekUSD]      the plan's weekly limit in API-price dollars (null = unknown, no pace stop)
  * @param {number} [input.reviewCount]  cards waiting in Ready for review
  * @param {{kind: string, resetsAtMs: number|null}[]} [input.limitHits]  plan-share distinctHits()
+ * @param {object|null} [input.usageReading]  metrics/usage-override.json: a reading newer than a hit can show it lifted
+ *                                             (an early limit reset); a lifted hit holds nothing
  * @param {number|null} [input.lastTickMs]  when the dispatcher last ran
  * @param {object|null} [input.tickGate]  the last tick's `gate` from tick.json ({ name, until, ... }, AGE207): a 'limit'
  *                                         gate's `until` is what the dispatcher itself holds to, so it wins over limitHits
@@ -68,7 +71,7 @@ export function formatWhen(ms, nowMs) {
 export function computeNextStart(input) {
   const {
     doc, now, liveEpics = [], manualBusy = 0, off = false, weekCostUSD = 0, weekUSD = null,
-    reviewCount = 0, limitHits = [], lastTickMs = null, tickMin = DEFAULT_TICK_MIN, machineCap = DEFAULT_MACHINE_CAP, weeklyReset,
+    reviewCount = 0, limitHits = [], usageReading = null, lastTickMs = null, tickMin = DEFAULT_TICK_MIN, machineCap = DEFAULT_MACHINE_CAP, weeklyReset,
   } = input;
   const s = normalizeSettings(input.settings);
   const none = reason => ({ next: null, reason, line: `Next start: none, ${reason}` });
@@ -87,7 +90,7 @@ export function computeNextStart(input) {
   // When does the gate open? (null = only when something you or a run does changes)
   let gateOpensMs = null;
   let gate = null;
-  const activeHit = (limitHits || []).filter(h => h.resetsAtMs && h.resetsAtMs > now).sort((a, b) => b.resetsAtMs - a.resetsAtMs)[0];
+  const activeHit = (limitHits || []).filter(h => h.resetsAtMs && h.resetsAtMs > now && !hitLifted(h, usageReading, now)).sort((a, b) => b.resetsAtMs - a.resetsAtMs)[0];
   const tg = input.tickGate;
   const tickLimitMs = tg && tg.name === 'limit' ? Date.parse(tg.until) : NaN;
   if (Number.isFinite(tickLimitMs) && tickLimitMs > now) {

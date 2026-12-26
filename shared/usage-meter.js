@@ -12,6 +12,7 @@
  * estimate (cost this week / weekUSD) unless the owner set it by hand (`override`, from `ch metrics usage --set`).
  */
 import { lastWeeklyReset, WEEK_MS } from './weekly-reset.js';
+import { hitLifted } from './plan-share.js';
 
 const HOUR = 3600e3;
 /** The override's `source` for a percent read from Claude itself (`ch metrics usage --from-claude`), and how long it stays current. */
@@ -108,9 +109,14 @@ export function computeUsageMeter({
   const running = [];
   let cost = 0;
   let lastSpendMs = 0;
+  let lastHitMs = 0; // the last weekly limit hit recorded this week
   let costSinceSet = 0;
   for (const s of sessions) {
     if (s.api) continue; // billed to an api key: it never used the plan's quota
+    for (const h of s.limitHits || []) {
+      const at = Date.parse(h.at);
+      if (h.kind === 'weekly' && at >= startMs && at <= nowMs && at > lastHitMs) lastHitMs = at;
+    }
     const endMs = Date.parse(s.end);
     if (Number.isFinite(endMs) && endMs + HOUR < startMs && !live.has(s.sessionId)) continue;
     const { out, total } = pieces(s, startMs, nowMs, toEdge);
@@ -136,8 +142,16 @@ export function computeUsageMeter({
 
   // A hit that work carried on past (spend recorded over 30 minutes after it) is not blocking: it only gets a note.
   let hitNote = null;
-  if (limitHit && lastSpendMs > limitHit.atMs + 30 * 60e3) {
+  if (limitHit && lastSpendMs > (limitHit.lastAtMs ?? limitHit.atMs) + 30 * 60e3) {
     hitNote = `A ${limitHit.kind} limit was hit on ${DAY_NAMES[new Date(limitHit.atMs).getDay()]}, work continued after it.`;
+    limitHit = null;
+  }
+
+  // A weekly hit followed by a reading under 100 means the limit was reset early, at or after that hit: the
+  // percent restarted from 0 there, so the pace counts from it. Only when the shown percent is that reading.
+  const resetEarlyMs = lastHitMs && ov && hitLifted({ kind: 'weekly', atMs: lastHitMs }, ov, nowMs) ? lastHitMs : null;
+  if (resetEarlyMs) {
+    hitNote = `The weekly limit was reset early on ${SHORT_DAYS[new Date(resetEarlyMs).getDay()]}; the pace counts from then.`;
     limitHit = null;
   }
 
@@ -186,11 +200,13 @@ export function computeUsageMeter({
   }
   if (pctUsed !== null) pctUsed = r1(Math.min(100, Math.max(0, pctUsed)));
 
-  // Pace: the week so far, straight on to the reset.
-  const elapsed = Math.max(nowMs - startMs, HOUR);
+  // Pace: the week so far (or the time since an early reset), straight on to the reset.
+  const elapsed = Math.max(nowMs - (resetEarlyMs ?? startMs), HOUR);
   const pace = { projectedPctAtReset: null, reachesLimitAt: null };
   if (pctUsed !== null && pctUsed > 0) {
-    pace.projectedPctAtReset = r1(pctUsed * (WEEK_MS / elapsed));
+    pace.projectedPctAtReset = r1(resetEarlyMs
+      ? pctUsed + pctUsed * (Math.max(0, resetsMs - nowMs) / elapsed)
+      : pctUsed * (WEEK_MS / elapsed));
     if (pctUsed < 100 && pace.projectedPctAtReset > 100) {
       const at = nowMs + (elapsed * (100 - pctUsed)) / pctUsed;
       if (at < resetsMs) pace.reachesLimitAt = new Date(at).toISOString();
