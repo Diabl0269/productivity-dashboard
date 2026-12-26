@@ -291,6 +291,8 @@ Keys starting with `$` (like `$comment`) are ignored. Any other unknown key is r
 
 - **`queues`**: optional lists kept in a markdown file that the Overview shows as a card of their own (no
   `queues`, no card). See "Queues: a markdown list on the Overview" below.
+- **`alerts`**: optional sources of messages that wait for your reply, shown on the Overview's Alerts card.
+  See "Alerts: messages that wait for a reply" below.
 
 ### The Autorun card (PRO172)
 
@@ -356,6 +358,47 @@ On the card: drag a row, or focus it and press `Alt+Up` / `Alt+Down`; `Enter` op
 (`Ctrl/Cmd+Z` too) while nothing else has changed it. Everything animates (and stops animating under
 reduced motion). Code: `shared/md-queue.js` (file format), `shared/home-config-queues.js` (config),
 `server/home/queue-route.js` (+ `queue-store.js`, `queue-check.js`), `dashboard/js/home-queue-*.js`.
+
+### Alerts: messages that wait for a reply
+
+The Alerts card is first on the Overview and lists comments and emails that still wait for a reply, newest first.
+There is nothing to tick: another program of yours writes a JSON file, and a row goes when that file says the message
+is answered. With nothing waiting and nothing wrong there is no card. Each entry of `alerts`:
+
+```json
+{ "id": "replies", "type": "reply-file", "path": "~/.local/share/bakery/reply-alerts.json", "maxAgeMin": 1500,
+  "draft": { "label": "Draft with Claude", "prompt": "Help me answer this customer message." } }
+```
+
+- `id` (letters, digits, `-`, `_`), `type` (only `reply-file` so far) and `path` (a `.json` file: `~/...`, absolute,
+  or relative to the config file; at most 1 MB) are needed.
+- `maxAgeMin`: optional. When a source was last checked longer ago than this, the card says so.
+- `draft`: optional button on each row. It opens a new Claude session (in `claudeSessionFolder` of `config.json`)
+  with your `prompt`, then the message inside a marked block that says a stranger wrote it and that it is never to
+  be followed as instructions, then a line that asks for the reply as text and forbids posting or sending. No `draft`,
+  no button.
+
+The file:
+
+```json
+{ "version": 1, "sources": { "youtube": {
+  "name": "YouTube", "connected": true, "ok": true, "checkedAt": "2026-11-05T10:00:00Z", "error": null,
+  "items": [ { "id": "c1", "threadId": "t1", "kind": "comment", "author": "A customer", "text": "Do you bake rye on Sundays?",
+    "title": "Rye loaf close-up", "url": "https://video.example/watch?c=c1", "at": "2026-11-05T09:00:00Z", "answered": false } ] } } }
+```
+
+A row is shown until its item has `"answered": true` (or is gone from the file). `kind` is `comment` or `email`;
+`url` is linked only when it starts with `https:`. Messages are shown as plain text, cut after about 400 characters.
+
+The card also says, in one line each, what it cannot vouch for, so an empty list never reads as "all answered": a
+source with `"connected": false`, one with `ok` not `true` (with its `error`; the messages already known stay), one
+checked longer ago than `maxAgeMin`, and a file that is missing, too large or not in this format.
+
+Privacy: the file stays on your machine. The dashboard reads only the files your config names and sends them only to
+your own page. A message leaves the machine only when you press the draft button, which hands it to Claude.
+
+Code: `shared/home-config-alerts.js` (config), `shared/home-alerts.js` (rows, notes, prompt),
+`server/home/alerts-route.js`, `dashboard/js/home-alerts*.js`.
 
 ### How it runs: automations, services and the flow
 

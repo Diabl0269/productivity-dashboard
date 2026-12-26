@@ -1,0 +1,73 @@
+/**
+ * `alerts` of home.config.json (pure): sources of things that wait for the owner, shown on the Overview's Alerts
+ * card (shared/home-alerts.js builds the rows). Problems come back as plain-words lines in `errors`; a bad or
+ * duplicate entry is skipped, a bad optional key is left out.
+ *
+ * Each source: { id, type, path, maxAgeMin, draft }
+ *   type       which kind of source it is; TYPES below is the table ("reply-file": messages waiting for a reply)
+ *   path       .json file another program writes: "~/...", absolute, or relative to the config file
+ *   maxAgeMin  optional: say so when the file's last check is older than this many minutes
+ *   draft      optional { label, prompt }: a button on each row that opens a Claude session with the prompt
+ */
+
+import { isPlainObject, shown, str, id as checkId, unknownKeys, objList, problem } from './home-config-check.js';
+
+const DRAFT_KEYS = ['label', 'prompt'];
+export const DEFAULT_DRAFT_LABEL = 'Draft with Claude';
+export const MAX_DRAFT_LABEL = 40;
+export const MAX_DRAFT_PROMPT = 4000;
+
+const goodPath = p => typeof p === 'string' && !!p.trim() && !p.includes('\0') && /\.json$/i.test(p) && !/^~(?![/\\])/.test(p);
+
+function normDraft(a, where, errors) {
+  const v = a.draft;
+  if (v === undefined || v === null) return null;
+  if (!isPlainObject(v)) { problem(errors, where, 'draft', 'should be an object with "prompt"', v); return null; }
+  unknownKeys(v, DRAFT_KEYS, `${where} > draft`, errors);
+  const prompt = str(v, 'prompt', `${where} > draft`, errors).trim();
+  if (!prompt) { errors.push(`${where}: "draft" needs a "prompt", so there is no draft button.`); return null; }
+  if (prompt.length > MAX_DRAFT_PROMPT) errors.push(`${where}: the draft "prompt" is longer than ${MAX_DRAFT_PROMPT} characters; the rest is cut off.`);
+  const label = str(v, 'label', `${where} > draft`, errors).trim();
+  return { label: label.slice(0, MAX_DRAFT_LABEL) || DEFAULT_DRAFT_LABEL, prompt: prompt.slice(0, MAX_DRAFT_PROMPT) };
+}
+
+function normReplyFile(a, where, errors) {
+  if (!goodPath(a.path)) {
+    errors.push(`${where}: "path" should be a .json file ("~/...", absolute, or relative to this file), got ${shown(a.path)}; skipped.`);
+    return null;
+  }
+  let maxAgeMin = null;
+  if (a.maxAgeMin !== undefined && a.maxAgeMin !== null) {
+    if (typeof a.maxAgeMin === 'number' && Number.isFinite(a.maxAgeMin) && a.maxAgeMin > 0) maxAgeMin = a.maxAgeMin;
+    else problem(errors, where, 'maxAgeMin', 'should be a number of minutes above 0; it is ignored', a.maxAgeMin);
+  }
+  return { path: a.path, maxAgeMin, draft: normDraft(a, where, errors) };
+}
+
+/** type -> { keys beyond id and type, norm(raw, where, errors) -> the source's own fields, or null to skip }. */
+const TYPES = {
+  'reply-file': { keys: ['path', 'maxAgeMin', 'draft'], norm: normReplyFile },
+};
+
+/** @returns {object[]} the usable alert sources */
+export function normAlerts(raw, errors) {
+  const seen = new Set();
+  return objList(raw, 'alerts', '', errors).map((a, i) => {
+    const at = `alerts[${i}]`;
+    if (!isPlainObject(a)) { errors.push(`${at}: should be an object with "id", "type" and "path", got ${shown(a)}; skipped.`); return null; }
+    const aid = checkId(a, at, errors);
+    if (aid === null) return null;
+    const where = `alert source "${aid}"`;
+    if (seen.has(aid)) { errors.push(`${where}: the id is used twice; the second one is skipped.`); return null; }
+    if (!Object.prototype.hasOwnProperty.call(TYPES, a.type)) {
+      errors.push(`${where}: "type" should be one of ${Object.keys(TYPES).join(', ')}, got ${shown(a.type)}; skipped.`);
+      return null;
+    }
+    const type = TYPES[a.type];
+    unknownKeys(a, ['id', 'type', ...type.keys], where, errors);
+    const own = type.norm(a, where, errors);
+    if (!own) return null;
+    seen.add(aid);
+    return { id: aid, type: a.type, ...own };
+  }).filter(Boolean);
+}

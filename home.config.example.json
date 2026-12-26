@@ -115,6 +115,12 @@
       "status": { "type": "gh-workflow", "repo": "corner-bakery/bakery-site", "workflow": "CI" }
     }
   ],
+  "alerts": [
+    {
+      "id": "replies", "type": "reply-file", "path": "~/.local/share/bakery/reply-alerts.json", "maxAgeMin": 1500,
+      "draft": { "label": "Draft with Claude", "prompt": "Help me answer this customer message." }
+    }
+  ],
   "queues": [
     {
       "id": "next-bakes", "title": "Next bakes", "file": "docs/next-bakes.md", "show": 4, "dropAs": "skipped",

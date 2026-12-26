@@ -1,0 +1,32 @@
+/* Home tab — the Overview's Alerts card (js/home-alerts.js). The card is the Overview card (home-overview.css),
+   full width and first; rows are its own. base.css tokens only. */
+
+.hm-ov-grid.hm-ov-wait { visibility: hidden; } /* the first paint waits (briefly) for the alerts answer */
+
+.hm-al-card { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.hm-al-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.hm-al-note { font-size: 12.5px; line-height: 1.4; color: var(--text-secondary); overflow-wrap: anywhere; }
+.hm-al-note::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--urgency-soon); }
+
+.hm-al-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.hm-al-row { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 7px 0; }
+.hm-al-row.hm-run-leaving { overflow: hidden; } /* only the collapse needs it; else it would cut focus rings */
+.hm-al-row + .hm-al-row { border-top: 1px solid var(--border); }
+.hm-al-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 12px; color: var(--text-secondary); }
+.hm-al-who { min-width: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-al-kind { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-al-age { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
+.hm-al-text {
+  margin: 0; font-size: 13px; line-height: 1.4; color: var(--text-primary); white-space: pre-line; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+.hm-al-title { margin: 0; font-size: 12px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-al-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }
+.hm-al-open, .hm-al-draft {
+  font: inherit; font-size: 12px; line-height: 1.5; color: var(--text-primary); text-decoration: none; cursor: pointer;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 2px 11px;
+  transition: border-color var(--transition-fast);
+}
+.hm-al-open:hover, .hm-al-draft:hover { border-color: var(--text-secondary); }
+
+@media (prefers-reduced-motion: reduce) { .hm-al-open, .hm-al-draft { transition: none; } }
