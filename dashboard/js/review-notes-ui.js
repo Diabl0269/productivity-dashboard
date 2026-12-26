@@ -78,8 +78,12 @@ export function focusNoteInput(task, key) {
 /**
  * A note input row (text + kind select). Enter saves. `key` names the input so focus can
  * return to it after `onChange` re-renders.
+ *
+ * PRO245, for the Checks player: `row.note.pending()` says whether something is typed or staged and
+ * `row.note.save()` saves it, resolving false when that failed; `onEnter` takes over the Enter key;
+ * `saveOnBlur: false` leaves a draft alone when focus leaves; `live()` gives the ticket to save on now.
  */
-export function reviewNoteAddRow(task, { check, key, placeholder, label, onChange }) {
+export function reviewNoteAddRow(task, { check, key, placeholder, label, onChange, onEnter, saveOnBlur = true, live = () => task }) {
   const row = make('div', 'td-review-note-add');
   const input = make('input', 'td-review-note-input');
   input.type = 'text';
@@ -139,7 +143,7 @@ export function reviewNoteAddRow(task, { check, key, placeholder, label, onChang
   ensureDocListeners();
   const draftKey = DRAFT_PREFIX + stagedKey;
   const hint = make('span', 'td-review-note-draft-hint', 'unsaved');
-  hint.title = 'Typed but not saved yet. Press Enter, or click away, to save it as a note';
+  hint.title = saveOnBlur ? 'Typed but not saved yet. Press Enter, or click away, to save it as a note' : 'Typed but not saved yet. Press Enter to save it as a note';
   const syncHint = () => { hint.hidden = !input.value.trim(); };
   const stored = readDraft(draftKey);
   if (stored) {
@@ -161,11 +165,11 @@ export function reviewNoteAddRow(task, { check, key, placeholder, label, onChang
     });
   }
 
-  const save = async ({ refocus }) => {
+  const write = async ({ refocus }) => {
     const text = input.value.trim();
-    if (savingKeys.has(stagedKey) || (!text && !staged.length)) return;
-    savingKeys.add(stagedKey);
     try {
+      const task = live();
+      if (!task) throw new Error('NOT SAVED, the ticket is gone');
       // PRO168: a note on an archive stub goes on the full ticket (filled in place), never on the stub.
       if (isStub(task) && !await ensureFull([task.taskId])) throw new Error('NOT SAVED, could not load the archived ticket');
       const images = [];
@@ -178,22 +182,32 @@ export function reviewNoteAddRow(task, { check, key, placeholder, label, onChang
       syncHint();
       onChange?.(task);
       if (refocus) focusNoteInput(task, key);
+      return true;
     } catch (err) {
       showStatus(`Could not add note: ${err.message}`);
-    } finally {
-      savingKeys.delete(stagedKey);
+      return false;
     }
   };
+  const pending = () => !!input.value.trim() || staged.length > 0;
+  /** One save at a time per input: a second call gets the running one's answer. */
+  const save = (opts) => {
+    if (saving.has(stagedKey)) return saving.get(stagedKey);
+    if (!pending()) return Promise.resolve(true);
+    const run = write(opts).finally(() => saving.delete(stagedKey));
+    saving.set(stagedKey, run);
+    return run;
+  };
+  row.note = { pending, save: () => save({ refocus: false }) };
   input.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter') return;
+    if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
-    save({ refocus: true });
+    if (onEnter) onEnter(); else save({ refocus: true });
   });
   // Clicking or tabbing away saves what was typed. Not when focus only moves within this row
   // (the kind select, the Image button), and not while the mouse is down, so the click that
   // caused the blur (a Pass tick) lands before the re-render.
   input.addEventListener('blur', (e) => {
-    if (!input.isConnected) return; // removed by a re-render: the draft is already stored
+    if (!saveOnBlur || !input.isConnected) return; // removed by a re-render: the draft is already stored
     if (e.relatedTarget && row.contains(e.relatedTarget)) return;
     if (focusState && focusState.key === stagedKey) focusState = null;
     const attempt = () => setTimeout(() => {
@@ -213,7 +227,7 @@ export function reviewNoteAddRow(task, { check, key, placeholder, label, onChang
 }
 
 const stagedImages = new Map();
-const savingKeys = new Set();
+const saving = new Map(); // input key -> the save in flight
 
 /**
  * The note's area as a small chip that turns into a select on click.

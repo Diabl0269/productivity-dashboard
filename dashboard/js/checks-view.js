@@ -21,6 +21,8 @@ import { reviewTag } from './ask-tag-ui.js';
 import { renderFileBar, notesListWasOpen } from './run-plan-notes-bar.js';
 import { switchMainTab, activeMainTab } from './state.js';
 import { landOn } from './home-jump.js';
+import { lookCounts } from '../../shared/check-player.js';
+import { openCheckPlayer } from './checks-player.js';
 
 const LEAVE_MS = 200;
 
@@ -65,6 +67,18 @@ function itemNamed(rows, ref) {
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function setChecksStateGetter(fn) { getState = fn; }
+
+/** PRO245: what the rows and the head need to offer the player: how many looks each ticket has, and how to open it. */
+function playOf(all) {
+  const counts = lookCounts(page.doc);
+  const total = [...counts.values()].reduce((a, b) => a + b, 0);
+  const open = (scope, trigger) => {
+    // The page's order (its grouping and sort), then whatever a filter hides.
+    const ids = [...applyControls(all, tagOf).rows, ...all].filter(r => r.type === 'check').map(r => r.id);
+    openCheckPlayer({ scope, order: [...new Set(ids)], trigger, onClosed: () => redrawChecks({ focusPlay: scope || 'all' }) });
+  };
+  return { count: id => counts.get(id) || 0, total, open };
+}
 
 /** A design pick with no question open: a small card pointing at its board. */
 function renderPickCard(item) {
@@ -150,6 +164,15 @@ export function renderChecksView(opts = {}) {
     redrawChecks({ focusSwitch: true });
   });
   headRow.append(heading, switchGroup(sw, finishedCount(page.doc), hide));
+  const play = playOf(rows);
+  if (play.total) {
+    const all = el('button', 'ck-play-all', `Play looks (${play.total})`);
+    all.type = 'button';
+    all.dataset.ckPlay = 'all';
+    all.title = 'Go through the look checks one at a time';
+    all.addEventListener('click', () => play.open(null, all));
+    headRow.appendChild(all);
+  }
   if (layout === 'top' && rows.length) headRow.appendChild(bulkButtons(() => setAllRows(root, true), () => setAllRows(root, false)));
   root.appendChild(headRow);
   root.appendChild(el('p', 'ck-hint', 'Everything that waits for you: questions, merges, readings, picks and checks only you can tick. Finished ones wait for the next notes run.'));
@@ -180,12 +203,13 @@ export function renderChecksView(opts = {}) {
     empty.appendChild(all);
     root.appendChild(empty);
   } else if (layout === 'side') {
-    root.appendChild(renderMasterDetail({ page, rows: shown.rows, sections: shown.sections, selectedId, onSelect: (id) => { selectedId = id; }, renderItem }));
+    root.appendChild(renderMasterDetail({ page, play, rows: shown.rows, sections: shown.sections, selectedId, onSelect: (id) => { selectedId = id; }, renderItem }));
     if (previous.size && !reducedMotion()) for (const c of root.querySelectorAll('.ck-card')) if (!previous.has(c.dataset.ckCard)) fadeIn(c);
     restoreFocus(root, focus);
   } else {
     drawRows(root, shown.sections, {
       open: openRows,
+      play: play.total ? play : null,
       card: rowCard(allAskCards),
       added: (li, key) => { if (previous.size && !previous.has(key) && !reducedMotion()) fadeIn(li); },
     });
@@ -196,6 +220,8 @@ export function renderChecksView(opts = {}) {
   if (opts.focusKind) root.querySelector(`.ck-controls [data-ck-kind="${opts.focusKind}"]`)?.focus();
   if (opts.focusSwitch) root.querySelector('.ck-switch')?.focus();
   if (panel && scroll) panel.scrollTop = scroll;
+  // Back from the player: its own Play button, else the head's, else the switch (nothing left to play).
+  if (opts.focusPlay) (root.querySelector(`[data-ck-play="${CSS.escape(opts.focusPlay)}"]`) || root.querySelector('[data-ck-play="all"]') || root.querySelector('.ck-switch'))?.focus({ preventScroll: true });
   if (named) requestAnimationFrame(() => {
     const key = CSS.escape(named.key);
     const node = root.querySelector(layout === 'side' ? `.ck-card[data-ck-card="${key}"]` : `.ck-row[data-ck-id="${key}"]`);

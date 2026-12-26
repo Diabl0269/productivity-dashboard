@@ -12,7 +12,7 @@ import { unsentNotes } from '../../shared/review-notes.js';
 import { toggleTaskComplete } from './tasks-list.js';
 import { buildFreshnessNote } from './build-freshness-note.js';
 import { checkBuildChip, noProjectNote } from './check-build-ui.js';
-import { projectGroupHeader, playVideoButton, audioPlayer, evidenceUrl, openBranchButton, checkStill } from './check-evidence.js';
+import { projectGroupHeader, playVideoButton, audioPlayer, evidenceUrl, openBranchButton, checkStill, checkLink, agentBadge } from './check-evidence.js';
 import { heldPrChip } from './held-pr-ui.js';
 import { branchSiteButton } from './branch-site-ui.js';
 import { checkTicketProject, claimSiteButton } from '../../shared/branch-site-project.js';
@@ -89,29 +89,12 @@ export function renderCheckGrid(ctx, task) {
     const what = el('div', 'rp-check-what' + (c.checked ? ' rp-check-done' : ''));
     // FRO2246: ticket ids inside the check open the ticket; a design check links its board.
     appendCheckText(what, c.text || '', id => idButton(id, 'rp-link rp-review-id'), t => textWithIds(t));
-    if (c.link?.url) {
-      what.appendChild(document.createTextNode(' '));
-      const a = el('a', 'rp-canvas-link rp-check-link', `${c.link.label || 'Design board'} ↗`);
-      a.href = c.link.url;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.title = c.link.url;
-      what.appendChild(a);
-    }
+    if (c.link?.url) what.append(' ', checkLink(c));
     if (c.handedTo) {
       what.appendChild(document.createTextNode(' → '));
       what.appendChild(idButton(c.handedTo, 'rp-link rp-review-id'));
     }
-    if (c.agentVerified) {
-      const av = c.agentVerified;
-      const failed = av.result === 'fail';
-      const when = new Date(av.at);
-      const short = isNaN(when) ? '' : ' ' + when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-      what.appendChild(document.createTextNode(' '));
-      const badge = el('span', 'rp-check-agent' + (failed ? ' rp-check-agent-fail' : ''), failed ? 'Agent: failed' : `Agent verified${short}`);
-      badge.title = av.note;
-      what.appendChild(badge);
-    }
+    if (c.agentVerified) what.append(' ', agentBadge(c));
     // AGE162: a held check with no project still gets Open project (the branch's build); the chip owns it.
     const branchButton = c.heldPr && !c.project ? openBranchButton(c.heldPr, c.text) : null;
     if (branchButton) { what.appendChild(document.createTextNode(' ')); what.appendChild(branchButton); }

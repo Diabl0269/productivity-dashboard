@@ -61,6 +61,16 @@ export function flushAutoSave() {
   return autoSave();
 }
 
+/** Save now and wait for it: true once nothing is left unsaved, false when it did not get there. */
+export async function saveNow(timeoutMs = 4000) {
+  const state = getState();
+  for (const end = Date.now() + timeoutMs; state.hasChanges && Date.now() < end;) {
+    await flushAutoSave();
+    if (state.hasChanges) await new Promise(resolve => setTimeout(resolve, 150));
+  }
+  return !state.hasChanges;
+}
+
 export async function autoSave() {
   const state = getState();
   if (!state.hasChanges) return;

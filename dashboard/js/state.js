@@ -33,6 +33,10 @@ export const filePathEl = document.getElementById('filePath');
 let statusTimer = null;
 let actionUntil = 0; // while an Undo-style toast is up, a routine "Saved" must not replace it
 
+let statusMirror = null;
+/** PRO245: a modal dialog draws over the status line, so it shows the messages itself while it is open. */
+export function setStatusMirror(fn) { statusMirror = fn; }
+
 export function showStatus(msg) {
   showStatusAction(msg, { durationMs: 2000 });
 }
@@ -50,6 +54,7 @@ export function showSaved(msg) {
  */
 export function showStatusAction(msg, opts = {}) {
   const { actionLabel, onAction, durationMs = 2000 } = opts;
+  statusMirror?.(msg);
   if (!statusEl) return;
   if (statusTimer) clearTimeout(statusTimer);
 
