@@ -308,6 +308,8 @@ button.rp-chip-toggle:focus-visible { outline: 2px solid var(--accent); outline-
 
 /* AGE220: tag chips on For you cards and the filter row above the list. */
 .rp-tag-marketing { color: var(--rp-c-partial); }
+/* MAR144: a person waits for an answer, so the chip is filled, not only coloured. */
+.rp-tag-reply { color: #fff; background: #b4235a; border-color: #b4235a; font-weight: 600; }
 .rp-tag-design { color: var(--rp-c-ready); }
 .rp-tag-merge { color: var(--rp-c-review); }
 .rp-tag-taste { color: var(--rp-c-running); }

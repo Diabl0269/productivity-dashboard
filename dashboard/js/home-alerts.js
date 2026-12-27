@@ -22,8 +22,8 @@ const controlsOf = li => [...li.querySelectorAll('a[href], button')].filter(n =>
 function buildRow(p, key) {
   const li = el('li', 'hm-al-row');
   const head = el('div', 'hm-al-head');
-  const parts = { who: el('span', 'hm-al-who'), kind: el('span', 'hm-al-kind'), age: el('span', 'hm-al-age') };
-  head.append(parts.who, parts.kind, parts.age);
+  const parts = { chip: el('span', 'hm-al-chip', 'Reply'), who: el('span', 'hm-al-who'), kind: el('span', 'hm-al-kind'), age: el('span', 'hm-al-age') };
+  head.append(parts.chip, parts.who, parts.kind, parts.age);
   parts.text = el('p', 'hm-al-text');
   parts.title = el('p', 'hm-al-title');
   const actions = el('div', 'hm-al-actions');
@@ -115,6 +115,7 @@ function fillRow(li, item, alert, now) {
   li._item = item;
   li._alert = alert;
   setText(x.who, item.author);
+  x.chip.hidden = item.kind !== 'comment';
   setText(x.kind, `${item.sourceName} ${item.kind}`);
   setText(x.age, howLong(item.at, now));
   x.age.title = item.at ? new Date(item.at).toLocaleString() : '';

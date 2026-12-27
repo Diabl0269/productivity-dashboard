@@ -69,6 +69,11 @@ test('review tag: area from ticket or children, action from open checks', () => 
   assert.equal(tagOfReview({ id: 'X', checks: [] }, undefined, []).area, '');
 });
 
+test('reply is set by the caller, never derived', () => {
+  assert.equal(tagOfAsk({ tag: 'reply' }, { project: 'marketing' }).area, 'reply');
+  assert.equal(tagText({ area: 'reply', action: 'read' }).startsWith('Reply'), true);
+});
+
 test('counts and filter', () => {
   const items = [{ t: { area: 'marketing' } }, { t: { area: 'merge' } }, { t: { area: 'marketing' } }, { t: { area: '' } }];
   assert.deepEqual(tagCounts(items.map(i => i.t)).map(c => [c.slug, c.count]), [['merge', 1], ['marketing', 2]]);

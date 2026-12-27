@@ -394,8 +394,11 @@ The file:
 A row is shown until its item has `"answered": true` (or is gone from the file). `kind` is `comment` or `email`;
 `url` is linked only when it starts with `https:`. Messages are shown as plain text, cut after about 400 characters.
 
-The card also says, in one line each, what it cannot vouch for, so an empty list never reads as "all answered": a
-source with `"connected": false`, one with `ok` not `true` (with its `error`; the messages already known stay), one
+A comment row carries a filled "Reply" chip.
+
+The card also says what it cannot vouch for, so an empty list never reads as "all answered": one line naming what is
+read and what is not (sources with `"connected": false`; add `"noReader": true` for a place nothing can read, which
+is then listed as "check by hand"), and one line each for a source with `ok` not `true` (with its `error`; the messages already known stay), one
 checked longer ago than `maxAgeMin`, and a file that is missing, too large or not in this format.
 
 Privacy: the file stays on your machine. The dashboard reads only the files your config names and sends them only to
