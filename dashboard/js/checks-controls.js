@@ -167,7 +167,9 @@ export function waitedText(row) {
 
 /** An answer a run is waiting for says so while its row is still closed; null for any other row. */
 export function unblocksChip(row) {
-  return row.card?.tag?.area === 'unblocks' ? tagChip({ area: 'unblocks' }) : null;
+  // A held run and a person waiting for an answer (MAR144) show in the list too, not only on the open card.
+  const area = row.card?.tag?.area;
+  return area === 'unblocks' || area === 'reply' ? tagChip({ area }) : null;
 }
 
 export function epicChip() {
