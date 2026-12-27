@@ -3,7 +3,8 @@
  * "For you" list: an area (Marketing, Design, Merge, Taste, Account step, Unblocks a run) and an action (Watch,
  * Listen, Read, Pick, Sign in). Both are derived from the ticket and what is attached, never typed;
  * `ch tasks ask --tag <slug>` overrides the area. `unblocks` is never derived: a session sets it on a
- * question whose answer frees a ticket to run. Pure: no I/O, runs in the CLI and the dashboard.
+ * question whose answer frees a ticket to run; `reply` is never derived either: a program sets it on a question about
+ * something a person wrote to the owner and waits to be answered. Pure: no I/O, runs in the CLI and the dashboard.
  */
 
 import { isPickGate } from './pick-gate.js';
@@ -11,6 +12,7 @@ import { isPickGate } from './pick-gate.js';
 /** Areas in priority order (first match wins when several apply). */
 export const TAG_AREAS = [
   { slug: 'merge', label: 'Merge' },
+  { slug: 'reply', label: 'Reply' },
   { slug: 'account', label: 'Account step' },
   { slug: 'unblocks', label: 'Unblocks a run' },
   { slug: 'marketing', label: 'Marketing' },

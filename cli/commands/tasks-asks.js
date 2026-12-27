@@ -7,7 +7,7 @@
  *   ask-eval <id> <n> (--eval-run <url> [--eval-run-label L] | --no-eval "<why>")   add the eval run (or 'no eval ran') to an open ask (AGE244)
  *   answer <id> [<key>] <A|B|"reply"> [--done | --dismiss | --park ["reason"]] [--json]
  *   answer <id> <key> --reopen [--json]   put a dismissed / answered question back to open (PRO107)
- *   asks [--ticket ID] [--tag <area>] [--refresh] [--json]   (AGE220: area = merge, account, unblocks, marketing, design or taste)
+ *   asks [--ticket ID] [--tag <area>] [--refresh] [--json]   (AGE220: area = merge, reply, account, unblocks, marketing, design or taste)
  * Keys come from `ch tasks asks`: the ask's number, L<i> for an older Left question, W for a
  * ticket whose waitingOn names Tal. Rules and shapes: shared/asks.js.
  */

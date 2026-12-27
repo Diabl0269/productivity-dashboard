@@ -7,7 +7,9 @@
  * note, so an empty list never looks like "all answered".
  *
  * File: { version: 1, sources: { <key>: { name, connected, ok, checkedAt, error,
- *   items: [{ id, threadId, kind, author, text, title, url, at, answered }] } } }
+ *   noReader, items: [{ id, threadId, kind, author, text, title, url, at, answered }] } } }
+ *
+ * `noReader: true` (with `connected: false`) is a place that nothing can read at all, so it is checked by hand.
  */
 
 import { MAX_PROMPT_CHARS } from './claude-deeplink.js';
@@ -44,11 +46,23 @@ function ageWords(ms) {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
 
-/** The one line for a source that cannot be trusted, or null. */
+/**
+ * Which sources are read and which are not, in one line, so a place nobody reads is never silent. Null when all
+ * of them are connected (a failed or stale one has its own line).
+ */
+function coverageNote(read, unconnected, noReader) {
+  if (!unconnected.length && !noReader.length) return null;
+  const missing = [
+    unconnected.length ? `${unconnected.join(', ')} (not connected yet)` : '',
+    noReader.length ? `${noReader.join(', ')} (no reader, check by hand)` : '',
+  ].filter(Boolean).join('; ');
+  return `${read.length ? `Read: ${read.join(', ')}. ` : ''}Not read: ${missing}.`;
+}
+
+/** The one line for a connected source that cannot be trusted, or null. */
 function sourceNote(src, name, maxAgeMin, now) {
   const checked = typeof src.checkedAt === 'string' ? Date.parse(src.checkedAt) : NaN;
   const age = Number.isFinite(checked) ? ageWords(now - checked) : null;
-  if (src.connected === false) return `${name} is not connected yet, so its messages are not checked.`;
   if (src.ok !== true) {
     const why = oneLine(src.error, 160).replace(/[.\s]+$/, '');
     if (!why && !age) return `${name} has not been checked yet.`;
@@ -102,18 +116,25 @@ export function alertsModel(files, configAlerts, now, waits = []) {
     const { file } = read;
     if (!isObject(file) || file.version !== 1) { off('its file is not a version 1 alert file'); continue; }
     if (!isObject(file.sources) || !Object.keys(file.sources).length) { off('its file lists no sources'); continue; }
+    const covered = [], unconnected = [], noReader = [];
     for (const [key, src] of Object.entries(file.sources)) {
       const sourceKey = oneLine(key, 60);
       const name = (isObject(src) && oneLine(src.name, 60)) || sourceKey;
       if (!isObject(src)) { notes.push(`${name} could not be read from the alert file.`); continue; }
-      const note = sourceNote(src, name, alert.maxAgeMin, now);
+      const off = src.connected === false;
+      const note = off ? null : sourceNote(src, name, alert.maxAgeMin, now);
       if (note) notes.push(note);
       const items = Array.isArray(src.items) ? src.items : null;
-      if (!note && (!items || !items.every(isObject))) notes.push(`Some messages from ${name} could not be read.`);
+      const partial = !off && !note && (!items || !items.every(isObject));
+      if (partial) notes.push(`Some messages from ${name} could not be read.`);
+      if (off) (src.noReader === true ? noReader : unconnected).push(name);
+      else if (!note && !partial) covered.push(name);
       (items || []).forEach((raw, i) => {
         if (isObject(raw) && raw.answered !== true) rows.push(rowOf(alert.id, sourceKey, name, raw, i));
       });
     }
+    const coverage = coverageNote(covered, unconnected, noReader);
+    if (coverage) notes.push(coverage);
   }
   const time = r => (r.at ? Date.parse(r.at) : 0);
   rows.sort((a, b) => time(b) - time(a));
