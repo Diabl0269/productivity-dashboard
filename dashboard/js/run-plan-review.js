@@ -43,10 +43,15 @@ export function areaFor(ctx, task, note) {
 }
 
 /** Note rows for one place on a card (a check, or "not tied to a check"). */
-function noteCell(ctx, task, notes, { check, key, placeholder, label }) {
+function noteCell(ctx, task, notes, { check, key, placeholder, label, tick }) {
   const cell = el('div', 'rp-check-notes');
   notes.forEach(n => cell.appendChild(reviewNoteRow(task, n, { onChange: commitReviewChange, area: areaFor(ctx, task, n) })));
-  cell.appendChild(reviewNoteAddRow(task, { check, key, placeholder, label, onChange: commitReviewChange }));
+  const add = reviewNoteAddRow(task, {
+    check, key, placeholder, label, onChange: commitReviewChange,
+    // PRO251: Cmd+Enter saves first, so the ticket cannot close before the note exists; a failed save ticks nothing.
+    onSubmit: tick && (async () => { if (await add.note.save({ refocus: true })) await tick(); }),
+  });
+  cell.appendChild(add);
   return cell;
 }
 
@@ -66,8 +71,10 @@ export function renderCheckGrid(ctx, task) {
     taskId: task.taskId, checks, held: pendingAnswer,
     asks: allAsksFromState(state), familyAsks: ticketAskCards(state, task, { held: true }).asks,
   });
-  const checkNotes = (c, i) => noteCell(ctx, task, unsent.filter(n => n.check === c.text), {
-    check: c.text, key: i, placeholder: 'What did you see? Enter saves', label: `Note on check ${i + 1}`,
+  const tickCheck = c => toggleReviewCheck(task, c, ctx.checkRefresh ? { onRefresh: ctx.checkRefresh } : undefined);
+  const checkNotes = (c, i, tick) => noteCell(ctx, task, unsent.filter(n => n.check === c.text), {
+    check: c.text, key: i, label: `Note on check ${i + 1}`, tick,
+    placeholder: tick ? 'What did you see? Enter saves, Cmd+Enter saves and ticks' : 'What did you see? Enter saves',
   });
   const siteClaimed = new Set(); // FRO3020: one Run site button per card, not one per check
   const addRow = (c, i, projectButtons = []) => {
@@ -82,7 +89,7 @@ export function renderCheckGrid(ctx, task) {
       cb.disabled = true;
       cb.title = `Handed to ${c.handedTo}`;
     } else {
-      cb.addEventListener('change', () => toggleReviewCheck(task, c, ctx.checkRefresh ? { onRefresh: ctx.checkRefresh } : undefined));
+      cb.addEventListener('change', () => tickCheck(c));
     }
     pass.appendChild(cb);
     row.appendChild(pass);
@@ -128,7 +135,8 @@ export function renderCheckGrid(ctx, task) {
       what.appendChild(el('span', 'rp-check-muted', c.checkedNote));
     }
     row.appendChild(what);
-    row.appendChild(checkNotes(c, i));
+    // Cmd+Enter in the note never unticks: a ticked or handed-over check only gets the note.
+    row.appendChild(checkNotes(c, i, () => { if (!c.checked && !c.handedTo) tickCheck(c); }));
     grid.appendChild(row);
   };
   // Checks sharing a saved project sit together under one header; the rest keep their order after.
@@ -169,7 +177,8 @@ export function renderNeedsTalLines(ctx, lines, epicId) {
     const cb = el('input');
     cb.type = 'checkbox';
     cb.setAttribute('aria-label', `Pass ${l.from}: ${l.text}`);
-    cb.addEventListener('change', () => { cb.disabled = true; tickNeedsTalLine(ctx, l, epicId); });
+    const tickLine = () => { if (cb.disabled) return; cb.disabled = true; cb.checked = true; tickNeedsTalLine(ctx, l, epicId); };
+    cb.addEventListener('change', tickLine);
     pass.appendChild(cb);
     row.appendChild(pass);
     const what = el('div', 'rp-check-what');
@@ -189,7 +198,7 @@ export function renderNeedsTalLines(ctx, lines, epicId) {
     row.appendChild(what);
     if (source) {
       row.appendChild(noteCell(ctx, source, unsentNotes(source).filter(n => n.check === l.text), {
-        check: l.text, key: `needs-tal-${i}`, placeholder: 'What did you see? Enter saves', label: `Note on ${l.from}: ${l.text}`,
+        check: l.text, key: `needs-tal-${i}`, placeholder: 'What did you see? Enter saves, Cmd+Enter saves and ticks', tick: tickLine, label: `Note on ${l.from}: ${l.text}`,
       }));
     }
     grid.appendChild(row);

@@ -408,5 +408,26 @@ async (page) => {
   await page.locator('#layoutToggle').click();
   await page.waitForFunction(() => document.getElementById('checksMain')?.dataset.layout === 'side');
   ok((await li('CTICKB1').locator('.rp-checks').count()) === 1 && (await page.locator('#checksMain .ck-card').count()) === 7, 'and back to master-detail');
+  // PRO251: in a check list, Enter saves a note and ticks nothing; Cmd+Enter saves, then ticks.
+  const noteBox = page.locator('#checksMain li[data-ck-id="CTICKB1"] .rp-check-notes .td-review-note-input').first();
+  ok((await noteBox.getAttribute('placeholder')).includes('Cmd+Enter saves and ticks'), 'the box says what the keys do');
+  const ctick = () => page.evaluate(async () => {
+    const d = await fetch('/tasks.json', { cache: 'no-store' }).then(r => r.json());
+    const t = d.sections.flatMap(s => s.tasks).find(x => x.id === 'CTICKB1');
+    return { notes: (t.reviewNotes || []).map(n => n.text), ticked: t.checks.filter(c => c.checked).length };
+  });
+  await noteBox.fill('first');
+  await noteBox.press('Enter');
+  await page.waitForFunction(async () => (await fetch('/tasks.json', { cache: 'no-store' }).then(r => r.text())).includes('"first"'), null, { timeout: 10000 });
+  ok((await ctick()).ticked === 0, 'Enter ticked nothing');
+  await noteBox.fill('second');
+  await noteBox.press('Meta+Enter');
+  await page.waitForFunction(() => !document.querySelector('#checksMain .ck-card[data-ck-card="CTICKB1"]'), null, { timeout: 5000 });
+  await page.waitForFunction(async () => {
+    const d = await fetch('/tasks.json', { cache: 'no-store' }).then(r => r.json());
+    return d.sections.flatMap(s => s.tasks).find(x => x.id === 'CTICKB1').checks.every(c => c.checked);
+  }, null, { timeout: 10000 });
+  const done = await ctick();
+  ok(done.notes.join() === 'first,second' && done.ticked === 1, `both notes and the tick: ${JSON.stringify(done)}`);
   ok(errors.length === 0, `page errors: ${errors.join('; ')}`);
 }

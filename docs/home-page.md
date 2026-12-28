@@ -43,7 +43,9 @@ scroll and the open rows. Code: `dashboard/js/checks-rows.js` (rows and keys), `
 
 **Checks: play the looks (PRO245).** **Play looks (n)** in the head, or **▶ n** on a row or card, opens a player that goes
 through the look checks (a clip or a still) one at a time, in the page's order, each with its comment box. **Only Fine
-ticks a check.** A comment (Enter, or typed and then Fine / Skip / Back / Close) is saved as a review note on that check;
+ticks a check** (or Cmd+Enter in the comment box). Enter saves the comment and stays on the check, so several can be added;
+Cmd+Enter (Ctrl+Enter) saves it, ticks the check and moves on, and never unticks. The same keys work in a check list's note
+boxes; a note box with no check to tick just saves. A comment (Enter, or typed and then Fine / Skip / Back / Close) is saved as a review note on that check;
 without Fine the check stays unticked and is not played again. **Skip** puts it at the end of the queue (remembered in this
 browser), so closing and reopening carries on where you stopped. Left out: checks an open question draws, checks with a
 note already, needs-tal lines and sound checks; a row's button plays that ticket's own looks. Keys: `F` or Enter on Fine,

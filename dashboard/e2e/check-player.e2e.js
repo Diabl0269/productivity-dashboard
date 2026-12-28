@@ -78,16 +78,41 @@ async (page) => {
   await onCard('still look sharp');
   ok((await counter()) === '3 of 6', 'skip moves on');
   ok((await pane().locator('video').count()) === 0 && (await pane().locator('img.ce-still').count()) === 1, 'a still without a clip');
-  // Letters are plain text in the comment box; Enter saves, moves on and leaves the check unticked.
+  // Letters are plain text in the comment box; Enter saves and stays, Cmd+Enter saves, ticks and moves on (PRO251).
   await press('c');
   ok((await input.evaluate(n => n === document.activeElement && n.value === '')), 'C focuses the box without typing c');
+  await dialog.locator('.ckp-note input[type=file]').evaluate((node) => {
+    const dt = new DataTransfer();
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpE3wAAAABJRU5ErkJggg==';
+    dt.items.add(new File([Uint8Array.from(atob(png), c => c.charCodeAt(0))], 'x.png', { type: 'image/png' }));
+    node.files = dt.files;
+    node.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await input.focus();
   await page.keyboard.type('fsc u soft edges');
   ok((await counter()) === '3 of 6', 'typing moved nothing');
   await press('Enter');
+  await onCard('still look sharp');
+  ok((await counter()) === '3 of 6', 'Enter stays on the check');
+  ok((await input.evaluate(n => n === document.activeElement && n.value === '')), 'the box is empty and focused again');
+  ok((await dialog.locator('.td-note-thumb').count()) === 0, 'the saved image is not staged again');
+  ok((await pane().locator('.ckp-state-note').count()) === 1, 'the note is listed');
+  await saved();
+  ok((await ticked('T3')).length === 0, 'Enter ticks nothing');
+  await page.keyboard.type('and a second one');
+  await press('Meta+Enter');
   await onCard('does the clip match the still?');
   await saved();
   let t3 = await ticket('T3');
-  ok(t3.notes.length === 1 && t3.notes[0].text === 'fsc u soft edges' && t3.notes[0].check === 'Does the still look sharp?' && !t3.checks[0].checked, `the comment is saved, the check open: ${JSON.stringify(t3)}`);
+  ok(t3.notes.map(n => n.text).join() === 'fsc u soft edges,and a second one' && t3.notes.every(n => n.check === 'Does the still look sharp?'), `both notes kept: ${JSON.stringify(t3.notes)}`);
+  ok((t3.notes[0].images || []).length === 1 && !(t3.notes[1].images || []).length, `the image is on the first note only: ${JSON.stringify(t3.notes)}`);
+  ok(t3.checks[0].checked, 'Cmd+Enter ticked the check');
+  await press('ArrowLeft');
+  await onCard('still look sharp');
+  await input.focus();
+  await press('Meta+Enter'); // empty box, already ticked: moves on, never unticks
+  await onCard('does the clip match the still?');
+  ok((await ticked('T3')).length === 1, 'still ticked');
   await press('Escape');
   await closed();
 
@@ -98,12 +123,17 @@ async (page) => {
   await press('Enter');
   await onCard('does the clip match the still?');
   ok((await counter()) === '1 of 4', `resumed: ${await counter()}`);
-  ok((await ticked('T2')).length === 1 && (await ticked('T3')).length === 0 && (await ticked('T9')).length === 0, 'only Fine ticks');
+  ok((await ticked('T2')).length === 1 && (await ticked('T3')).length === 1 && (await ticked('T9')).length === 0, 'only Fine and Cmd+Enter tick');
 
   // A held key passes nothing.
   await page.evaluate(() => { for (const key of ['f', 'Enter', 's']) document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, repeat: true, bubbles: true, cancelable: true })); });
   await settled();
   ok((await counter()) === '1 of 4' && (await ticked('T9')).length === 0, 'held keys did nothing');
+  await press('c');
+  await input.evaluate(n => n.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, repeat: true, bubbles: true, cancelable: true })));
+  await settled();
+  ok((await counter()) === '1 of 4' && (await ticked('T9')).length === 0, 'a held Cmd+Enter did nothing');
+  await press('Escape');
 
   // ===== Keyboard only: a comment typed, then Fine, keeps both =====
   await press('c');
@@ -184,6 +214,9 @@ async (page) => {
   await settled();
   ok((await question()) === at && (await ticked('T2')).length === 1, 'nothing moved, nothing ticked');
   ok((await dialog.locator('.ckp-message.ckp-error').innerText()).includes('disk full'), `the error shows: ${await dialog.locator('.ckp-message').innerText()}`);
+  await input.focus();
+  await press('Meta+Enter');
+  ok((await question()) === at && (await ticked('T2')).length === 1, 'Cmd+Enter with a failed save ticks nothing');
   await dialog.locator('.hp-dlg-close').click();
   await settled();
   ok((await dialog.count()) === 1, 'Close stays too');
