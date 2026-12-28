@@ -424,15 +424,17 @@ async (page) => {
   });
   await noteBox.fill('first');
   await noteBox.press('Enter');
-  await page.waitForFunction(async () => (await fetch('/tasks.json', { cache: 'no-store' }).then(r => r.text())).includes('"first"'), null, { timeout: 10000 });
+  // Polled from here: waitForFunction takes an async predicate's promise as true at once, so it never waits.
+  const until = async (test, what) => {
+    for (let i = 0; i < 100; i++) { if (test(await ctick())) return; await page.waitForTimeout(100); }
+    throw new Error(`checks-page e2e: timed out waiting for ${what}: ${JSON.stringify(await ctick())}`);
+  };
+  await until(t => t.notes.includes('first'), 'the first note');
   ok((await ctick()).ticked === 0, 'Enter ticked nothing');
   await noteBox.fill('second');
   await noteBox.press('Meta+Enter');
   await page.waitForFunction(() => !document.querySelector('#checksMain .ck-card[data-ck-card="CTICKB1"]'), null, { timeout: 5000 });
-  await page.waitForFunction(async () => {
-    const d = await fetch('/tasks.json', { cache: 'no-store' }).then(r => r.json());
-    return d.sections.flatMap(s => s.tasks).find(x => x.id === 'CTICKB1').checks.every(c => c.checked);
-  }, null, { timeout: 10000 });
+  await until(t => t.ticked === 1 && t.notes.length === 2, 'the second note and the tick');
   const done = await ctick();
   ok(done.notes.join() === 'first,second' && done.ticked === 1, `both notes and the tick: ${JSON.stringify(done)}`);
   ok(errors.length === 0, `page errors: ${errors.join('; ')}`);
