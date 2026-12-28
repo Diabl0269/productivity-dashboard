@@ -304,12 +304,16 @@ export async function openCheckPlayer({ scope = null, order = [], trigger, onClo
     if (!entry) return;
     const row = reviewNoteAddRow(storeGet(entry.ticketId), {
       check: entry.checkText, key: `player|${entry.checkText}`, label: `Comment on this check of ${entry.ticketId}`,
-      placeholder: 'Comment (C), Enter saves', saveOnBlur: false, onChange: commitReviewChange,
+      placeholder: 'Comment (C), Enter saves, Cmd+Enter saves and ticks', saveOnBlur: false, onChange: commitReviewChange,
       live: () => storeGet(entry.ticketId),
       onEnter: () => act(async () => {
-        const kept = await keepComment();
-        if (kept === 'saved') { focusPane(); await forward(); }
+        if (await keepComment() !== 'saved') return;
+        // PRO251: stay on this check. A new row, so staged images are not attached to the next note too.
+        paintState(stage.lastElementChild, entry);
+        buildNote(entry);
+        noteHost.querySelector('.td-review-note-input')?.focus();
       }),
+      onSubmit: () => act(fine),
     });
     noteApi = row.note;
     noteHost.appendChild(row);

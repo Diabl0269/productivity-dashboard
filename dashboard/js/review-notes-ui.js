@@ -81,9 +81,10 @@ export function focusNoteInput(task, key) {
  *
  * PRO245, for the Checks player: `row.note.pending()` says whether something is typed or staged and
  * `row.note.save()` saves it, resolving false when that failed; `onEnter` takes over the Enter key;
+ * PRO251: `onSubmit` takes over Cmd/Ctrl+Enter ("save and tick"); without it that key just saves.
  * `saveOnBlur: false` leaves a draft alone when focus leaves; `live()` gives the ticket to save on now.
  */
-export function reviewNoteAddRow(task, { check, key, placeholder, label, onChange, onEnter, saveOnBlur = true, live = () => task }) {
+export function reviewNoteAddRow(task, { check, key, placeholder, label, onChange, onEnter, onSubmit, saveOnBlur = true, live = () => task }) {
   const row = make('div', 'td-review-note-add');
   const input = make('input', 'td-review-note-input');
   input.type = 'text';
@@ -197,10 +198,16 @@ export function reviewNoteAddRow(task, { check, key, placeholder, label, onChang
     saving.set(stagedKey, run);
     return run;
   };
-  row.note = { pending, save: () => save({ refocus: false }) };
+  row.note = { pending, save: ({ refocus = false } = {}) => save({ refocus }) };
   input.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
+    if (e.metaKey || e.ctrlKey) {
+      e.stopPropagation(); // the page's and the player's own shortcuts must not see it too
+      if (e.repeat) return; // a held key must never tick a row of checks
+      if (onSubmit) onSubmit(); else save({ refocus: true });
+      return;
+    }
     if (onEnter) onEnter(); else save({ refocus: true });
   });
   // Clicking or tabbing away saves what was typed. Not when focus only moves within this row

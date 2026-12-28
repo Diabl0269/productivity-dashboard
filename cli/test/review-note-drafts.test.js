@@ -157,3 +157,31 @@ test('isNoteInputBusy is true only while a note input with text has focus', () =
   doc.activeElement = null;
   assert.equal(ui.isNoteInputBusy(), false);
 });
+
+test('PRO251: Cmd/Ctrl+Enter submits, a held one does not, plain Enter never submits', async () => {
+  store.clear();
+  const task = mkTask();
+  let submits = 0;
+  const inp = input(ui.reviewNoteAddRow(task, { check: 'c', key: 0, placeholder: 'p', label: 'l', onChange() {}, onSubmit: () => { submits++; } }));
+  const key = (extra) => inp.fire('keydown', { key: 'Enter', stopPropagation() {}, ...extra });
+  key({ metaKey: true });
+  key({ ctrlKey: true });
+  key({ metaKey: true, repeat: true });
+  key({ metaKey: true, isComposing: true });
+  assert.equal(submits, 2);
+  inp.value = 'plain';
+  key({});
+  await sleep(20);
+  assert.equal(submits, 2);
+  assert.equal(task.reviewNotes.length, 1);
+});
+
+test('PRO251: without a check to tick, Cmd+Enter just saves', async () => {
+  store.clear();
+  const task = mkTask();
+  const inp = input(build(task, () => {}));
+  inp.value = 'general';
+  inp.fire('keydown', { key: 'Enter', metaKey: true, stopPropagation() {} });
+  await sleep(20);
+  assert.equal(task.reviewNotes.length, 1);
+});
