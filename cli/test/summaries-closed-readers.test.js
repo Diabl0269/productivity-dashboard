@@ -91,6 +91,15 @@ test('the Checks page rows are the same from summaries (done lately, all ticked 
   assert.equal(isStub(byId(slice(docOf())).A2), false, 'a done ticket with a check to tick stays full');
 });
 
+test('PRO252: what an epic waits on is the same from summaries, through an archived ticket', () => {
+  const doc = () => ({ meta: {}, sections: [
+    { id: 'todo', tasks: [tk('E1', { type: 'epic', checks: [{ text: 'a', checked: true }] }), tk('G1', { type: 'subtask', parentId: 'MID' })] },
+    { id: 'archive', tasks: [tk('MID', { parentId: 'E1', history: [moved('done', 40)], description: long })] },
+  ] });
+  assert.equal(isStub(byId(slice(doc())).MID), true);
+  for (const d of [doc(), slice(doc())]) assert.equal(openCheckTickets(d, { hideAllTicked: false, now: iso(NOW) })[0].waits, 'Waits on G1');
+});
+
 test('the lifecycle Done stage is the same from summaries', () => {
   const snap = doc => lifecycleSnapshot(doc, null, { now: NOW }).done;
   const full = snap(docOf());

@@ -202,6 +202,12 @@ async (page) => {
   ok(sideCards.join() === orderNow(), `cards: ${sideCards}`);
   ok((await page.locator('#checksMain .ck-cards').getAttribute('aria-label')) === 'Things waiting for you', 'the list is labelled for everything waiting');
   await kindChecks('side');
+  // PRO252: with Hide finished off, the sidebar's list card says what a finished ticket waits for.
+  await sw.click();
+  await card('CDONE1').waitFor();
+  ok((await card('CDONE1').locator('.ck-finished-chip').innerText()) === 'Waiting for the notes run', 'the CDONE1 card carries the waits chip');
+  await sw.click();
+  await page.waitForFunction(() => !document.querySelector('#checksMain .ck-card[data-ck-card="CDONE1"]'));
   await card('COPEN1').click(); // the filter moved the selection; the checks below start from the first ticket
   await page.waitForTimeout(300); // the ring fades in
   ok(!sideCards.includes('CDONE1'), 'CDONE1 is hidden');

@@ -175,7 +175,7 @@ export function renderChecksView(opts = {}) {
   }
   if (layout === 'top' && rows.length) headRow.appendChild(bulkButtons(() => setAllRows(root, true), () => setAllRows(root, false)));
   root.appendChild(headRow);
-  root.appendChild(el('p', 'ck-hint', 'Everything that waits for you: questions, merges, readings, picks and checks only you can tick. Finished ones wait for the next notes run.'));
+  root.appendChild(el('p', 'ck-hint', 'Everything that waits for you: questions, merges, readings, picks and checks only you can tick. A finished one says what it waits for.'));
   const fileBar = renderFileBar(page); // the review notes not yet filed (AGE474: it was on Lanes)
   if (fileBar) root.appendChild(fileBar);
   const named = landing ? itemNamed(rows, landing) : null;

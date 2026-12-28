@@ -16,6 +16,8 @@ import { noChatReasonError } from './chat-check.js';
 import { hasUnsentNotes, unsentNotes } from './review-notes.js';
 import { LATER_TITLE } from './epic-ready.js';
 import { isNeedsTalLine } from './proof-gate.js';
+import { unresolvedInterpretations } from './interpretation-lines.js';
+import { unansweredPickBlock } from './pick-close-guard.js';
 
 export const REVIEW_SECTION = 'review';
 export const REVIEW_SECTION_NAME = 'Ready for review';
@@ -1052,15 +1054,29 @@ export function pruneSupersededChecks(doc, epic) {
   return dropped;
 }
 
+/** parent id -> its direct children's rows. Build once and pass it in when asking about many tickets. */
+export function childIndex(doc) {
+  const index = new Map();
+  for (const row of flat(doc)) {
+    const parent = row.task.parentId;
+    if (!parent) continue;
+    if (!index.has(parent)) index.set(parent, []);
+    index.get(parent).push(row);
+  }
+  return index;
+}
+
 /** Every ticket under `epicId`, at any depth. */
-function descendantsOf(doc, epicId) {
-  const rows = flat(doc);
+export function descendantsOf(doc, epicId, index = childIndex(doc)) {
   const out = [];
+  const seen = new Set([epicId]);
   const queue = [epicId];
   while (queue.length) {
-    const parent = queue.shift();
-    for (const row of rows) {
-      if (row.task.parentId === parent) { out.push(row); queue.push(row.task.id); }
+    for (const row of index.get(queue.shift()) || []) {
+      if (seen.has(row.task.id)) continue;
+      seen.add(row.task.id);
+      out.push(row);
+      queue.push(row.task.id);
     }
   }
   return out;
@@ -1073,9 +1089,9 @@ function descendantsOf(doc, epicId) {
  * caller to apply, or null when the ticket has no epic.
  *
  * The epic moves to review once every other ticket under it is Done or Ready for review
- * (checks ticked on it finish it as for any ticket). An epic already in Done comes back to
- * review only when the child added checks. An epic with no checks at all goes to Done
- * (moveEpicToDone) instead of review.
+ * An epic already in Done comes back to review only when the child added checks. An epic with
+ * nothing left for Tal (epicNeedsTal: no checks, or all ticked or handed on, PRO252) goes to
+ * Done (moveEpicToDone) instead of review.
  */
 export function rollUpIntoEpic(doc, task, checkTexts, { now = new Date().toISOString() } = {}) {
   // checkTexts items are strings or { text, project?, video?, audio?, noVideo? }; the prefix goes on the text only.
@@ -1130,14 +1146,20 @@ export function isMechanicalVerified(c) {
 }
 
 /**
- * Does anything on `epic` still need Tal: a check that is not mechanical-verified, an open ask or a `needs-tal:`
- * Unverified line? PRO205 (Tal, 2026-12-16): plain left / tried lines are not his to act on, so they no longer
+ * Does anything on `epic` still need Tal: an unticked check that is not mechanical-verified, an open ask, a `needs-tal:`
+ * Unverified line or an unsent review note? PRO252: a ticked or handed-on check is finished with. An epic with checks
+ * also stays for an open checklist item, an open reading or an unanswered pick, which Done would take off the screen. PRO205 (Tal, 2026-12-16): plain left / tried lines are not his to act on, so they no longer
  * hold a card in review (they stay on the ticket); a card with nothing to tick and no question just hangs.
  */
 export function epicNeedsTal(epic) {
-  return (epic.checks || []).some(c => !isMechanicalVerified(c))
+  const checks = (epic.checks || []).filter(Boolean);
+  return checks.some(c => !c.checked && !c.handedTo && !isMechanicalVerified(c))
     || (epic.asks || []).some(a => a && a.state === 'open')
-    || hasNeedsTalLine(epic);
+    || hasNeedsTalLine(epic)
+    || hasUnsentNotes(epic)
+    || (checks.length > 0 && ((epic.subtasks || []).some(st => st && !st.checked)
+      || unresolvedInterpretations(epic).length > 0
+      || !!unansweredPickBlock(epic)));
 }
 
 /**
@@ -1187,9 +1209,9 @@ export function epicsToUnpin(doc, task) {
   return out;
 }
 
-/** Does anything that is not an epic and still open sit under `epicId` (any depth)? */
-function hasOpenWork(doc, epicId) {
-  return descendantsOf(doc, epicId).some(
+/** The open tickets (not epics, not done / review / archive) under `id`, at any depth: what holds an epic open. */
+export function openDescendants(doc, id, index) {
+  return descendantsOf(doc, id, index).filter(
     ({ task: t, section }) => t.type !== 'epic' && !CLOSED_SECTIONS.has(section),
   );
 }
@@ -1210,7 +1232,7 @@ function moveBetween(doc, task, from, to, now) {
 /**
  * An epic closes whichever way its last child closes (done, moved out to another epic, ticked
  * off in review). Starting at `epicId`, move each epic that no longer has open work under it:
- * to review when it has a result or checks to look at, else straight to done; then do the same
+ * to review when something on it still needs Tal (epicNeedsTal, or an unsent note), else straight to done; then do the same
  * for the epic above it. An epic already in review/done/archive, one with open work left, and
  * one that never had any children, result or checks stay put.
  * `closeEmptyLater` (PRO114, passed when a child was moved out): a "later"/"future" epic left with no
@@ -1222,9 +1244,9 @@ export function rollUpAfterClose(doc, epicId, { now = new Date().toISOString(), 
   let row = epicId ? findRow(doc, epicId) : null;
   while (row && row.task.type === 'epic') {
     const { task: epic, section } = row;
-    if (CLOSED_SECTIONS.has(section) || hasOpenWork(doc, epic.id)) break;
+    if (CLOSED_SECTIONS.has(section) || openDescendants(doc, epic.id).length) break;
     const hadWork = !!epic.result || (epic.checks || []).length > 0;
-    const toReview = hadWork && epicNeedsTal(epic);
+    const toReview = (hadWork && epicNeedsTal(epic)) || hasUnsentNotes(epic); // PRO252
     const emptiedLater = closeEmptyLater && LATER_TITLE.test(String(epic.title || ''));
     if (!hadWork && !descendantsOf(doc, epic.id).length && !emptiedLater) break;
     if (!toReview) settleMechanicalChecks(epic, now);
