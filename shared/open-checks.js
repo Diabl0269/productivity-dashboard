@@ -3,7 +3,8 @@
  * line) for Tal, with the same row shape as the Plan page's review queue. Pure (no fs, no DOM).
  */
 
-import { flat, followUpsOf, hasNeedsTalLine, finishedWaitText } from './review.js';
+import { flat, followUpsOf, hasNeedsTalLine, finishedWaitText, childIndex, descendantsOf, openDescendants } from './review.js';
+import { LATER_TITLE } from './epic-ready.js';
 import { openInterpretations } from './interpretations.js';
 import { openAsks, groupAsks } from './asks.js';
 import { computeRunPlan } from './run-plan.js';
@@ -29,6 +30,34 @@ function isAboutShort(task, unticked, lines, byId) {
   return isShortTicket(task)
     || unticked.some(c => !c.heldPr && isShortId(byId, ROLLED_FROM.exec(c.text || '')?.[1]))
     || lines.some(l => isShortId(byId, l.from));
+}
+
+const WAITS_SHOWN = 3;
+
+/** Is the ticket, or anything above it, a "later" bucket? */
+function isParked(task, byId) {
+  const seen = new Set();
+  for (let at = task; at && !seen.has(at.id); at = byId.get(at.parentId)?.task) {
+    if (LATER_TITLE.test(String(at.title || ''))) return true;
+    seen.add(at.id);
+  }
+  return false;
+}
+
+/**
+ * PRO252: what still holds a finished row that is not in review: { waits, waitsTitle? }. `waitsTitle` carries every id
+ * when the chip shows only the first few.
+ */
+function heldBy(doc, task, section, byId, index) {
+  if (section === 'done') return { waits: 'Done' };
+  if (isParked(task, byId)) return { waits: 'Parked for later' };
+  const ids = openDescendants(doc, task.id, index).map(r => r.task.id);
+  if (ids.length) {
+    const more = ids.length - WAITS_SHOWN;
+    return { waits: `Waits on ${ids.slice(0, WAITS_SHOWN).join(', ')}${more > 0 ? ` +${more}` : ''}`, ...(more > 0 ? { waitsTitle: `Waits on ${ids.join(', ')}` } : {}) };
+  }
+  if (descendantsOf(doc, task.id, index).length) return { waits: 'No open tickets left under it' };
+  return { waits: section === 'in-progress' ? 'Still in progress' : 'Not started' };
 }
 
 const earliest = list => list.map(c => c.addedAt || '').filter(Boolean).sort()[0];
@@ -57,6 +86,7 @@ export function openCheckTickets(doc, { hideAllTicked = true, now = new Date().t
   const rows = [];
   const all = flat(doc);
   const sectionOf = new Map(all.map(r => [r.task.id, r]));
+  const index = childIndex(doc);
   for (const { task, section } of all) {
     // PRO200: a ticket closed lately may be a summary (counts and the since-time instead of its checks).
     const stub = isStub(task);
@@ -91,7 +121,7 @@ export function openCheckTickets(doc, { hideAllTicked = true, now = new Date().t
       epicOpen,
       fullyDone: inFinishedEpic({ task, section }, sectionOf),
       // PRO159: the chip on a finished row; '' when it waits on Tal after all (open ask or interpretation).
-      ...(finished ? { waits: section !== 'review' ? 'All ticked, waits for the notes run' : readings.has(task.id) ? '' : finishedWaitText(task) } : {}),
+      ...(!finished ? {} : section !== 'review' ? heldBy(doc, task, section, sectionOf, index) : { waits: readings.has(task.id) ? '' : finishedWaitText(task) }),
     });
   }
   return rows.sort((a, b) => (a.enteredAt < b.enteredAt ? -1 : a.enteredAt > b.enteredAt ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

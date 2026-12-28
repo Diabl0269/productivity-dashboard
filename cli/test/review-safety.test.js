@@ -220,7 +220,7 @@ test('rollUpIntoEpic: an epic with checks still goes to review', () => {
   assert.equal(out.moveEpicToReview, true);
   assert.equal(out.moveEpicToDone, false);
   const ticked = epicDoc('todo', { checks: [{ text: 'old', checked: true }] });
-  assert.equal(rollUpIntoEpic(ticked.doc, ticked.child, []).moveEpicToReview, true);
+  assert.equal(rollUpIntoEpic(ticked.doc, ticked.child, []).moveEpicToDone, true, 'PRO252: a ticked check needs no look');
 });
 
 test('rollUpIntoEpic: no checks and only a left or plain unverified line goes to Done (PRO205)', () => {

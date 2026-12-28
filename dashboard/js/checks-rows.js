@@ -5,7 +5,7 @@
 
 import { idButton } from './ticket-id-button.js';
 import { el, shortDate } from './run-plan-util.js';
-import { kindChips, effortChip, epicChip, unblocksChip, waitedText } from './checks-controls.js';
+import { kindChips, effortChip, epicChip, unblocksChip, waitedText, waitsChip } from './checks-controls.js';
 import { isTextField, controlsOf, signature } from './checks-focus.js';
 
 const FOLD_MS = 280; // a little over .rp-fold's own .25s, for when transitionend never comes
@@ -93,7 +93,8 @@ function renderRow(item) {
   const title = el('span', 'ck-row-title', text);
   title.title = text;
   const chips = el('span', 'ck-row-chips');
-  if (item.waits) chips.appendChild(el('span', 'rp-chip rp-chip-later ck-finished-chip', item.waits));
+  const waits = waitsChip(item);
+  if (waits) chips.appendChild(waits);
   if (item.epicOpen) chips.appendChild(epicChip());
   const unblocks = unblocksChip(item);
   if (unblocks) chips.appendChild(unblocks);

@@ -6,7 +6,7 @@
 
 import { renderReviewList } from './run-plan-review.js';
 import { el, shortDate } from './run-plan-util.js';
-import { kindChips, effortChip, epicChip, unblocksChip, waitedText } from './checks-controls.js';
+import { kindChips, effortChip, epicChip, unblocksChip, waitedText, waitsChip } from './checks-controls.js';
 import { rowText, playButton } from './checks-rows.js';
 import { controlsOf, signature } from './checks-focus.js';
 
@@ -44,6 +44,8 @@ function card(row, selected, play) {
   if (date) top.appendChild(el('span', 'ck-card-date', date)).title = waitedText(row);
   li.append(top, el('div', 'ck-card-title', rowText(row)));
   const chips = el('div', 'ck-card-chips');
+  const waits = waitsChip(row);
+  if (waits) chips.appendChild(waits);
   const unblocks = unblocksChip(row);
   if (unblocks) chips.appendChild(unblocks);
   if (row.type === 'check') {

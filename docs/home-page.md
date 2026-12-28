@@ -94,6 +94,12 @@ step over the group heads.
   reading. While it stays in review, Tickets and the Checks tab ("Hide finished" off) say
   "Waiting for the notes run", or "Waiting on open subtasks" when only a subtask holds it. A `needs-tal:` line keeps
   the ticket counted, and its card lists the line to tick.
+- **A finished card that is not in review (PRO252)**: the Checks page says what holds it, in the top bar rows and the
+  sidebar cards alike: "Done", "Parked for later" (it or a ticket above it is a later bucket), "Waits on A, B, C +N"
+  (the open tickets under it at any depth, the title lists them all), "No open tickets left under it", "Still in
+  progress" or "Not started". An epic whose checks are all ticked or handed on needs no look: when its last ticket
+  closes it goes straight to Done, unless an unsent review note, an open checklist item, reading or pick keeps it in
+  review. `ch tasks done`, `move` to done or archive and `archive-done` warn about open tickets left under a ticket.
 - **Map (2)**: the project drawn as boxes, from groups down to an area's parts, with live counts and dots.
 - **Lanes (3)**: what runs next, narrowed to the selected place. What waits for you is on the Checks page (AGE474): one line
   at the top says "46 things need you: open Checks", with the number of the Checks heading, so the bottom strip leaves its own

@@ -172,6 +172,14 @@ export function unblocksChip(row) {
   return area === 'unblocks' || area === 'reply' ? tagChip({ area }) : null;
 }
 
+/** PRO159: what a finished row waits for (shared/open-checks.js `waits`; PRO252: the title lists every id). */
+export function waitsChip(row) {
+  if (!row.waits) return null;
+  const chip = node('span', 'rp-chip rp-chip-later ck-finished-chip', row.waits);
+  chip.title = row.waitsTitle || row.waits;
+  return chip;
+}
+
 export function epicChip() {
   const chip = node('span', 'rp-chip rp-chip-later ck-epic-open', 'epic still open');
   chip.title = 'Its epic still has other tickets open';

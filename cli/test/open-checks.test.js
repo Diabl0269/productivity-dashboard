@@ -76,3 +76,25 @@ test('checksPageCounts: tickets and checks still to tick', () => {
   assert.deepEqual(checksPageCounts(rows), { tickets: 2, open: 3 });
   assert.deepEqual(checksPageCounts([]), { tickets: 0, open: 0 });
 });
+
+test('PRO252: a finished row outside review says what really holds it', () => {
+  const done = [chk(true)];
+  const epic = (id, extra = {}) => tk(id, { type: 'epic', checks: done, ...extra });
+  const under = (parent, ...list) => list.map(id => tk(id, { type: 'subtask', parentId: parent }));
+  const d = doc({
+    todo: [epic('DEEP'), epic('MANY'), epic('LATE', { title: 'Shelf: later' }), epic('UNDER', { parentId: 'LATE' }), epic('EMPTY'), epic('NEW'), ...under('STUB', 'S1', 'S2'), ...under('MANY', 'M1', 'M2', 'M3', 'M4', 'M5'), ...under('LATE', 'L1')],
+    'in-progress': [epic('BUSY')],
+    done: [epic('OVER', { history: [{ event: 'moved', to: 'done', at: NOW }] }), tk('C1', { parentId: 'EMPTY' })],
+    archive: [tk('STUB', { parentId: 'DEEP' })],
+  });
+  const by = Object.fromEntries(openCheckTickets(d, { now: NOW, hideAllTicked: false }).map(r => [r.id, r]));
+  assert.equal(by.DEEP.waits, 'Waits on S1, S2', 'open tickets two levels down, under an archived one');
+  assert.equal(by.MANY.waits, 'Waits on M1, M2, M3 +2');
+  assert.equal(by.MANY.waitsTitle, 'Waits on M1, M2, M3, M4, M5');
+  assert.equal(by.LATE.waits, 'Parked for later');
+  assert.equal(by.UNDER.waits, 'Parked for later', 'an ancestor is a later bucket');
+  assert.equal(by.EMPTY.waits, 'No open tickets left under it');
+  assert.equal(by.NEW.waits, 'Not started');
+  assert.equal(by.BUSY.waits, 'Still in progress');
+  assert.equal(by.OVER.waits, 'Done');
+});

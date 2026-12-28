@@ -49,7 +49,7 @@
  *   answer <id> <key> --reopen                                      put a dismissed / answered question back to open
  *   interpret <id> "<reading>"   record an Interpretation: line; Plan page card OK / Not this, never blocks (tasks-interpret.js)
  *   asks [--ticket ID] [--refresh] [--json]                          open asks; --refresh closes merge asks whose PR merged
- *   done <id> [--force]            refuses unchecked subtasks (list + --promote-subtask hint), a review ticket with unticked checks/unsent notes, and an epic with unticked checks, unless --force
+ *   done <id> [--force]            refuses unchecked subtasks (list + --promote-subtask hint), a review ticket with unticked checks/unsent notes, and an epic with unticked checks, unless --force; warns about open tickets left under it
  *   move <id> <section> [--force]  same refusal when moving to done
  *   promote <epicId>               move that epic's own backlog tickets to todo (a parked or backlog epic; never a "later" bucket)
  *   (done / move done / update --parent|--clear-parent / ticking the last check also close the parent epic when nothing
@@ -147,7 +147,7 @@ import { resolveCreateProject } from '../../shared/project-required.js';
 import { migrateTaskToProjectInDoc } from '../../shared/task-rename.js';
 import { listenCheckProblem,
   REVIEW_SECTION, normalizeResult, normalizeCheckInput, noVideoReasonError, noProjectReasonError, noRefReasonError, splitLabelledAudio, soundCheckNamesClipsProblem, joinedClipProblem, checkUnclearProblem, checkSettingStepsProblem, checkProjectGateProblem, addChecks, resultLines, followUpsOf, reviewComplete, allChecksTicked, epicOf, rollUpIntoEpic, pruneSupersededChecks, epicsToUnpin,
-  rollUpAfterClose, unpinFromPlan, epicNeedsTal, settleMechanicalChecks, resolveUnverified, clearUnverified, checkOwnerProblem, checkWorthReviewerProblems, REVIEW_DONE_FAST_MS, reviewClosedTooFast,
+  rollUpAfterClose, unpinFromPlan, epicNeedsTal, openDescendants, settleMechanicalChecks, resolveUnverified, clearUnverified, checkOwnerProblem, checkWorthReviewerProblems, REVIEW_DONE_FAST_MS, reviewClosedTooFast,
   toCheckLink, DESIGN_BOARD_RE, nothingForTal,
 } from '../../shared/review.js';
 import { openSubtasks, openSubtasksMessage, promoteSubtask } from '../../shared/subtasks.js';
@@ -969,6 +969,7 @@ function cmdMove(argv) {
   });
   // Add to target
   toSection.tasks.push(task);
+  if (targetSectionId === 'done' || targetSectionId === 'archive') warnOpenChildren(doc, id, 'move');
 
   let spawned = null;
   if (targetSectionId === 'done') {
@@ -1810,6 +1811,13 @@ function fileLeftovers(doc, task) {
 
 const filedNote = (filed) => (filed.length ? `; filed ${filed.map(f => f.id).join(', ')}` : '');
 
+/** PRO252: a closed ticket hides its open tickets from the epic above (they still hold it open). Warn, never refuse. */
+function warnOpenChildren(doc, id, verb) {
+  const open = openDescendants(doc, id).map(r => r.task.id);
+  if (!open.length) return;
+  printErr(`${verb}: warning: ${id} still has ${open.length} open ticket${open.length === 1 ? '' : 's'} under it (${open.join(', ')}): close ${open.length === 1 ? 'it' : 'them'}, or move with ch tasks update <id> --parent <epic>`);
+}
+
 function cmdDone(argv) {
   const { values, positionals } = parse(argv, {
     section: { type: 'string',  short: 's' },
@@ -1847,6 +1855,7 @@ function cmdDone(argv) {
     doneSection.tasks.push(task);
   }
 
+  warnOpenChildren(doc, id, 'done');
   const spawned = !alreadyDone ? maybeSpawnRecurrence(doc, task, today) : null;
   const rolled = epicBefore ? rollUpEpics(doc, epicBefore) : { epics: [], unpinned: [] };
   const unpinned = [...new Set([...autoUnpin(doc, task), ...rolled.unpinned])];
@@ -3486,6 +3495,7 @@ function cmdArchiveDone(argv) {
     task.updated = todayStr();
     archiveSection.tasks.push(task);
   }
+  for (const task of toMove) warnOpenChildren(doc, task.id, 'archive-done');
 
   save(doc);
 
