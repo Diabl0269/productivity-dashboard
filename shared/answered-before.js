@@ -52,7 +52,8 @@ function scopeOf(doc, task) {
 
 /**
  * Earlier answers that share key words with `text` (and `details`), newest scope first: asks Tal answered, marked
- * done or dismissed, recorded decisions, and dismissed review notes.
+ * done or dismissed, recorded decisions, and dismissed review notes. An ask a session withdrew from the CLI
+ * was never judged, so it does not count; one dismissed on the dashboard does.
  * @returns {Array<{ id: string, kind: 'ask'|'decision'|'note', text: string, answer: string }>}
  */
 export function answeredBefore(doc, task, text, details = '') {
@@ -60,7 +61,7 @@ export function answeredBefore(doc, task, text, details = '') {
   const out = [];
   for (const t of scopeOf(doc, task)) {
     for (const a of t.asks || []) {
-      if (!a || !['answered', 'done', 'dismissed'].includes(a.state) || a.mergePr) continue;
+      if (!a || !['answered', 'done', 'dismissed'].includes(a.state) || a.mergePr || a.withdrawn) continue;
       if (shareKeyWords(probe, `${a.text} ${a.answer || ''}`)) out.push({ id: t.id, kind: 'ask', text: a.text, answer: a.answer || a.state });
     }
     for (const d of t.decisions || []) {

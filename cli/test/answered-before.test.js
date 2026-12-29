@@ -73,3 +73,15 @@ test('PRO209: a new topic posts without --not-same; ch tasks interpret is guarde
   const ok = ch(doc(), 'tasks', 'interpret', 'T3', 'Retry limit for the upload queue stays at 5 attempts', '--not-same', 'download queue');
   assert.equal(ok.r.status, 0, ok.r.stderr);
 });
+
+// PRO230: a question a session took back was never judged, so asking it again is not a repeat.
+test('PRO230: an ask withdrawn from the CLI does not block; one dismissed on the dashboard does', () => {
+  const open = { n: 1, at: '2026-12-16T00:00:00Z', text: 'Which retry limit should the upload queue use?', state: 'open' };
+  const d = mk({ 'in-progress': [task('T10', { type: 'epic' }), task('T1', { parentId: 'T10', asks: [open] }), task('T3', { parentId: 'T10' })] });
+  const gone = ch(d, 'tasks', 'answer', 'T1', '1', '--dismiss');
+  assert.equal(gone.r.status, 0, gone.r.stderr);
+  const t = (doc, id) => doc.sections[3].tasks.find(x => x.id === id);
+  assert.deepEqual(answeredBefore(gone.doc, t(gone.doc, 'T3'), Q), []);
+  t(d, 'T1').asks = [{ ...open, state: 'dismissed' }];
+  assert.equal(answeredBefore(d, t(d, 'T3'), Q).length, 1);
+});
