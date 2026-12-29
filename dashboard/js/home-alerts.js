@@ -6,7 +6,7 @@
 
 import { el, makeCard, reveal, tick, setMore, toggleMore, isOpen, refocusAfterTicket } from './home-overview-cards.js';
 import { howLong } from './home-running-rows.js';
-import { alertsModel, askPromptFor, draftPromptFor, subLine } from '../../shared/home-alerts.js';
+import { alertsModel, askPromptFor, draftPromptFor, noteText, subLine } from '../../shared/home-alerts.js';
 import { claudeCodeSessionUrl } from '../../shared/claude-deeplink.js';
 import { rememberedProject } from './home-state.js';
 import { getAlertsState, onAlerts, answered, loadAlertsIfStale, startAlertsPolling, stopAlertsPolling, holdLeft, endHold } from './home-alerts-data.js';
@@ -187,12 +187,31 @@ function syncAlertRows(p, items, alerts, now) {
   }
 }
 
+/** One note: its words, with each ticket it names as a button (PRO255). */
+function noteItem(p, note, n) {
+  const li = el('li', 'hm-al-note');
+  for (const part of note.parts) {
+    if (typeof part === 'string') { li.append(part); continue; }
+    const b = el('button', 'hm-al-ticket', part.ticket);
+    b.type = 'button';
+    b.tabIndex = -1;
+    b.dataset.hmKey = `alert-note-${n}-${part.ticket}`;
+    b.setAttribute('aria-label', `Open ticket ${part.ticket}`);
+    b.addEventListener('click', () => { refocusAfterTicket(); p.ctx?.openTicket(part.ticket); });
+    li.append(b);
+  }
+  return li;
+}
+
 function syncNotes(p, notes) {
-  const sig = notes.join('\n');
+  const sig = notes.map(noteText).join('\n');
   if (p.noteSig === sig) return;
   p.noteSig = sig;
-  p.notes.replaceChildren(...notes.map(n => el('li', 'hm-al-note', n)));
+  const held = p.notes.contains(document.activeElement) ? document.activeElement.textContent : null;
+  p.notes.replaceChildren(...notes.map((n, i) => noteItem(p, n, i)));
   p.notes.hidden = !notes.length;
+  // A repaint that rewrites the lines must not drop the focus.
+  if (held) ([...p.notes.querySelectorAll('button')].find(b => b.textContent === held) || p.btn).focus({ preventScroll: true });
 }
 
 /** The card is about to go: move the focus on, and let the rows fade with it. */
@@ -237,10 +256,11 @@ function paintNow(p) {
   const ready = answered(project);
   const alerts = (ready && body?.alerts) || [];
   const now = Date.now();
-  const m = ready && body ? alertsModel(body.sources, alerts, now, body.waits) : { count: 0, items: [], notes: [] };
-  if (ready && body?.waitsError) m.notes.push(`Left-over lines on closed tickets could not be checked: ${body.waitsError}.`);
+  const isClosed = id => !!p.ctx?.doc()?.sections?.some(s => s.tasks?.some(t => t.id === id && t.checked));
+  const m = ready && body ? alertsModel(body.sources, alerts, now, body.waits, isClosed) : { count: 0, items: [], notes: [] };
+  if (ready && body?.waitsError) m.notes.push({ parts: [`Left-over lines on closed tickets could not be checked: ${body.waitsError}.`] });
   // A failed request must not read as "all answered" when this project has alerts.
-  if (ready && failed && (alerts.length || p.ctx?.config()?.alerts?.length)) m.notes.push('The alerts could not be refreshed from the dashboard server.');
+  if (ready && failed && (alerts.length || p.ctx?.config()?.alerts?.length)) m.notes.push({ parts: ['The alerts could not be refreshed from the dashboard server.'] });
   const show = m.items.length > 0 || m.notes.length > 0;
   if (!show) {
     if (!p.card.hidden && p.card.dataset.leaving !== 'true') leave(p);
@@ -277,7 +297,10 @@ function hold(p, grid) {
 export function mountAlerts(grid, beforeNode) {
   const c = makeCard({
     id: 'alerts', title: 'Alerts', label: 'Alerts: go to the first item', onMore: () => toggleMore(p, () => paint(p)),
-    follow: () => { const li = p.rowList.querySelector('.hm-al-row:not(.hm-run-leaving)'); if (li) controlsOf(li)[0]?.focus(); },
+    follow: () => {
+      const li = p.rowList.querySelector('.hm-al-row:not(.hm-run-leaving)');
+      (li ? controlsOf(li)[0] : p.notes.querySelector('button'))?.focus();
+    },
   });
   const p = Object.assign(c, { ctx: null, rows: new Map(), noteSig: '', holding: false, quiet: false, offs: [] });
   p.project = () => p.ctx?.project() || rememberedProject() || '';

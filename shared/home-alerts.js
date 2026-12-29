@@ -10,6 +10,9 @@
  *   noReader, items: [{ id, threadId, kind, author, text, title, url, at, answered }] } } }
  *
  * `noReader: true` (with `connected: false`) is a place that nothing can read at all, so it is checked by hand.
+ *
+ * PRO255: a note is { parts: [text | { ticket }] }. A line about a place that is not read names the ticket that
+ * will fix it (the source's `waitsOn` in the config), or says "no ticket", so it never looks forgotten.
  */
 
 import { MAX_PROMPT_CHARS } from './claude-deeplink.js';
@@ -46,17 +49,39 @@ function ageWords(ms) {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
 
+const note = (...parts) => ({ parts: parts.filter(Boolean) });
+/** A note as plain words (tests, and the signature that says whether it changed). */
+export const noteText = n => n.parts.map(p => (typeof p === 'string' ? p : p.ticket)).join('');
+
+/** "MAR1", "MAR1 is closed but still not connected" or "no ticket", as note parts. */
+const ticketParts = (ticket, isClosed, stillNot) => (!ticket ? ['no ticket']
+  : [{ ticket }, isClosed(ticket) ? ` is closed but ${stillNot}` : '']);
+
 /**
- * Which sources are read and which are not, in one line, so a place nobody reads is never silent. Null when all
- * of them are connected (a failed or stale one has its own line).
+ * Which sources are read and which are not, in one line, so a place nobody reads is never silent. Places are
+ * grouped by why and by the ticket they wait on. Null when all of them are connected (a failed or stale one has
+ * its own line).
  */
-function coverageNote(read, unconnected, noReader) {
-  if (!unconnected.length && !noReader.length) return null;
-  const missing = [
-    unconnected.length ? `${unconnected.join(', ')} (not connected yet)` : '',
-    noReader.length ? `${noReader.join(', ')} (no reader, check by hand)` : '',
-  ].filter(Boolean).join('; ');
-  return `${read.length ? `Read: ${read.join(', ')}. ` : ''}Not read: ${missing}.`;
+function coverageNote(read, unread, isClosed) {
+  if (!unread.length) return null;
+  const groups = new Map();
+  for (const u of unread) {
+    const key = `${u.noReader ? 1 : 0}\n${u.ticket || ''}`;
+    if (!groups.has(key)) groups.set(key, { ...u, names: [] });
+    groups.get(key).names.push(u.name);
+  }
+  const parts = [`${read.length ? `Read: ${read.join(', ')}. ` : ''}Not read: `];
+  [...groups.values()].sort((a, b) => Number(a.noReader) - Number(b.noReader)).forEach((g, i) => {
+    parts.push(`${i ? '; ' : ''}${g.names.join(', ')} (${g.noReader ? 'no reader, check by hand' : 'not connected yet'}: `,
+      ...ticketParts(g.ticket, isClosed, 'still not connected'), ')');
+  });
+  return note(...parts, '.');
+}
+
+/** A failed place's line with the ticket it waits on. */
+function failedNote(line, ticket, isClosed) {
+  if (!ticket) return note(`${line} No ticket.`);
+  return isClosed(ticket) ? note(`${line} `, { ticket }, ' is closed but it still cannot be checked.') : note(`${line} Waits on `, { ticket }, '.');
 }
 
 /** The one line for a connected source that cannot be trusted, or null. */
@@ -92,10 +117,11 @@ function rowOf(alertId, sourceKey, sourceName, raw, index) {
  * @param {number} now ms
  * @param {{ id: string, field: string, n: number, line: string }[]} [waits] the built-in source (PRO241): lines on
  *   closed tickets that wait on the owner with no question (shared/waits-on-user.js)
- * @returns {{ count: number, items: object[], notes: string[] }} things to run (`type: 'sync'`) first, so they are
+ * @param {(id: string) => boolean} [isClosed] is that ticket done (false while unknown)
+ * @returns {{ count: number, items: object[], notes: { parts: (string|{ticket: string})[] }[] }} things to run (`type: 'sync'`) first, so they are
  *   never behind "more", then unanswered messages (`type: 'message'`), newest first, then waiting lines (`type: 'wait'`)
  */
-export function alertsModel(files, configAlerts, now, waits = []) {
+export function alertsModel(files, configAlerts, now, waits = [], isClosed = () => false) {
   const notes = [];
   const rows = [];
   const chores = [];
@@ -107,45 +133,46 @@ export function alertsModel(files, configAlerts, now, waits = []) {
         chores.push({ type: 'sync', key: JSON.stringify([alert.id, 'sync']), alertId: alert.id, label: oneLine(alert.label, 60), command: textOf(alert.command) });
       } else if (state !== 'in-sync') {
         const why = oneLine(read?.sync?.why || read?.error, 160);
-        notes.push(`${oneLine(alert.label, 60)} could not be checked${why ? `: ${why}` : ''}.`);
+        notes.push(note(`${oneLine(alert.label, 60)} could not be checked${why ? `: ${why}` : ''}.`));
       }
       continue;
     }
-    const off = why => notes.push(`Alert source "${alert.id}": ${why}, so its messages are not checked.`);
+    const off = why => notes.push(note(`Alert source "${alert.id}": ${why}, so its messages are not checked.`));
     if (!read || read.error || !read.file) { off(oneLine(read?.error, 160) || 'its file was not read'); continue; }
     const { file } = read;
     if (!isObject(file) || file.version !== 1) { off('its file is not a version 1 alert file'); continue; }
     if (!isObject(file.sources) || !Object.keys(file.sources).length) { off('its file lists no sources'); continue; }
-    const covered = [], unconnected = [], noReader = [];
+    const covered = [], unread = [];
     for (const [key, src] of Object.entries(file.sources)) {
       const sourceKey = oneLine(key, 60);
       const name = (isObject(src) && oneLine(src.name, 60)) || sourceKey;
-      if (!isObject(src)) { notes.push(`${name} could not be read from the alert file.`); continue; }
+      const ticket = alert.waitsOn?.[key] || null;
+      if (!isObject(src)) { notes.push(failedNote(`${name} could not be read from the alert file.`, ticket, isClosed)); continue; }
       const off = src.connected === false;
-      const note = off ? null : sourceNote(src, name, alert.maxAgeMin, now);
-      if (note) notes.push(note);
+      const line = off ? null : sourceNote(src, name, alert.maxAgeMin, now);
+      if (line) notes.push(src.ok !== true ? failedNote(line, ticket, isClosed) : note(line));
       const items = Array.isArray(src.items) ? src.items : null;
-      const partial = !off && !note && (!items || !items.every(isObject));
-      if (partial) notes.push(`Some messages from ${name} could not be read.`);
-      if (off) (src.noReader === true ? noReader : unconnected).push(name);
-      else if (!note && !partial) covered.push(name);
+      const partial = !off && !line && (!items || !items.every(isObject));
+      if (partial) notes.push(note(`Some messages from ${name} could not be read.`));
+      if (off) unread.push({ name, noReader: src.noReader === true, ticket });
+      else if (!line && !partial) covered.push(name);
       (items || []).forEach((raw, i) => {
         if (isObject(raw) && raw.answered !== true) rows.push(rowOf(alert.id, sourceKey, name, raw, i));
       });
     }
-    const coverage = coverageNote(covered, unconnected, noReader);
+    const coverage = coverageNote(covered, unread, isClosed);
     if (coverage) notes.push(coverage);
   }
   const time = r => (r.at ? Date.parse(r.at) : 0);
   rows.sort((a, b) => time(b) - time(a));
   const seen = new Set();
   const messages = rows.filter(r => !seen.has(r.key) && seen.add(r.key));
-  if (messages.length > MAX_ITEMS) notes.push(`Only the newest ${MAX_ITEMS} messages are listed.`);
+  if (messages.length > MAX_ITEMS) notes.push(note(`Only the newest ${MAX_ITEMS} messages are listed.`));
   const lines = (waits || []).map(w => ({
     type: 'wait', key: JSON.stringify(['wait', w.id, w.line]), ticket: oneLine(w.id, 20), field: w.field, n: w.n,
     text: oneLine(w.line, ROW_TEXT), full: block(w.line, PROMPT_TEXT),
   }));
-  if (lines.length > MAX_ITEMS) notes.push(`Only ${MAX_ITEMS} left-over lines are listed.`);
+  if (lines.length > MAX_ITEMS) notes.push(note(`Only ${MAX_ITEMS} left-over lines are listed.`));
   const items = [...chores, ...messages.slice(0, MAX_ITEMS), ...lines.slice(0, MAX_ITEMS)];
   return { count: chores.length + messages.length + lines.length, items, notes };
 }

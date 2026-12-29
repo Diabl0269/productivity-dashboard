@@ -8,6 +8,7 @@
  *   path       .json file another program writes: "~/...", absolute, or relative to the config file
  *   maxAgeMin  optional: say so when the file's last check is older than this many minutes
  *   draft      optional { label, prompt }: a button on each row that opens a Claude session with the prompt
+ *   waitsOn    optional { <source key in the file>: <ticket id> }: named on the line while that place is not read
  */
 
 import { isPlainObject, shown, str, id as checkId, unknownKeys, objList, problem } from './home-config-check.js';
@@ -31,6 +32,21 @@ function normDraft(a, where, errors) {
   return { label: label.slice(0, MAX_DRAFT_LABEL) || DEFAULT_DRAFT_LABEL, prompt: prompt.slice(0, MAX_DRAFT_PROMPT) };
 }
 
+const TICKET = /^[A-Z][A-Z0-9]{0,5}\d+$/;
+
+/** PRO255: { <source key in the file>: <ticket that will make it readable> }, or null. */
+function normWaitsOn(a, where, errors) {
+  const v = a.waitsOn;
+  if (v === undefined || v === null) return null;
+  if (!isPlainObject(v)) { problem(errors, where, 'waitsOn', 'should be an object like { "youtube": "ABC12" }; it is ignored', v); return null; }
+  const out = {};
+  for (const [key, ticket] of Object.entries(v)) {
+    if (typeof ticket === 'string' && TICKET.test(ticket)) out[key] = ticket;
+    else problem(errors, `${where} > waitsOn`, key, 'should be a ticket id like "ABC12"; it is ignored', ticket);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 function normReplyFile(a, where, errors) {
   if (!goodPath(a.path)) {
     errors.push(`${where}: "path" should be a .json file ("~/...", absolute, or relative to this file), got ${shown(a.path)}; skipped.`);
@@ -41,7 +57,8 @@ function normReplyFile(a, where, errors) {
     if (typeof a.maxAgeMin === 'number' && Number.isFinite(a.maxAgeMin) && a.maxAgeMin > 0) maxAgeMin = a.maxAgeMin;
     else problem(errors, where, 'maxAgeMin', 'should be a number of minutes above 0; it is ignored', a.maxAgeMin);
   }
-  return { path: a.path, maxAgeMin, draft: normDraft(a, where, errors) };
+  const waitsOn = normWaitsOn(a, where, errors);
+  return { path: a.path, maxAgeMin, draft: normDraft(a, where, errors), ...(waitsOn ? { waitsOn } : {}) };
 }
 
 export const MAX_COMMAND = 500;
@@ -75,7 +92,7 @@ function normSyncCheck(a, where, errors) {
 
 /** type -> { keys beyond id and type, norm(raw, where, errors) -> the source's own fields, or null to skip }. */
 const TYPES = {
-  'reply-file': { keys: ['path', 'maxAgeMin', 'draft'], norm: normReplyFile },
+  'reply-file': { keys: ['path', 'maxAgeMin', 'draft', 'waitsOn'], norm: normReplyFile },
   'sync-check': { keys: ['script', 'command', 'label'], norm: normSyncCheck },
 };
 
