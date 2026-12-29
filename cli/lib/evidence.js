@@ -9,9 +9,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { projectPathError, videoPathError, audioPathError, evidencePathError, tidyEvidencePath } from '../../shared/review.js';
 import { imagePathError } from '../../shared/asks.js';
+import { appsWithChange } from './review-build.js';
 
 export const EVIDENCE_DIR = 'evidence';
 
@@ -220,6 +221,33 @@ export function defaultLaunch(cmd, args) {
 /** FRO2246: the plain refusal when an unmerged branch has no build: it never opens main's build instead. */
 export const branchMissingMessage = (branch) => `No build of branch ${branch} yet, so nothing was opened (main's build lacks the change). The review session builds it; ask for it on the card.`;
 
+/** The full paths of running programs (macOS `ps`); [] when they cannot be listed. */
+export function defaultListRunning() {
+  try { return execFileSync('ps', ['-axo', 'comm='], { encoding: 'utf8' }).split('\n').map(l => l.trim()).filter(Boolean); } catch { return []; }
+}
+
+/** PRO256: another copy of `app` (same bundle name, other folder) that is already running, or null. `open` can hand it the project. */
+export function otherRunningCopy(app, processes) {
+  const name = path.basename(app);
+  for (const p of processes) {
+    const at = p.indexOf(`/${name}/Contents/MacOS/`);
+    if (at < 0) continue;
+    const other = `${p.slice(0, at)}/${name}`;
+    if (other !== app) return other;
+  }
+  return null;
+}
+
+/**
+ * The build Open project would use for a merged check: only builds that have its change (PRO256).
+ * { app, builtAt }, { app: null, tooOld } or null when nothing is configured.
+ */
+export function reviewAppFor(dataRoot, apps, relPath) {
+  if (!pickReviewApp(apps)) return null; // nothing built at all: nothing to narrow
+  const { apps: good, tooOld } = appsWithChange(dataRoot, relPath && tidyEvidencePath(relPath), apps);
+  return tooOld ? { app: null, builtAt: null, tooOld } : pickReviewApp(good);
+}
+
 /**
  * Open a saved project: `open -a <newest build> <bundle>`, or plain `open <bundle>` when no app is
  * configured or found. `launch(cmd, args)` is injectable. Throws { status } on a bad path.
@@ -227,17 +255,20 @@ export const branchMissingMessage = (branch) => `No build of branch ${branch} ye
  * FRO2246: with a `branch` whose build is missing, opens nothing (409, `branchMissing`).
  * @returns {Promise<{ ok: true, app: string|null, builtAt: string|null }>}
  */
-export async function openProject({ dataRoot, relPath, apps = [], branch, buildApp, launch = defaultLaunch }) {
+export async function openProject({ dataRoot, relPath, apps = [], branch, buildApp, launch = defaultLaunch, listRunning = launch === defaultLaunch ? defaultListRunning : () => [] }) {
   // AGE162: a held check with no saved project opens just the branch's build (no bundle).
   if (!relPath && !branch) throw Object.assign(new Error('path is required'), { status: 400 });
   const bundle = relPath ? resolveEvidence(dataRoot, relPath, 'project') : null;
   if (branch && !(apps || []).length && !bundle) throw Object.assign(new Error('no app build is configured (reviewProjectApps in config.json)'), { status: 404 });
-  const picked = branch || (apps || []).length ? pickReviewApp(apps, branch, buildApp) : null;
+  const picked = branch ? pickReviewApp(apps, branch, buildApp) : (apps || []).length ? reviewAppFor(dataRoot, apps, relPath) : null;
   if (picked?.branchMissing) throw Object.assign(new Error(branchMissingMessage(branch)), { status: 409, branchMissing: branch });
+  if (picked?.tooOld) throw Object.assign(new Error(picked.tooOld), { status: 409 });
   if (!bundle && !picked) throw Object.assign(new Error('no app build is configured (reviewProjectApps in config.json)'), { status: 404 });
+  const running = picked ? otherRunningCopy(picked.app, listRunning()) : null;
   await launch('open', picked ? (bundle ? ['-a', picked.app, bundle] : ['-a', picked.app]) : [bundle]);
   const out = { ok: true, app: picked ? picked.app : null, builtAt: picked ? picked.builtAt : null };
   if (picked?.branch) out.branch = picked.branch;
+  if (running) out.running = running;
   return out;
 }
 
@@ -245,7 +276,7 @@ export async function openProject({ dataRoot, relPath, apps = [], branch, buildA
  * POST /api/open-project: { status, json } from the request's headers and raw body text.
  * Refuses a foreign Origin (403), because this launches an app.
  */
-export async function handleOpenProject({ origin, host, bodyText, dataRoot, apps, launch, branchOf }) {
+export async function handleOpenProject({ origin, host, bodyText, dataRoot, apps, launch, branchOf, listRunning }) {
   if (!originAllowed(origin, host)) return { status: 403, json: { error: 'cross-origin request refused' } };
   let body;
   try { body = JSON.parse(bodyText || '{}'); } catch { return { status: 400, json: { error: 'invalid JSON' } }; }
@@ -257,7 +288,7 @@ export async function handleOpenProject({ origin, host, bodyText, dataRoot, apps
     if (!branch && typeof body.pr === 'string' && body.pr && branchOf) branch = String((await branchOf(body.pr)) || '').trim();
     // FRO2246: `buildApp` (stored on the held check) counts only when config.json lists it (pickReviewApp checks).
     const buildApp = typeof body.buildApp === 'string' ? body.buildApp : undefined;
-    const out = await openProject({ dataRoot, relPath: typeof body.path === 'string' ? body.path : undefined, apps: apps ?? readReviewApps(dataRoot), branch, buildApp, launch });
+    const out = await openProject({ dataRoot, relPath: typeof body.path === 'string' ? body.path : undefined, apps: apps ?? readReviewApps(dataRoot), branch, buildApp, launch, listRunning });
     return { status: 200, json: out };
   } catch (e) {
     return { status: e.status || 500, json: { error: e.message, ...(e.branchMissing ? { branchMissing: e.branchMissing } : {}) } };

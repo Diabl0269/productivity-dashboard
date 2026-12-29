@@ -96,7 +96,7 @@ async (page) => {
   ok(await page.evaluate(() => document.querySelector('.hm-ov-grid').firstElementChild.dataset.card) === 'alerts', 'the card is first');
   ok((await card.locator('.hm-ov-count').textContent()) === '5', 'five unanswered');
   ok((await rows.count()) === 4 && (await card.locator('.hm-ov-more').textContent()) === 'and 1 more', 'four rows and "and 1 more"');
-  ok((await card.locator('.hm-al-note').first().textContent()) === 'Read: YouTube. Not read: Email (not connected yet).', 'the note');
+  ok((await card.locator('.hm-al-note').first().textContent()) === 'Read: YouTube. Not read: Email (not connected yet: BAK2).', 'the note');
   ok((await rows.first().locator('.hm-al-chip').isVisible()), 'a comment row carries the Reply chip');
   ok((await rows.first().locator('.hm-al-text').textContent()).includes('<img src=x onerror='), 'HTML is shown as text');
   ok((await card.locator('img').count()) === 0 && !(await page.evaluate(() => window.__pwned)), 'no HTML from a message ran');
@@ -105,6 +105,16 @@ async (page) => {
   const link = rows.first().locator('.hm-al-open');
   ok((await link.getAttribute('href')) === 'https://video.example/watch?c=c1' && (await link.getAttribute('rel')) === 'noopener noreferrer' && (await link.getAttribute('target')) === '_blank', 'the link');
   await card.screenshot({ path: 'home-alerts-light.png' });
+
+  // ---- PRO255: the ticket a line waits on opens by key, and the focus comes back ----
+  await card.locator('.hm-al-ticket').focus();
+  await card.screenshot({ path: 'home-alerts-note.png' });
+  await page.keyboard.press('Enter');
+  await page.locator('#taskDetailOverlay').waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  await page.locator('#taskDetailOverlay').waitFor({ state: 'hidden' });
+  await page.waitForTimeout(100);
+  ok((await active()) === 'alert-note-0-BAK2', `focus is back on the ticket: ${await active()}`);
 
   // ---- keys: heading is the Tab stop, arrows reach the row's link and button, Enter acts ----
   await card.locator('.hm-ov-title').focus();

@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 
 import { pickReviewApp, openProject, handleOpenProject } from '../lib/evidence.js';
 import { openedMessage, openProject as dashOpenProject } from '../../dashboard/js/check-evidence.js';
@@ -224,4 +225,51 @@ test('WEB56 guard: openProjectButton cannot be built without held data, and ever
   assert.throws(() => openProjectButton('p.agsproj'), /held/);
   assert.equal(openProjectButton('p.agsproj', undefined, null).held, null);
   delete globalThis.document;
+});
+
+// PRO256: a merged check opens only a build that has its PR's merge commit.
+function mergedHome({ builds }) {
+  const home = makeHome();
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'ch-repo-'));
+  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'before');
+  const before = git('rev-parse', 'HEAD');
+  git('commit', '-q', '--allow-empty', '-m', 'the change (#7)');
+  const after = git('rev-parse', 'HEAD');
+  const apps = builds.map(([rel, age, commit]) => {
+    const app = makeApp(repo, rel, age);
+    const value = { after, before }[commit];
+    fs.writeFileSync(path.join(app, 'Contents', 'Info.plist'), `<?xml version="1.0"?><plist><dict>${value ? `<key>BuildCommit</key><string>${value}</string>` : ''}</dict></plist>`);
+    return app;
+  });
+  const project = 'T1/one/one.agsproj';
+  const epic = { id: 'T1', checks: [{ text: 'T2: is it there?', project }], links: [] };
+  const child = { id: 'T2', parentId: 'T1', links: [{ url: 'https://github.com/example/demo/pull/7' }] };
+  fs.writeFileSync(path.join(home, 'tasks.json'), JSON.stringify({ sections: [{ tasks: [epic, child] }] }));
+  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ buildFreshness: [{ repo, prPattern: 'github.com/example/demo/pull/', buildCommit: { plist: 'x', key: 'BuildCommit' }, updateCommand: 'make app' }] }));
+  return { home, apps, project };
+}
+
+test('a merged check never opens a newer worktree build that lacks the merge', async () => {
+  const { home, apps, project } = mergedHome({ builds: [['main/Agent Synth.app', 3, 'after'], ['wt/Agent Synth.app', 0, 'before'], ['old/Agent Synth.app', 0, '']] });
+  const calls = [];
+  const out = await openProject({ dataRoot: home, relPath: project, apps, launch: async (c, a) => calls.push(a) });
+  assert.equal(out.app, apps[0]);
+  assert.equal(calls[0][1], apps[0]);
+});
+
+test('a merged check with no build that has the change opens nothing and says how to update', async () => {
+  const { home, apps, project } = mergedHome({ builds: [['wt/Agent Synth.app', 0, 'before']] });
+  const calls = [];
+  await assert.rejects(openProject({ dataRoot: home, relPath: project, apps, launch: async (c, a) => calls.push(a) }),
+    e => e.status === 409 && /PR #7/.test(e.message) && /make app/.test(e.message));
+  assert.equal(calls.length, 0);
+});
+
+test('another running copy of the app is named, so a project opening there is not a mystery', async () => {
+  const { home, apps, project } = mergedHome({ builds: [['main/Agent Synth.app', 0, 'after']] });
+  const out = await openProject({ dataRoot: home, relPath: project, apps, launch: async () => {}, listRunning: () => [`${apps[0]}/Contents/MacOS/Agent Synth`, '/Applications/Agent Synth.app/Contents/MacOS/Agent Synth'] });
+  assert.equal(out.running, '/Applications/Agent Synth.app');
+  assert.match(openedMessage(out), /already running/);
 });

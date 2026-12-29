@@ -58,3 +58,10 @@ test('BAC334: a sync-check source needs a .py script, a one-line command and a l
   assert.deepEqual(bad.config.alerts, []);
   assert.equal(bad.errors.length, 5);
 });
+
+test('waitsOn keeps ticket ids and names the bad ones', () => {
+  const { config, errors } = norm([{ ...ok, waitsOn: { youtube: 'MAR153', tiktok: 'soon' } }]);
+  assert.deepEqual(config.alerts[0].waitsOn, { youtube: 'MAR153' });
+  assert.match(errors.join(' '), /waitsOn.*tiktok/);
+  assert.match(norm([{ ...ok, waitsOn: ['MAR1'] }]).errors.join(' '), /waitsOn/);
+});

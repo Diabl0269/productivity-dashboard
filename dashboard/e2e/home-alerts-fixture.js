@@ -51,4 +51,5 @@ write({
 const home = path.join(dir, 'home.config.json');
 const config = JSON.parse(fs.readFileSync(home, 'utf8'));
 config.alerts[0].path = 'replies.json';
+config.alerts[0].waitsOn = { email: 'BAK2' }; // PRO255: the unread mail source names its ticket
 fs.writeFileSync(home, JSON.stringify(config, null, 2));

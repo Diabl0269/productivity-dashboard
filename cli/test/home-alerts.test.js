@@ -1,13 +1,15 @@
 /** The Alerts card's pure model and draft prompt (MAR137): made-up bakery messages, hostile ones included. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alertsModel, askPromptFor, draftPromptFor, subLine, MAX_ITEMS } from '../../shared/home-alerts.js';
+import { alertsModel as model, askPromptFor, draftPromptFor, noteText, subLine, MAX_ITEMS } from '../../shared/home-alerts.js';
 import { MAX_PROMPT_CHARS, claudeCodeSessionUrl } from '../../shared/claude-deeplink.js';
 
 const NOW = Date.parse('2026-11-05T12:00:00Z');
 const CONFIG = [{ id: 'replies', type: 'reply-file', path: 'a.json', maxAgeMin: 90, draft: { label: 'Draft', prompt: 'Help me answer.' } }];
 const item = (id, extra = {}) => ({ id, kind: 'comment', author: 'A customer', text: `Question ${id}`, title: 'Rye loaf', url: `https://video.example/c/${id}`, at: '2026-11-05T09:00:00Z', answered: false, ...extra });
 const source = (items, extra = {}) => ({ name: 'YouTube', connected: true, ok: true, checkedAt: '2026-11-05T11:30:00Z', error: null, items, ...extra });
+// The notes as plain words.
+const alertsModel = (...args) => { const m = model(...args); return { ...m, notes: m.notes.map(noteText) }; };
 const run = (sources, extra = {}) => alertsModel([{ id: 'replies', file: { version: 1, sources }, error: null, ...extra }], CONFIG, NOW);
 
 test('unanswered messages are listed newest first; an answered one is gone', () => {
@@ -28,13 +30,13 @@ test('the same source and id is listed once', () => {
 test('a failed source keeps its old messages and says so', () => {
   const m = run({ youtube: source([item('a')], { ok: false, error: 'quota used up.', checkedAt: '2026-11-05T09:00:00Z' }) });
   assert.equal(m.count, 1);
-  assert.deepEqual(m.notes, ['YouTube could not be checked: quota used up. Showing what was known 3 hours ago.']);
+  assert.deepEqual(m.notes, ['YouTube could not be checked: quota used up. Showing what was known 3 hours ago. No ticket.']);
 });
 
 test('not connected, stale and no check time each give one line', () => {
-  assert.deepEqual(run({ youtube: source([], { ok: false, checkedAt: null }) }).notes, ['YouTube has not been checked yet.']);
+  assert.deepEqual(run({ youtube: source([], { ok: false, checkedAt: null }) }).notes, ['YouTube has not been checked yet. No ticket.']);
   assert.equal(run({ youtube: { name: 'YouTube', connected: false, ok: false } }).notes.length, 1);
-  assert.deepEqual(run({ youtube: source([], { connected: false, ok: false }) }).notes, ['Not read: YouTube (not connected yet).']);
+  assert.deepEqual(run({ youtube: source([], { connected: false, ok: false }) }).notes, ['Not read: YouTube (not connected yet: no ticket).']);
   assert.deepEqual(run({ youtube: source([], { checkedAt: '2026-11-03T12:00:00Z' }) }).notes, ['YouTube was last checked 2 days ago.']);
   assert.deepEqual(run({ youtube: source([], { checkedAt: 'yesterday' }) }).notes, ['YouTube does not say when it was last checked.']);
 });
@@ -42,7 +44,7 @@ test('not connected, stale and no check time each give one line', () => {
 test('one line says which places are read and which are not', () => {
   const off = (name, extra = {}) => ({ name, connected: false, ok: false, items: [], ...extra });
   const m = run({ mail: source([], { name: 'Email' }), youtube: off('YouTube'), tiktok: off('TikTok', { noReader: true }), reddit: off('Reddit', { noReader: true }) });
-  assert.deepEqual(m.notes, ['Read: Email. Not read: YouTube (not connected yet); TikTok, Reddit (no reader, check by hand).']);
+  assert.deepEqual(m.notes, ['Read: Email. Not read: YouTube (not connected yet: no ticket); TikTok, Reddit (no reader, check by hand: no ticket).']);
   assert.equal(m.count, 0);
 });
 
@@ -127,4 +129,33 @@ test('PRO241: waiting lines are rows of their own, after the rest, and "Ask me" 
   assert.equal(alertsModel([], [], NOW, [...waits, ...waits.map(w => ({ ...w }))]).items[0].key, m.items[1].key);
   const prompt = askPromptFor(m.items[1]);
   for (const part of ['Tal runs the oven', 'ch tasks get T4', 'open ticket', 'ch tasks update T4 --resolve-left 2']) assert.ok(prompt.includes(part), part);
+});
+
+// PRO255: a line that waits on development work names its ticket.
+const WAITS = [{ ...CONFIG[0], waitsOn: { youtube: 'MAR153', instagram: 'MAR153', x: 'MAR9' } }];
+const waiting = (sources, isClosed) => model([{ id: 'replies', file: { version: 1, sources }, error: null }], WAITS, NOW, [], isClosed).notes;
+const off = name => ({ name, connected: false, ok: false });
+
+test('places that are not read share the ticket they wait on; the others say no ticket', () => {
+  const [n] = waiting({ youtube: off('YouTube'), instagram: off('Instagram'), tiktok: { ...off('TikTok'), noReader: true } });
+  assert.equal(noteText(n), 'Not read: YouTube, Instagram (not connected yet: MAR153); TikTok (no reader, check by hand: no ticket).');
+  assert.deepEqual(n.parts.filter(p => typeof p !== 'string'), [{ ticket: 'MAR153' }]);
+});
+
+test('a closed ticket with the place still unread says so', () => {
+  const [n] = waiting({ youtube: off('YouTube') }, id => id === 'MAR153');
+  assert.equal(noteText(n), 'Not read: YouTube (not connected yet: MAR153 is closed but still not connected).');
+});
+
+test('a failed check names its ticket too', () => {
+  const src = { youtube: source([], { ok: false, error: 'quota' }) };
+  assert.match(noteText(waiting(src)[0]), /quota.*Waits on MAR153\.$/);
+  assert.match(noteText(waiting(src, () => true)[0]), /MAR153 is closed but it still cannot be checked\.$/);
+});
+
+test('every note about an unread place links a ticket or says "no ticket"', () => {
+  const notes = waiting({ youtube: off('YouTube'), reddit: off('Reddit'), x: source([], { ok: false }), bad: 'nope', threads: { ...off('Threads'), noReader: true } });
+  for (const n of notes) {
+    for (const piece of noteText(n).replace(/^.*Not read: /, '').replace(/\.$/, '').split('; ')) assert.match(piece, /MAR\d+|[Nn]o ticket/, piece);
+  }
 });
