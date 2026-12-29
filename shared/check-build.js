@@ -14,6 +14,8 @@
  */
 export function checkBuildInfo(check, build, freshness = null) {
   if (!check || typeof check.project !== 'string' || !check.project) return null;
+  // PRO256: no configured build has the change, so Open project opens nothing.
+  if (build?.tooOld && !check.heldPr) return { project: check.project, app: null, builtAt: null, state: 'stale', text: 'no build has this change yet', title: build.tooOld };
   if (!build || typeof build.app !== 'string' || !build.app) return null;
   const known = !check.heldPr && freshness && (freshness.kind === 'current' || freshness.kind === 'stale');
   const state = known ? freshness.kind : null;

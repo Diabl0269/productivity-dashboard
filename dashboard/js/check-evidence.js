@@ -74,7 +74,8 @@ export function openedMessage(res, now = Date.now()) {
   if (res.branch) return `Opened in the build of branch ${res.branch} (${name})`;
   const age = ageText(res.builtAt, now);
   if (miss) return `${miss}opened the newest build${age ? ` from ${age}` : ''} (${name})`;
-  return age ? `Opened in the build from ${age} (${name})` : `Opened in ${name}`;
+  const other = res.running ? `. Another copy is already running (${res.running}), so the project may have opened there: quit it and press Open project again` : '';
+  return `${age ? `Opened in the build from ${age} (${name})` : `Opened in ${name}`}${other}`;
 }
 
 /** Ask the server to open a saved project; toasts the build used, or the error text. */
@@ -111,7 +112,7 @@ export function openProjectButton(project, label, held) {
   // WEB56: `held` is required ({ pr, branch, buildApp } of an unmerged PR, or null) so a caller cannot forget it.
   if (held === undefined) throw new Error('openProjectButton needs a held argument (an unmerged PR\'s held data, or null)');
   const btn = button('Open project', label || `Open project ${projectName(project)}`);
-  btn.title = `Open ${project} in the newest build`;
+  btn.title = `Open ${project} in the newest build that has the change`;
   btn.held = held;
   // PRO101: held-pr-ui sets `btn.held` ({ pr, branch }) while the PR is unmerged and clears it on MERGED.
   btn.addEventListener('click', () => openProject(project, { held: btn.held }));

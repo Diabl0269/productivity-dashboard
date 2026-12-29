@@ -1033,7 +1033,10 @@ const server = http.createServer(async (req, res) => {
       // FRO2246: ?branch=X[&buildApp=Y] asks for that branch's build ({ app: null, branchMissing } when there is none).
       // Read-only, and buildApp only counts when config.json lists it.
       const branch = url.searchParams.get('branch') || undefined;
-      const picked = lib.pickReviewApp(lib.readReviewApps(DATA_ROOT), branch, url.searchParams.get('buildApp') || undefined);
+      // PRO256: ?project=<path> names the build Open project would use for that check, so the chip never says another.
+      const apps = lib.readReviewApps(DATA_ROOT);
+      const project = url.searchParams.get('project');
+      const picked = !branch && project ? lib.reviewAppFor(DATA_ROOT, apps, project) : lib.pickReviewApp(apps, branch, url.searchParams.get('buildApp') || undefined);
       res.writeHead(200, { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify(picked || { app: null }));
     } catch (e) {

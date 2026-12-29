@@ -6,8 +6,8 @@ import { buildFreshnessLine } from './build-freshness-note.js';
 import { lateSlot, lookupLanded, onReturn } from './loading.js';
 import { splitLeadingTicketId } from '../../shared/leading-ticket-id.js';
 
-let reviewApp; // undefined = not asked yet, null = none configured, { app, builtAt } = the newest build
-let pending = false;
+const reviewApps = new Map(); // project -> null (none configured), { app, builtAt } or { app: null, tooOld }
+const pending = new Set();
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -16,25 +16,25 @@ function el(tag, className, text) {
   return node;
 }
 
-function loadReviewApp(again = false) {
-  if ((reviewApp !== undefined && !again) || pending || typeof fetch !== 'function') return;
-  pending = true;
-  fetch('/api/review-app').then(r => (r.ok ? r.json() : null)).catch(() => null).then((res) => {
-    pending = false;
-    if (res || !again) reviewApp = res && res.app ? res : null; // a failed re-ask keeps the old answer
+function loadReviewApp(project, again = false) {
+  if ((reviewApps.has(project) && !again) || pending.has(project) || typeof fetch !== 'function') return;
+  pending.add(project);
+  fetch(`/api/review-app?project=${encodeURIComponent(project)}`).then(r => (r.ok ? r.json() : null)).catch(() => null).then((res) => {
+    pending.delete(project);
+    if (res || !again) reviewApps.set(project, res && (res.app || res.tooOld) ? res : null); // a failed re-ask keeps the old answer
     lookupLanded();
   });
 }
 
-onReturn(() => { if (reviewApp !== undefined) loadReviewApp(true); });
+onReturn(() => { for (const project of reviewApps.keys()) loadReviewApp(project, true); });
 
 function fillChip(chip, info) {
   chip.textContent = '';
   chip.className = 'rp-check-build';
   chip.appendChild(el('span', 'rp-check-muted', 'Build: '));
-  chip.appendChild(el('code', null, info.app));
-  if (info.text) chip.appendChild(el('span', `rp-check-build-${info.state}`, ` (${info.text})`));
-  chip.title = `Open project opens in ${info.app}${info.builtAt ? `, built ${info.builtAt.slice(0, 16).replace('T', ' ')}` : ''}`;
+  if (info.app) chip.appendChild(el('code', null, info.app));
+  if (info.text) chip.appendChild(el('span', `rp-check-build-${info.state}`, info.app ? ` (${info.text})` : info.text));
+  chip.title = info.title || `Open project opens in ${info.app}${info.builtAt ? `, built ${info.builtAt.slice(0, 16).replace('T', ' ')}` : ''}`;
 }
 
 /**
@@ -42,14 +42,15 @@ function fillChip(chip, info) {
  * (flat). The chip is an empty node until the lookups answer, then fills in place.
  */
 export function checkBuildChip(task, check, tasks) {
-  loadReviewApp();
   // FRO2246: a held check opens its branch's build (held-pr-ui owns that); never name main's newest build on it.
-  if (!check?.project || check.heldPr || reviewApp === null) return null;
+  if (!check?.project || check.heldPr) return null;
+  loadReviewApp(check.project);
+  if (reviewApps.get(check.project) === null) return null;
   // An epic's "<ID>: ..." check is about that child's PR only: one behind sibling must not mark them all.
   const lead = splitLeadingTicketId(check.text);
   const subject = (lead && (tasks || []).find(t => t?.taskId === lead.id)) || task;
   return lateSlot('span', (chip) => {
-    const info = checkBuildInfo(check, reviewApp, buildFreshnessLine(subject, tasks));
+    const info = checkBuildInfo(check, reviewApps.get(check.project), buildFreshnessLine(subject, tasks));
     if (info) fillChip(chip, info);
     return true; // stays a slot while on screen, so a later answer repaints it
   });
