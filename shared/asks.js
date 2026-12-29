@@ -671,6 +671,7 @@ export function resolveAsk(task, key, {
     own.resolvedAt = now;
     if (said) own.answer = said;
     if (via && action === 'answer') own.answeredVia = via; // where the pick was made: automation trusts only the dashboard
+    if (via === 'cli' && action === 'dismiss') own.withdrawn = 'yes'; // a session took it back, so Tal never judged it (PRO230)
     if (answerImgs.length) own.answerImages = answerImgs;
   }
   if (answerImgs.length) {
@@ -761,6 +762,7 @@ export function reopenAsk(task, key, { lookup = () => null } = {}) {
   delete ask.answer;
   delete ask.answerImages;
   delete ask.answeredVia;
+  delete ask.withdrawn;
   delete ask.resolvedAt;
   delete ask.filedAs;
   if (!task.waitingOn) task.waitingOn = `Tal: ${ask.text}`;
@@ -1072,7 +1074,7 @@ export function cleanAsks(task) {
     ? task.asks.filter(a => a && typeof a === 'object' && Number.isInteger(a.n) && a.n > 0 && !askTextError(a.text)
       && typeof a.at === 'string' && ASK_STATES.includes(a.state)).map((a) => {
       const e = { n: a.n, at: a.at, text: a.text, state: a.state };
-      for (const k of ['by', 'mergePr', 'answer', 'resolvedAt', 'recommend', 'details', 'sameAs', 'notSame', 'filedAs', 'tag', 'readBy', 'noMedia', 'buildApp', 'mergeHead', 'answeredVia']) if (typeof a[k] === 'string' && a[k]) e[k] = a[k];
+      for (const k of ['by', 'mergePr', 'answer', 'resolvedAt', 'recommend', 'details', 'sameAs', 'notSame', 'filedAs', 'tag', 'readBy', 'noMedia', 'buildApp', 'mergeHead', 'answeredVia', 'withdrawn']) if (typeof a[k] === 'string' && a[k]) e[k] = a[k];
       if (a.autoMerge === true) e.autoMerge = true;
       if (Array.isArray(a.answerImages)) {
         const imgs = a.answerImages.filter(i => typeof i === 'string' && i);
