@@ -27,7 +27,7 @@ function setText(node, text) { if (node.textContent !== text) node.textContent =
 const STATE_HELP = {
   ok: 'It ran and nothing says it failed.',
   late: 'It has not run for longer than the config allows (maxAgeMin).',
-  waiting: 'It runs on time but holds its work for the reason shown, until the time shown.',
+  waiting: 'Its work is held for the reason shown (until the time shown, when there is one).',
   outdated: 'Its last run failed, but a later commit to the branch did not run it again, so it is neither red nor green.',
   failed: 'Its last run failed.',
   off: 'It is not loaded, so it will not run.',
