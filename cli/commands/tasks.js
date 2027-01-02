@@ -2066,13 +2066,14 @@ function cmdUpdate(argv) {
     delete task.note;
     changed = true;
   }
-  if ((newDesc !== undefined || addDesc !== undefined) && task.type !== 'epic' && values.type !== 'epic') {
+  if ((newDesc !== undefined || addDesc !== undefined || values['no-check-line'] !== undefined) && task.type !== 'epic' && values.type !== 'epic') {
     // The parent this update leaves the ticket under (--parent is applied further down; with --promote-subtask it names another task).
     const parentAfter = values['clear-parent'] ? null : (!promoting && values.parent) || task.parentId;
     const reason = enforceCheckLine(values, task.id, task.description, autoEpicAbove(doc, parentAfter));
     if (reason) {
       if (!Array.isArray(task.decisions)) task.decisions = [];
       task.decisions.push({ at: new Date().toISOString(), text: `No 'How to check it' line: ${reason}` });
+      changed = true;
     }
   }
   if (values.priority !== undefined) {

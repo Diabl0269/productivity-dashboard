@@ -40,7 +40,7 @@ export const HEALTH_STATES = {
 };
 
 /** 'ok' | 'waiting' | 'outdated' | 'late' | 'failed' | 'off' | 'neverRun' | 'unmonitored' | 'unknown' | 'checking' for one result (cli/lib/automation-status.js).
- * 'waiting' (AGE207): it runs on time but holds its work for a stated reason (a usage limit), so it is not a problem.
+ * 'waiting' (AGE207, AGE613): its work is held for a stated reason (a usage limit, the Actions budget), so it is not a problem.
  * 'outdated' (PRO195): its last run failed, but the branch has moved on without rebuilding it; not a problem either.
  * 'neverRun' (PRO222): nothing has run it yet (a workflow with no runs, a LaunchAgent not run since login); not a problem. */
 export function healthState(result) {

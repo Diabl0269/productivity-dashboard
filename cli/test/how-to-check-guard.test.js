@@ -127,3 +127,18 @@ test('update refuses --no-check-line on a ticket that is, or moves, under an aut
   const leaving = hatch(child, '--parent', manual);
   assert.equal(leaving.status, 0, leaving.err);
 }));
+
+test('update refuses a bare --no-check-line (alone or with --parent) under an auto epic, and records it elsewhere', () => withDir(d => {
+  const { auto, manual } = withEpics(d);
+  const added = ch(d, 'tasks', 'add', 'No line', '--no-project', '--parent', manual, '--no-check-line', 'only a label', '--json');
+  const id = JSON.parse(added.out).id;
+  const moved = ch(d, 'tasks', 'update', id, '--parent', auto, '--no-check-line', 'x');
+  assert.match(moved.err, stops(auto));
+  assert.equal(find(read(d), id).parentId, manual, 'the move was not saved');
+  const bare = ch(d, 'tasks', 'update', id, '--no-check-line', 'still none');
+  assert.equal(bare.status, 0, bare.err);
+  assert.match(find(read(d), id).decisions.at(-1).text, /still none/);
+  assert.equal(ch(d, 'tasks', 'update', manual, '--add-label', 'auto', '--remove-label', 'no-auto').status, 0);
+  const later = ch(d, 'tasks', 'update', id, '--no-check-line', 'x');
+  assert.match(later.err, stops(manual));
+}));
