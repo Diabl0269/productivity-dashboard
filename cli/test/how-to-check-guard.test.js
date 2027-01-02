@@ -1,7 +1,8 @@
 /**
  * cli/test/how-to-check-guard.test.js
  * `ch tasks add` / `update` refuse a non-epic ticket with no "How to check it" line
- * (autorun cannot start its epic), with --no-check-line as the escape hatch; `capture` is
+ * (autorun cannot start its epic), with --no-check-line as the escape hatch, refused under an
+ * epic labelled `auto` (the missing line would stop autorun there, AGE613); `capture` is
  * exempt and `lint` warns about open tickets without one. Synthetic data only.
  */
 import { test } from 'node:test';
@@ -85,4 +86,44 @@ test('lint warns about an open ticket under an open epic with no line', () => wi
   assert.match(r.err, /lint: warning: C1 has no How to check it \(its epic E9 cannot auto-run\)/);
   assert.match(r.err, /lint: warning: C3 has no How to check it \(add it before moving it to todo, or E9 stops auto-running\)/);
   assert.doesNotMatch(r.err, /C2 has no How/);
+}));
+
+/** An epic labelled auto (the default for a new epic) with one ticket under it, and an epic that is not. */
+function withEpics(d) {
+  const add = (title, ...rest) => {
+    const r = ch(d, 'tasks', 'add', title, '--no-project', ...rest, '--json');
+    assert.equal(r.status, 0, r.err);
+    return JSON.parse(r.out).id;
+  };
+  const epic = ['--type', 'epic', '--lane', 'a', '--label', 'model:sonnet'];
+  const auto = add('Auto epic', ...epic);
+  const manual = add('Manual epic', ...epic, '--label', 'no-auto');
+  const child = add('Child', '--parent', auto, '--description', PLAIN);
+  return { auto, manual, child };
+}
+const stops = id => new RegExp(`refused: .*would stop autorun on ${id}`);
+
+test('add refuses --no-check-line anywhere under an auto epic, and keeps it elsewhere', () => withDir(d => {
+  const { auto, manual, child } = withEpics(d);
+  for (const parent of [auto, child]) {
+    const r = ch(d, 'tasks', 'add', 'Bookkeeping', '--no-project', '--parent', parent, '--no-check-line', 'only a label');
+    assert.notEqual(r.status, 0, parent);
+    assert.match(r.err, stops(auto));
+  }
+  const bare = ch(d, 'tasks', 'add', 'Bare', '--no-project', '--parent', auto);
+  assert.match(bare.err, /, so --no-check-line is not accepted/);
+  const plain = ch(d, 'tasks', 'add', 'Bookkeeping', '--no-project', '--parent', manual, '--no-check-line', 'only a label');
+  assert.equal(plain.status, 0, plain.err);
+}));
+
+test('update refuses --no-check-line on a ticket that is, or moves, under an auto epic', () => withDir(d => {
+  const { auto, manual, child } = withEpics(d);
+  const hatch = (id, ...extra) => ch(d, 'tasks', 'update', id, ...extra, '--description', 'bookkeeping', '--no-check-line', 'no behaviour');
+  const under = hatch(child);
+  assert.notEqual(under.status, 0);
+  assert.match(under.err, stops(auto));
+  assert.equal(find(read(d), child).description, PLAIN, 'nothing was saved');
+  assert.match(hatch('T2', '--parent', auto).err, stops(auto));
+  const leaving = hatch(child, '--parent', manual);
+  assert.equal(leaving.status, 0, leaving.err);
 }));

@@ -302,7 +302,7 @@ test('ch tasks review: --risk, --unverified, --fixed and --opened land on the re
 // ---------------------------------------------------------------------------
 
 function addEpicWithChildren(tmpDir) {
-  const epic = runCli(['tasks', 'add', '--no-project', 'Epic E', '--type', 'epic', '--lane', 'canvas', '--label', 'model:opus', '--json'], tmpDir);
+  const epic = runCli(['tasks', 'add', '--no-project', 'Epic E', '--type', 'epic', '--lane', 'canvas', '--label', 'model:opus', '--label', 'no-auto', '--json'], tmpDir);
   const epicId = JSON.parse(epic.stdout).id;
   const ids = [];
   for (const title of ['Child A', 'Child B']) {
@@ -361,7 +361,7 @@ test('review rollup: tidies children already sitting in review', () => {
 
 test('review on a standalone ticket still gets its own review card', () => {
   const tmpDir = makeTmpDir();
-  const id = JSON.parse(runCli(['tasks', 'add', '--no-check-line', 'test fixture', '--no-project', 'Solo', '--parent', JSON.parse(runCli(['tasks', 'add', '--no-project', 'Ep', '--type', 'epic', '--lane', 'canvas', '--label', 'model:opus', '--json'], tmpDir).stdout).id, '--json'], tmpDir).stdout).id;
+  const id = JSON.parse(runCli(['tasks', 'add', '--no-check-line', 'test fixture', '--no-project', 'Solo', '--parent', JSON.parse(runCli(['tasks', 'add', '--no-project', 'Ep', '--type', 'epic', '--lane', 'canvas', '--label', 'model:opus', '--label', 'no-auto', '--json'], tmpDir).stdout).id, '--json'], tmpDir).stdout).id;
   runCli(['tasks', 'update', id, '--clear-parent'], tmpDir);
   const r = runCli(['tasks', 'review', id, '--check', 'c', '--shipped', 'x'], tmpDir);
   assert.equal(r.status, 0, r.stderr);

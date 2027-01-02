@@ -51,7 +51,7 @@ function find(dir, id) {
 
 /** Adds an epic (no project) and returns its id. */
 function addEpic(dir, title = 'Epic E') {
-  const r = runCli(['tasks', 'add', '--no-project', title, '--type', 'epic', '--lane', 'canvas', '--label', 'model:opus', '--json'], dir);
+  const r = runCli(['tasks', 'add', '--no-project', title, '--type', 'epic', '--lane', 'canvas', '--label', 'model:opus', '--label', 'no-auto', '--json'], dir);
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout).id;
 }
