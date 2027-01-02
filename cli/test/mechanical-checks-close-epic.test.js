@@ -74,7 +74,7 @@ const find = (dir, id) => {
 test('ch tasks update --verify-check on the last mechanical check of an epic in review closes it', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ch-pro111-'));
   fs.copyFileSync(FIXTURE_SAMPLE, path.join(dir, 'tasks.json'));
-  const added = runCli(['tasks', 'add', '--no-project', 'Epic E', '--type', 'epic', '--lane', 'canvas', '--label', 'model:opus', '--json'], dir);
+  const added = runCli(['tasks', 'add', '--no-project', 'Epic E', '--type', 'epic', '--lane', 'canvas', '--label', 'model:opus', '--label', 'no-auto', '--json'], dir);
   const epic = JSON.parse(added.stdout).id;
   const kid = JSON.parse(runCli(['tasks', 'add', '--no-check-line', 'test fixture', '--no-project', 'Child', '--parent', epic, '--json'], dir).stdout).id;
   assert.equal(runCli(['tasks', 'review', kid, '--shipped', 'did it', '--check', 'the page lists it'], dir).status, 0);

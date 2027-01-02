@@ -193,7 +193,7 @@ test('checks that make Tal prompt or generate an AI song are refused unless audi
 // A design pick closed with --no-checks shows Tal's pick nowhere: refused unless --allow-design-no-checks.
 function designChild(extraLabels = ['design']) {
   const home = makeHome();
-  const e = run(['tasks', 'add', '--no-project', 'Epic E', '--type', 'epic', '--lane', 'canvas', '--label', 'model:opus', '--json'], home);
+  const e = run(['tasks', 'add', '--no-project', 'Epic E', '--type', 'epic', '--lane', 'canvas', '--label', 'model:opus', '--label', 'no-auto', '--json'], home);
   assert.equal(e.status, 0, e.stderr);
   const epic = JSON.parse(e.stdout).id;
   const labels = extraLabels.flatMap(l => ['--label', l]);

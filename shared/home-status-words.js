@@ -58,7 +58,7 @@ export function reasonFor(res, now = Date.now()) {
     const why = cause(res, s => s.ok === null || s.ok === undefined);
     return `The tracker cannot tell if it works: ${why || 'its status source gave no answer'}.`;
   }
-  if (state === 'waiting') return `It runs on time but is holding its work: ${res.waiting?.text || 'a stated hold'}.`;
+  if (state === 'waiting') return `Its work is held: ${res.waiting?.text || 'a stated hold'}.`;
   if (state === 'outdated') { // the chip already says "not rebuilt", so the sentence starts with the cause
     const why = cause(res, s => s.outdated) || 'a later commit did not run it again after it failed';
     return `${why[0].toUpperCase()}${why.slice(1)}.`;

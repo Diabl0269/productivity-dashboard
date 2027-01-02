@@ -11,7 +11,8 @@
  *                Note: on a sandboxed shell launchctl answers "Operation not permitted"; the server must run outside it.
  *   gh-workflow  `gh run list --repo <r> --workflow <w> -L 1` (cached 60 s per workflow, like running-inputs.js). A failed run
  *                (`event`: newest run of that event on any branch, a failure is not red, PRO203)
- *                whose branch head has moved on (PRO195: a later commit did not start the workflow) is `outdated`, not failed
+ *                whose branch head has moved on (PRO195: a later commit did not start the workflow) is `outdated`, not failed.
+ *                One GitHub refused to start because the Actions budget is used up (AGE613) is `waiting`, not failed
  *   http         GET with a 4.5 s timeout: https, or http to this computer only; never a user, token or key
  *   statuspage   (PRO222) a provider's public status API (<url>/api/v2/status.json); http and statuspage: status-web-readers.js
  *   hook-installed (AGE196) a Claude Code hook: its script exists (`path`) and some entry of the `hooks` of the settings file
@@ -262,6 +263,25 @@ function ghCached(key, gh, args, ttlMs, timeout) {
   return promise;
 }
 
+const BUDGET_RE = /actions budget is preventing further use/i;
+export const BUDGET_TEXT = 'GitHub Actions budget used up';
+const jobsIn = stdout => { try { return JSON.parse(stdout).jobs || []; } catch { return []; } };
+const concluded = (job, ...names) => names.includes(String(job.conclusion).toLowerCase());
+
+// AGE613: a job GitHub refused to start has no steps, and only its check-run annotation says why. True only when every
+// failed job says it is the budget; one real failure, or any gh failure here, keeps the run red.
+async function budgetBlocked(jobs, { src, key, gh, ttlMs, left }) {
+  const bad = jobs.filter(j => !concluded(j, 'success', 'skipped', 'neutral', 'cancelled'));
+  if (!bad.length || bad.some(j => j.databaseId == null || !Array.isArray(j.steps) || j.steps.length)) return false;
+  const said = await Promise.all(bad.map(async j => {
+    const noteKey = `${key}\0annotations\0${j.databaseId}`;
+    const a = await ghCached(noteKey, gh, ['api', `repos/${src.repo}/check-runs/${j.databaseId}/annotations`, '-q', '.[].message'], ttlMs, left());
+    if (a.err) ghCache.delete(noteKey);
+    return !a.err && BUDGET_RE.test(a.stdout);
+  }));
+  return said.every(Boolean);
+}
+
 // PRO191: asks the default branch (`src.branch`, else main) so a PR branch or a re-run does not decide the row, and
 // names the failing job of a failed run. A later green run of the workflow is the newest run, so it clears an old failure.
 // PRO195: when the branch head is no longer the failed run's commit, the row is `outdated` (ok null), not red.
@@ -288,27 +308,29 @@ export async function readGhWorkflow(src, { gh = 'gh', ttlMs = 60e3, timeout = R
   const ok = !done ? null : concl === 'success' ? true : ['skipped', 'neutral'].includes(concl) ? null : false;
   const title = clip(r.displayTitle || src.workflow, 120);
   let detail = `${done ? concl || 'finished' : 'running now'}: ${title}`;
-  if (event && ok === false) return { lastRun: r.createdAt || null, ok: null, late: false, url: r.url || null, detail: `${concl} on ${r.headBranch}: ${title}` };
   if (ok === false) {
     const jobsKey = `${key}\0jobs\0${r.databaseId}`;
     const headKey = `${key}\0head`;
-    // Together: the whole reader races one timeout.
-    const [j, h] = await Promise.all([
-      r.databaseId != null ? ghCached(jobsKey, gh, ['run', 'view', String(r.databaseId), '--repo', src.repo, '--json', 'jobs'], ttlMs, left()) : null,
-      r.headSha ? ghCached(headKey, gh, ['api', `repos/${src.repo}/commits/${branch}`, '--jq', '.sha'], ttlMs, left()) : null,
+    const readJobs = async () => {
+      if (r.databaseId == null) return { jobs: [], blocked: false };
+      const j = await ghCached(jobsKey, gh, ['run', 'view', String(r.databaseId), '--repo', src.repo, '--json', 'jobs'], ttlMs, left());
+      if (j.err) { ghCache.delete(jobsKey); return { jobs: [], blocked: false }; }
+      const jobs = jobsIn(j.stdout);
+      return { jobs, blocked: await budgetBlocked(jobs, { src, key, gh, ttlMs, left }) };
+    };
+    // Together: the whole reader races one timeout. A PR row never asks for the branch head.
+    const [{ jobs, blocked }, h] = await Promise.all([
+      readJobs(),
+      !event && r.headSha ? ghCached(headKey, gh, ['api', `repos/${src.repo}/commits/${branch}`, '--jq', '.sha'], ttlMs, left()) : null,
     ]);
-    let job = '';
-    if (j?.err) ghCache.delete(jobsKey);
-    else if (j) {
-      try {
-        const jobs = JSON.parse(j.stdout).jobs || [];
-        job = (jobs.find(x => String(x.conclusion).toLowerCase() === 'failure') || jobs.find(x => ['cancelled', 'timed_out'].includes(String(x.conclusion).toLowerCase())) || {}).name || '';
-      } catch { /* leave the job name out */ }
-    }
-    if (h?.err) ghCache.delete(headKey);
-    const head = h && !h.err ? h.stdout.trim() : '';
+    const job = (jobs.find(x => concluded(x, 'failure')) || jobs.find(x => concluded(x, 'cancelled', 'timed_out')) || {}).name || '';
     const when = toMs(r.createdAt);
     const tail = `${title}${job ? `, job "${clip(job, 60)}"` : ''}${when ? `, ${agoWords(when)}` : ''}`;
+    if (h?.err) ghCache.delete(headKey);
+    // AGE613: nothing ran, so this is not a broken build (ok null starts no failure triage).
+    if (blocked) return { lastRun: r.createdAt || null, ok: null, late: false, url: r.url || null, waiting: { label: BUDGET_TEXT, until: null, detail: '', text: BUDGET_TEXT }, detail: `not started, ${BUDGET_TEXT}, on ${r.headBranch || branch}: ${tail}` };
+    if (event) return { lastRun: r.createdAt || null, ok: null, late: false, url: r.url || null, detail: `${concl} on ${r.headBranch}: ${title}` };
+    const head = h && !h.err ? h.stdout.trim() : '';
     if (head && head !== r.headSha) {
       detail = `a later commit to ${branch} did not rebuild this (it failed on ${String(r.headSha).slice(0, 7)}: ${tail})`;
       return { lastRun: r.createdAt || null, ok: null, outdated: true, late: false, url: r.url || null, detail };

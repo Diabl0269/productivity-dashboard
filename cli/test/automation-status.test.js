@@ -199,6 +199,51 @@ esac`,
   clearGhCache();
 });
 
+test('gh-workflow: a run refused for the Actions budget is waiting, not failed (AGE613)', async () => {
+  const run = id => `echo '[{"status":"completed","conclusion":"failure","createdAt":"2026-06-15T09:00:00Z","url":"u","displayTitle":"Ship","headBranch":"main","headSha":"abc1234def","databaseId":${id}}]'`;
+  const job = (id, extra = '"steps":[]') => `{"databaseId":${id},"name":"build","conclusion":"failure",${extra}}`;
+  const jobs = (...list) => `echo '{"jobs":[${list.join(',')}]}'`;
+  await withFakeBin({
+    gh: `echo "$@" >> "$(dirname "$0")/calls"
+case "$*" in
+  *--workflow\\ Blocked*) ${run(1)} ;;
+  *--workflow\\ Moved*) ${run(1).replace('abc1234def', 'old0000')} ;;
+  *--workflow\\ Unread*) ${run(2)} ;;
+  *--workflow\\ Other*) ${run(3)} ;;
+  *--workflow\\ Mixed*) ${run(4)} ;;
+  run\\ view\\ 1\\ *) ${jobs(job(11), '{"databaseId":12,"name":"deploy","conclusion":"skipped","steps":[]}')} ;;
+  run\\ view\\ 2\\ *) ${jobs(job(21))} ;;
+  run\\ view\\ 3\\ *) ${jobs(job(31))} ;;
+  run\\ view\\ 4\\ *) ${jobs(job(11), job(41, '"steps":[{"name":"test"}]'))} ;;
+  *check-runs/11/annotations*) echo 'The job was not started because an Actions budget is preventing further use.' ;;
+  *check-runs/31/annotations*) echo 'Process completed with exit code 1.' ;;
+  *commits/main*) echo abc1234def ;;
+  *) echo 'HTTP 502' >&2; exit 1 ;;
+esac`,
+  }, async (dir) => {
+    clearGhCache();
+    const src = workflow => ({ type: 'gh-workflow', repo: 'o/r', workflow });
+    const calls = () => fs.readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n');
+    const row = await readEntryStatus({ status: src('Blocked') });
+    assert.equal(row.sources[0].ok, null);
+    assert.match(row.detail, /^not started, GitHub Actions budget used up, on main: Ship, job "build", /);
+    assert.equal(healthState(row), 'waiting', 'neither red (a triage would start) nor green');
+    const n = calls().length;
+    await readStatus(src('Blocked'));
+    assert.equal(calls().length, n, 'cached');
+    for (const more of [src('Moved'), { ...src('Blocked'), event: 'pull_request' }]) {
+      const r = await readStatus(more);
+      assert.deepEqual([r.ok, r.outdated, r.waiting?.text], [null, undefined, 'GitHub Actions budget used up']);
+    }
+    for (const workflow of ['Unread', 'Other', 'Mixed']) {
+      const r = await readStatus(src(workflow));
+      assert.equal(r.ok, false, workflow);
+      assert.match(r.detail, /^failure on main: Ship/, workflow);
+    }
+  });
+  clearGhCache();
+});
+
 test('http: a loopback server up and down; addresses with secrets or plain http elsewhere are refused', async () => {
   const server = http.createServer((req, res) => {
     assert.equal(req.headers.authorization, undefined);

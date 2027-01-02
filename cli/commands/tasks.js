@@ -106,7 +106,7 @@ import cmdRunning from './tasks-running.js';
 import cmdSweepIdle from './tasks-sweep-idle.js';
 import cmdAutomations from './tasks-automations.js';
 import { dependantsNeedingAsk } from '../../shared/dependant-wait.js';
-import { readinessLabel, parkedEpics, emptyLaterEpics, parkedAfterClosing, openEpicReadiness, dependencyLoops, reviewFollowUpLoop, howToCheckText, autoByDefault, wantsAutoChoice } from '../../shared/epic-ready.js';
+import { readinessLabel, parkedEpics, emptyLaterEpics, parkedAfterClosing, openEpicReadiness, dependencyLoops, reviewFollowUpLoop, howToCheckText, autoByDefault, wantsAutoChoice, isAuto } from '../../shared/epic-ready.js';
 import { cleanupPins, handPin, handUnpin } from '../../shared/pin-rules.js';
 import { print, printErr, jsonOut, ok, die } from '../lib/output.js';
 import { dataRoot } from '../lib/io.js';
@@ -700,14 +700,30 @@ function cmdGet(argv) {
 /**
  * A non-epic ticket without a "How to check it" line stops its epic from auto-running, so
  * `add` and `update` refuse one unless --no-check-line "<reason>" says why (recorded as a decision).
- * Returns the reason to record, or null. Dies when the ticket needs the line and has none.
+ * Under an epic labelled `auto` the flag is refused too: shared/epic-ready.js ignores the reason, so the
+ * epic would read Not ready and autorun would stop on it (AGE613; AGE608 stalled AGE641 this way).
+ * `autoEpic` is that ancestor's id, or null. Returns the reason to record, or null. Dies when the ticket needs the line and has none.
  */
-function enforceCheckLine(values, label, description) {
+function enforceCheckLine(values, label, description, autoEpic = null) {
   const reason = values['no-check-line'] === undefined ? null : String(values['no-check-line']).trim();
   if (values['no-check-line'] !== undefined && !reason) die('--no-check-line needs a reason: --no-check-line "<why this ticket has nothing to check>"');
   if (howToCheckText({ description }) !== null) return null;
+  if (reason && autoEpic) die(`refused: ${label} has no 'How to check it' line, and --no-check-line would stop autorun on ${autoEpic} (an epic labelled auto is Not ready while any ticket under it lacks the line). Add the line under "## In plain words".`);
   if (reason) return reason;
-  die(`refused: ${label} has no 'How to check it' line. Start the description with "## In plain words" containing **What you'll notice:**, **Why it matters:**, **How to check it:** (autorun cannot start an epic with a ticket missing it). For a bookkeeping ticket: --no-check-line "<reason>".`);
+  die(`refused: ${label} has no 'How to check it' line. Start the description with "## In plain words" containing **What you'll notice:**, **Why it matters:**, **How to check it:** (autorun cannot start an epic with a ticket missing it). ${autoEpic ? `It would stop autorun on ${autoEpic}, so --no-check-line is not accepted here.` : 'For a bookkeeping ticket: --no-check-line "<reason>".'}`);
+}
+
+/** The id of the first epic labelled `auto` above a ticket whose parent is `parentId`, or null. */
+function autoEpicAbove(doc, parentId) {
+  const seen = new Set();
+  for (let pid = parentId; pid && !seen.has(pid); ) {
+    seen.add(pid);
+    const t = findTask(doc, pid)?.task;
+    if (!t) return null;
+    if (t.type === 'epic' && isAuto(t)) return t.id;
+    pid = t.parentId;
+  }
+  return null;
 }
 
 function cmdAdd(argv, opts = {}) {
@@ -834,7 +850,7 @@ function cmdAdd(argv, opts = {}) {
   const projectId = resolved.project;
   const id = nextId(doc, projectId);
   const description = values.description ?? values.note;
-  const noCheckLineReason = (ticketType === 'epic' || opts.skipCheckLine) ? null : enforceCheckLine(values, `"${title}"`, description);
+  const noCheckLineReason = (ticketType === 'epic' || opts.skipCheckLine) ? null : enforceCheckLine(values, `"${title}"`, description, autoEpicAbove(doc, values.parent));
 
   const task = {
     id,
@@ -2050,11 +2066,14 @@ function cmdUpdate(argv) {
     delete task.note;
     changed = true;
   }
-  if ((newDesc !== undefined || addDesc !== undefined) && task.type !== 'epic' && values.type !== 'epic') {
-    const reason = enforceCheckLine(values, task.id, task.description);
+  if ((newDesc !== undefined || addDesc !== undefined || values['no-check-line'] !== undefined) && task.type !== 'epic' && values.type !== 'epic') {
+    // The parent this update leaves the ticket under (--parent is applied further down; with --promote-subtask it names another task).
+    const parentAfter = values['clear-parent'] ? null : (!promoting && values.parent) || task.parentId;
+    const reason = enforceCheckLine(values, task.id, task.description, autoEpicAbove(doc, parentAfter));
     if (reason) {
       if (!Array.isArray(task.decisions)) task.decisions = [];
       task.decisions.push({ at: new Date().toISOString(), text: `No 'How to check it' line: ${reason}` });
+      changed = true;
     }
   }
   if (values.priority !== undefined) {
@@ -3623,7 +3642,7 @@ Subcommands:
   interpret <id> "<reading>" [--json]   record how you read a vague ticket (an 'Interpretation:' line in its description); the Checks page
          shows it with OK / Not this + text (a review note, newest on the ticket). Never blocks: no ask, no waitingOn
   asks [--ticket ID] [--refresh] [--json]   every decision on open work; --refresh first closes merge asks whose PR merged (needs gh)
-  add "<title>" [--section todo] [--priority medium] [--description "..." (non-epics need a '## In plain words' section with a **How to check it:** line, or --no-check-line "<reason>")] [--color "#RRGGBB"]
+  add "<title>" [--section todo] [--priority medium] [--description "..." (non-epics need a '## In plain words' section with a **How to check it:** line, or --no-check-line "<reason>", refused under an epic labelled auto)] [--color "#RRGGBB"]
       [--due YYYY-MM-DD] [--start YYYY-MM-DD] [--jira PROJECT-123] [--issue URL]
       (--project slug | --no-project; a --parent/--review-of child inherits its parent's project) [--energy deep|shallow|errands|creative] [--lane slug]
       [--model "claude-sonnet"] [--snooze YYYY-MM-DD]
